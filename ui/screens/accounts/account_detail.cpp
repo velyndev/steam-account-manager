@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <facet/core/color.h>
 #include <facet/core/draw.h>
@@ -32,6 +33,7 @@
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/standing.hpp"
 #include "ui/screens/accounts/accounts_internal.hpp"
@@ -234,12 +236,40 @@ void actions_row(app::AppState& state, core::Account& a) {
     detail_more_menu(state, a);
 }
 
+// The controls of actions_row differ with the account (a Steam Guard code to copy) and with what
+// it is doing, and so does the row's width: one key per set of controls and scale.
+ImGuiID actions_kind(const app::AppState& state, const core::Account& a) {
+    const bool minting = state.pending_token_launch.minting && state.pending_token_launch.account_id == a.id;
+    char key[48];
+    std::snprintf(key, sizeof(key), "actions:%d:%d:%.3f", minting ? 1 : 0, a.sda.has_value() ? 1 : 0,
+                  static_cast<double>(facet::Scale()));
+    return ImHashStr(key);
+}
+
+// About how wide actions_row is, in pixels, for the one frame before it was drawn.
+float actions_estimate(const core::Account& a) {
+    const facet::Theme& t = facet::T();
+    const float square = facet::ControlHeight(facet::ControlSize::Inherit);
+    const float g = facet::Px(t.spacing.sm);
+    float w = facet::Px(kit::fit_width("Sign in to Steam", facet::ControlSize::Inherit, true)) +
+              facet::Px(t.spacing.xs) * 0.5F + square;
+    if (a.sda.has_value()) w += g + facet::Px(kit::fit_width("Copy code", facet::ControlSize::Inherit, true));
+    return w + (g + square) * 2.0F;
+}
+
 // Why the actions move under the name in a narrow pane: four controls beside a 22 unit name do
 // not fit 500 units, and a wrapped header reads worse than two clean rows.
+// Why the row's width is kept per kind of row: beside the name the row ends at the trailing edge,
+// so it is placed from its width, and only drawing it gives that. A width from the frame before
+// is wrong whenever the account changes to one with other controls. A kind seen for the first
+// time is laid out unseen for that one frame, so the row never shows at a guessed place.
 void hero(app::AppState& state, core::Account& a) {
     const facet::Theme& t = facet::T();
     const bool wide = facet::AvailableWidthUnits() >= kWideHeaderUnits;
-    static float actions_w = 0.0F;  // pixels, from the last frame
+    ImGuiStorage* widths = ImGui::GetStateStorage();
+    const ImGuiID kind = actions_kind(state, a);
+    const bool measured = widths->GetFloat(kind, 0.0F) > 0.0F;
+    const float actions_w = measured ? widths->GetFloat(kind, 0.0F) : actions_estimate(a);
 
     const ImVec2 top = ImGui::GetCursorPos();
     const float right = top.x + ImGui::GetContentRegionAvail().x;
@@ -306,17 +336,19 @@ void hero(app::AppState& state, core::Account& a) {
     if (wide) {
         const ImVec2 after = ImGui::GetCursorPos();
         ImGui::SetCursorPos(ImVec2(std::max(top.x, right - actions_w), top.y + facet::Px(t.spacing.xs)));
+        if (!measured) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
         ImGui::BeginGroup();
         actions_row(state, a);
         ImGui::EndGroup();
-        actions_w = ImGui::GetItemRectSize().x;
+        if (!measured) ImGui::PopClipRect();
+        widths->SetFloat(kind, ImGui::GetItemRectSize().x);
         ImGui::SetCursorPos(ImVec2(top.x, std::max(after.y, ImGui::GetCursorPosY())));
     } else {
         gap(t.spacing.md);
         ImGui::BeginGroup();
         actions_row(state, a);
         ImGui::EndGroup();
-        actions_w = ImGui::GetItemRectSize().x;
+        widths->SetFloat(kind, ImGui::GetItemRectSize().x);
     }
     if (state.cleaner_busy.load()) {
         facet::StyledText("Signing in is paused while the cleaner runs.",
@@ -776,19 +808,13 @@ void draw_selection_actions(app::AppState& state, const std::vector<std::size_t>
 
 }  // namespace
 
-// Why a child window: it is the one stock way to inset content on the trailing side too, so
-// fields filling the width and the right-aligned header actions stop short of the pane edge.
-void begin_padded(const char* id) {
+void begin_padded() {
     const facet::Theme& t = facet::T();
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, facet::Px(ImVec2(t.spacing.xl, t.spacing.lg)));
-    ImGui::BeginChild(id, ImVec2(0.0F, 0.0F),
-                      ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_NavFlattened,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
-    ImGui::PopStyleVar();
+    kit::begin_body({.pad_x = t.spacing.xl, .pad_y = t.spacing.lg});
 }
 
 void end_padded() {
-    ImGui::EndChild();
+    kit::end_body();
 }
 
 // Why a summary instead of the first account while several are selected: the pane's actions act

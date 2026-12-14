@@ -13,6 +13,7 @@ std::mutex g_mtx;
 std::condition_variable g_cv;
 std::deque<std::function<void()>> g_queue;
 std::vector<std::thread> g_workers;
+std::vector<std::thread> g_urgent;  // guarded by g_mtx; joined in stop_workers
 std::atomic<bool> g_running{false};
 
 void worker_loop() {
@@ -44,6 +45,14 @@ void start_workers(int n) {
 }
 
 void stop_workers() {
+    std::vector<std::thread> urgent;
+    {
+        std::lock_guard lk(g_mtx);
+        urgent.swap(g_urgent);
+    }
+    for (auto& t : urgent) {
+        if (t.joinable()) t.join();
+    }
     if (!g_running.exchange(false)) return;
     g_cv.notify_all();
     for (auto& t : g_workers) {
@@ -59,6 +68,18 @@ void submit(std::function<void()> task) {
         g_queue.push_back(std::move(task));
     }
     g_cv.notify_one();
+}
+
+void submit_urgent(std::function<void()> task) {
+    if (!task) return;
+    std::lock_guard lk(g_mtx);
+    g_urgent.emplace_back([task = std::move(task)] {
+        try {
+            task();
+        } catch (...) {
+
+        }
+    });
 }
 
 bool interruptible_sleep(std::chrono::milliseconds total) {

@@ -50,6 +50,8 @@
 #include "ui/icons.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/main_window.hpp"
+#include "ui/screens/settings_screen.hpp"
+#include "ui/screens/unlock/locked_card.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets/avatar_cache.hpp"
 #include "ui/widgets/rank_image.hpp"
@@ -61,11 +63,16 @@ namespace sam::app::ui_capture {
 namespace {
 
 constexpr float kTimeStep = 1.0F / 60.0F;
+// --probe: the frames written after the change, and how much narrower the display gets.
+constexpr int kProbeFrames = 4;
+constexpr float kProbeResizePixels = 160.0F;
 
 std::vector<CaptureScene>& registered_scenes() {
     static std::vector<CaptureScene> scenes;
     return scenes;
 }
+
+enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -76,6 +83,7 @@ struct Options {
     int height = 800;
     float scale = 1.0F;
     bool gpu = false;
+    Probe probe = Probe::None;
 };
 
 std::string to_utf8(const std::wstring& w) {
@@ -183,6 +191,24 @@ bool parse_options(Options& opt, std::string& error) {
             opt.scale = s;
         } else if (a == L"--gpu") {
             opt.gpu = true;
+        } else if (a == L"--probe" && has_value) {
+            const std::wstring p = args[++i];
+            if (p == L"resize") {
+                opt.probe = Probe::Resize;
+            } else if (p == L"select") {
+                opt.probe = Probe::Select;
+            } else if (p == L"tab") {
+                opt.probe = Probe::Tab;
+            } else if (p == L"tab-back") {
+                opt.probe = Probe::TabBack;
+            } else if (p == L"unlock") {
+                opt.probe = Probe::Unlock;
+            } else if (p == L"unlock-wrong") {
+                opt.probe = Probe::UnlockWrong;
+            } else {
+                error = "--probe takes resize, select, tab, tab-back, unlock or unlock-wrong";
+                return false;
+            }
         } else {
             error = "unknown or incomplete argument: " + to_utf8(a);
             return false;
@@ -190,7 +216,7 @@ bool parse_options(Options& opt, std::string& error) {
     }
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
-                "[--size 1280x800] [--scale 1.0] [--gpu]";
+                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|tab|tab-back|unlock|unlock-wrong]";
         return false;
     }
     return true;
@@ -293,8 +319,15 @@ void apply_capture_look(const Settings& settings, bool dark) {
     ui::theme::apply_appearance(look, false);
 }
 
+bool write_png(const std::filesystem::path& file, const Options& opt, const std::vector<unsigned char>& pixels) {
+    const std::string file_utf8 = path_utf8(file);
+    return stbi_write_png(file_utf8.c_str(), opt.width, opt.height, 4, pixels.data(), opt.width * 4) != 0;
+}
+
+// `file` is where the caller writes the settled picture; the probe frames get its name with
+// -f0, -f1, ... in front of the extension.
 bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool dark,
-                 std::vector<unsigned char>& pixels, std::string& error,
+                 const std::filesystem::path& file, std::vector<unsigned char>& pixels, std::string& error,
                  std::vector<std::string>& usage_errors) {
     AppState state;
     state.load_settings();
@@ -357,11 +390,60 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
         ui::kit::reset_transient_ui(state);
         scene.setup(state);
         apply_capture_look(state.settings, dark);
+        // The select probe settles the scene with no account selected and selects it afterwards.
+        std::string selected;
+        if (opt.probe == Probe::Select) std::swap(selected, state.selected_account_id);
         const int frames = std::max(2, scene.settle_frames);
         for (int f = 0; f < frames; ++f) render_frame(gpu, state);
         if (!read_pixels(gpu, opt, pixels)) {
             error = "reading the render target back failed";
             ok = false;
+        }
+        if (ok && opt.probe != Probe::None) {
+            // The render target keeps its size, so a narrower display draws in its left part.
+            if (opt.probe == Probe::Resize) io.DisplaySize.x = std::max(64.0F, io.DisplaySize.x - kProbeResizePixels);
+            if (opt.probe == Probe::Select) state.selected_account_id = selected;
+            if (opt.probe == Probe::Tab || opt.probe == Probe::TabBack) {
+                // Between Trading and Notifications: the scene's own category is the one it is named after.
+                using ui::screens::SettingsCategory;
+                const bool trading = std::strstr(scene.id, "trading") != nullptr;
+                const SettingsCategory here = trading ? SettingsCategory::Trading : SettingsCategory::Notifications;
+                const SettingsCategory other = trading ? SettingsCategory::Notifications : SettingsCategory::Trading;
+                state.pending_settings_category = static_cast<int>(other);
+                if (opt.probe == Probe::TabBack) {
+                    for (int f = 0; f < frames; ++f) render_frame(gpu, state);
+                    state.pending_settings_category = static_cast<int>(here);
+                }
+            }
+            if (opt.probe == Probe::Unlock || opt.probe == Probe::UnlockWrong) {
+                // The locked card unlocks for real, and the frames drawn while it works are counted:
+                // a card that worked on this thread would draw none.
+                namespace card = ui::screens::unlock::capture;
+                card::unlocking(state, opt.probe == Probe::Unlock ? kDemoMasterPassword : "not-the-password");
+                render_frame(gpu, state);
+                card::release();
+                int drawn = 0;
+                const ULONGLONG began = GetTickCount64();
+                while (card::working() && !state.unlocked && GetTickCount64() - began < 60000) {
+                    render_frame(gpu, state);
+                    ++drawn;
+                }
+                std::printf("ui-capture: %s: %d frame(s) drawn in %llu ms while the card worked, vault %s\n", scene.id,
+                            drawn, static_cast<unsigned long long>(GetTickCount64() - began),
+                            state.unlocked ? "open" : "still locked");
+                std::fflush(stdout);
+            }
+            std::vector<unsigned char> frame;
+            for (int f = 0; ok && f < kProbeFrames; ++f) {
+                render_frame(gpu, state);
+                std::filesystem::path name = file;
+                name.replace_extension();
+                name += L"-f" + std::to_wstring(f) + L".png";
+                if (!read_pixels(gpu, opt, frame) || !write_png(name, opt, frame)) {
+                    error = "writing a probe frame failed";
+                    ok = false;
+                }
+            }
         }
     }
 
@@ -435,7 +517,7 @@ int run(const wchar_t* cmd_line) {
                 const std::filesystem::path file = opt.out_dir / std::filesystem::path(name);
                 std::string scene_error;
                 std::vector<std::string> usage_errors;
-                const bool captured = capture_one(gpu, opt, scene, dark, pixels, scene_error, usage_errors);
+                const bool captured = capture_one(gpu, opt, scene, dark, file, pixels, scene_error, usage_errors);
                 // The picture is still written below: these are bugs in the UI code of this
                 // scene, and seeing the frame helps to find them.
                 for (const std::string& usage_error : usage_errors) {
@@ -446,8 +528,7 @@ int run(const wchar_t* cmd_line) {
                     continue;
                 }
                 const std::string file_utf8 = path_utf8(file);
-                if (stbi_write_png(file_utf8.c_str(), opt.width, opt.height, 4, pixels.data(), opt.width * 4) ==
-                    0) {
+                if (!write_png(file, opt, pixels)) {
                     exit_code = fail("cannot write " + file_utf8);
                     continue;
                 }

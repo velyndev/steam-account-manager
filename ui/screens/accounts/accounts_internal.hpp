@@ -144,9 +144,9 @@ void draw_list_view(app::AppState& state, const std::vector<std::size_t>& visibl
 void draw_table_view(app::AppState& state, const std::vector<std::size_t>& visible);
 // The selected account (or the multi-selection summary) for the detail and inspector panes.
 void draw_detail(app::AppState& state, const std::vector<std::size_t>& visible);
-// A region inside a scrolling pane with the page's inner padding on every side, growing with
-// its content (the kit page's child-window pattern). Always pair them.
-void begin_padded(const char* id);
+// The body of the detail and inspector panes: the page's inner padding on every side, a width
+// that follows the pane alone (kit::begin_body). Always pair them.
+void begin_padded();
 void end_padded();
 
 // --- Menus (account_menus.cpp) ---------------------------------------------------------------------

@@ -22,8 +22,8 @@ struct PageOptions {
 };
 
 // Opens the page of a screen in the shell's content region: a region of the full free width
-// and height with the page padding (spacing.xxl at the sides and the bottom, spacing.xl at the
-// top; spacing.lg on every side in a Compact width) and no background of its own. Pushes `id`
+// and height with the page padding (spacing.xxl at the sides, spacing.xl above and below;
+// spacing.lg on every side in a Compact width) and no background of its own. Pushes `id`
 // on the id stack. Always pair with end_page (or use PageScope); the content is always
 // submitted. Reads facet::T() and the available width; writes nothing.
 void begin_page(const char* id, const PageOptions& options = {});

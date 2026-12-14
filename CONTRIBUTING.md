@@ -96,7 +96,7 @@ Its data folder is `<outdir>\capture-data`, wiped at the start; every HTTP reque
 fails at once, and it never elevates, opens a window, or touches Steam.
 
 ```powershell
-build\Debug\steam-account-manager.exe --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] [--size 1280x800] [--scale 1.0] [--gpu]
+build\Debug\steam-account-manager.exe --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] [--size 1280x800] [--scale 1.0] [--gpu] [--probe <kind>]
 ```
 
 It writes `<outdir>\<scene>-<theme>.png` for every registered scene, or only the
@@ -107,6 +107,21 @@ depend on the graphics driver. Dear ImGui usage errors (an unbalanced `Begin`/`E
 `SetCursorPos` past the end of a window) are reported on stderr with the window they
 happened in, and the run exits non-zero; the picture is still written. A build without
 `SAM_UI_CAPTURE` (Release) refuses `--ui-capture`.
+
+The picture of a scene shows it after it has settled. A layout that takes a frame or two
+to settle after a change (a size from the frame before, a width that follows a scroll
+bar) shows as a flicker in the app and not in that picture. `--probe <kind>` is for
+those: after the scene has settled it makes one change and also writes the next four
+frames as `<scene>-<theme>-f0.png` to `-f3.png`. A frame that differs from `-f3` is one
+the user sees flicker.
+
+| Kind | The change |
+| --- | --- |
+| `resize` | The display gets 160 pixels narrower (the pictures keep their size, the UI draws in the left part) |
+| `select` | The scene settles with no account selected, then its account is selected |
+| `tab` | Settings switches between Trading and Notifications (for those two scenes) |
+| `tab-back` | As `tab`, then back to the scene's own category after it settled |
+| `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |
 
 To add a scene, register a setup function with `SAM_UI_CAPTURE_SCENE` inside
 `#ifdef SAM_UI_CAPTURE`; the header comment of `app\ui_capture.hpp` shows how. The

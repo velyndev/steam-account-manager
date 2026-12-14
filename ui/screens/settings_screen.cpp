@@ -26,6 +26,7 @@
 #include "platform/paths.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/feedback.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/transient.hpp"
@@ -109,6 +110,9 @@ void reset_all() {
 // lock, vault change and before each capture scene.
 void reset_transient(app::AppState&) {
     reset_all();
+#ifdef SAM_UI_CAPTURE
+    settings::capture::end_scroll_to_end();
+#endif
 }
 
 void select(ScreenState& st, int category) {
@@ -232,8 +236,10 @@ void draw_content(app::AppState& state, ScreenState& st) {
     static const app::Settings kDefaults{};
     settings::Page p{.state = state, .s = state.settings, .d = kDefaults};
     p.searching = searching(st);
-    // A gutter on the right, so the scroll bar never sits on the cards' edge.
-    facet::BeginStack("##settings-content", {.width = std::max(200.0F, facet::AvailableWidthUnits() - 14.0F)});
+    // Why a body: every category then has the same width, whether its rows fill the pane and
+    // scroll or not, and the rows keep their sizes when the category or the window changes.
+    kit::BodyScope body;
+    facet::BeginStack("##settings-content", {.width = std::max(200.0F, facet::AvailableWidthUnits())});
     p.label_width = std::clamp(facet::AvailableWidthUnits() * 0.40F, 170.0F, 320.0F);
 
     static const facet::FilterSettings kWords{};
@@ -298,6 +304,9 @@ void scroll_to_end() {
 }
 bool scrolling_to_end() {
     return g_scroll_to_end;
+}
+void end_scroll_to_end() {
+    g_scroll_to_end = false;
 }
 void set_query(const char* query) {
     screen_state().query = query;

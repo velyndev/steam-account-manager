@@ -13,6 +13,8 @@
 #include <facet/widgets/display.h>
 #include <facet/widgets/layout.h>
 
+#include "ui/kit/layout.hpp"
+
 namespace sam::ui::kit {
 
 namespace {
@@ -28,12 +30,13 @@ int g_page_depth = 0;
 
 bool g_header_compact = false;
 
+// Units: x at the sides, y above and below.
 ImVec2 page_padding() {
     const facet::Theme& t = facet::T();
     const bool compact = facet::AvailableWidthClass() == facet::WidthClass::Compact;
     const float side = compact ? t.spacing.lg : t.spacing.xxl;
     const float top = compact ? t.spacing.lg : t.spacing.xl;
-    return facet::Px(ImVec2(side, top));
+    return ImVec2(side, top);
 }
 
 constexpr ImGuiWindowFlags kBodyFlags =
@@ -41,8 +44,10 @@ constexpr ImGuiWindowFlags kBodyFlags =
 
 }  // namespace
 
-// Why a scroll area around a padded child: the area gives Facet's overlay bars and smooth
-// wheel, the child gives the padding on all four sides without touching the area's insets.
+// Why a scroll area around a body (kit::begin_body) for a page that scrolls: the area gives
+// Facet's overlay bars and smooth wheel, the body gives the padding on all four sides and a
+// width that does not follow the area's scroll bar. A page that does not scroll is a child
+// window of the free size, which needs neither.
 void begin_page(const char* id, const PageOptions& options) {
     ImGui::PushID(id != nullptr ? id : "page");
     PageFrame frame;
@@ -50,14 +55,9 @@ void begin_page(const char* id, const PageOptions& options) {
     const ImVec2 pad = page_padding();
     if (options.scroll) {
         frame.area_open = facet::BeginScrollArea("##page-scroll");
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
-        ImGui::BeginChild("##page-body", ImVec2(0.0F, 0.0F),
-                          ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY |
-                              ImGuiChildFlags_NavFlattened,
-                          kBodyFlags);
-        ImGui::PopStyleVar();
+        begin_body({.pad_x = pad.x, .pad_y = pad.y});
     } else {
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, pad);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, facet::Px(pad));
         ImGui::BeginChild("##page-body", ImVec2(0.0F, 0.0F),
                           ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, kBodyFlags);
         ImGui::PopStyleVar();
@@ -70,8 +70,12 @@ void end_page() {
     if (g_page_depth <= 0) return;
     --g_page_depth;
     const PageFrame frame = g_page_depth < kMaxPageDepth ? g_pages[g_page_depth] : PageFrame{};
-    ImGui::EndChild();
-    if (frame.scroll && frame.area_open) facet::EndScrollArea();
+    if (frame.scroll) {
+        end_body();
+        if (frame.area_open) facet::EndScrollArea();
+    } else {
+        ImGui::EndChild();
+    }
     ImGui::PopID();
 }
 

@@ -113,8 +113,12 @@ void account_row(const app::AppState& state, const core::Account& account, const
             avatar(state, account, {.diameter = diameter_px / facet::Scale()});
             line.next();
         }
+        // Why the text gets the rest of the line as a set width: without one it is a field of the
+        // row line, and a Facet row sizes its fields from the row's size in the last frame. A
+        // row seen for the first time would cut its name short, and a caller that centers the
+        // row would see it settle over several frames.
         if (two_lines) {
-            facet::BeginStack("##names", {.gap = facet::Gap::None});
+            facet::BeginStack("##names", {.gap = facet::Gap::None, .width = facet::AvailableWidthUnits()});
             facet::TruncatedText(name.c_str(), {.style = facet::TextStyle::Body});
             if (!second.empty()) {
                 facet::TruncatedText(second.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
@@ -124,7 +128,9 @@ void account_row(const app::AppState& state, const core::Account& account, const
             facet::StyledText(name.c_str(), {.style = facet::TextStyle::Body});
             if (!second.empty()) {
                 line.next();
-                facet::TruncatedText(second.c_str(), {.style = facet::TextStyle::Body, .secondary = true});
+                facet::TruncatedText(second.c_str(), {.style = facet::TextStyle::Body,
+                                                      .secondary = true,
+                                                      .width = facet::AvailableWidthUnits()});
             }
         }
     }

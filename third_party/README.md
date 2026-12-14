@@ -9,7 +9,7 @@ Two subdirectories are tracked in the repository: `protobuf/` and `steam_protos/
 | Subdir            | Source                                       | Version  | Why                              |
 |-------------------|----------------------------------------------|----------|----------------------------------|
 | `imgui/`          | github.com/ocornut/imgui (docking branch)    | v1.93.0-docking | UI                        |
-| `facet/`          | github.com/velyndev/imgui-facet              | commit bbbf05b | Design framework on top of ImGui |
+| `facet/`          | github.com/velyndev/imgui-facet              | commit 8d58a69 | Design framework on top of ImGui |
 | `freetype/`       | github.com/freetype/freetype                 | VER-2-15-0 | Font rasterizer (Segoe UI Variable instances) |
 | `protobuf-src/`   | protocolbuffers/protobuf release zip         | v3.21.12 | Sources for the Debug libprotobufd.lib |
 | `mbedtls/`        | github.com/Mbed-TLS/mbedtls                  | v3.6.2   | AES-GCM, AES-CBC, PBKDF2, HMAC, RSA |

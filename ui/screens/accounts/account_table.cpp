@@ -338,7 +338,7 @@ void draw_table_view(app::AppState& state, const std::vector<std::size_t>& visib
     draw_table(state, visible);
     if (facet::InspectorPaneNext()) {
         if (facet::BeginScrollArea("##inspector-scroll")) {
-            begin_padded("##inspector-body");
+            begin_padded();
             draw_detail(state, visible);
             end_padded();
             facet::EndScrollArea();

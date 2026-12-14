@@ -138,7 +138,7 @@ Ensure-GitClone -Name "imgui" `
 # project in cmake\facet, which the vcxproj runs before compiling.
 Ensure-GitClone -Name "facet" `
     -Url "https://github.com/velyndev/imgui-facet.git" `
-    -Tag "bbbf05b27d537829e079d89c0960d3168d4f805c"
+    -Tag "8d58a69bf5fd5e1008fb1f48c3362161079e1b4d"
 
 # FreeType: the rasterizer Facet needs to pick the Segoe UI Variable instances. Same tag
 # and the same options as Facet's cmake\FacetDeps.cmake; built by the same wrapper project.

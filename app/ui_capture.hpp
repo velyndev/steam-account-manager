@@ -4,13 +4,20 @@
 // configuration):
 //
 //   steam-account-manager.exe --ui-capture <outdir> [--scene <id>] [--theme light|dark|both]
-//                             [--size 1280x800] [--scale 1.0] [--gpu]
+//                             [--size 1280x800] [--scale 1.0] [--gpu] [--probe <kind>]
 //
 // renders the real UI offscreen and writes <outdir>/<scene>-<theme>.png for every scene (or
 // only --scene), then exits with 0; any failure prints a message to stderr and to
 // <outdir>/capture-data/logs and exits non-zero. --theme defaults to both, --size to
 // 1280x800, --scale (the DPI scale) to 1.0. The WARP software rasterizer draws unless --gpu
 // is given, so the pixels do not depend on the graphics driver.
+//
+// --probe makes one change after the scene has settled and also writes the four frames that
+// follow as <scene>-<theme>-f0.png .. -f3.png, to see what the UI draws before its layout has
+// settled again: resize (the display gets narrower), select (the scene settles with no account
+// selected, then its account is selected), tab and tab-back (Settings switches between Trading
+// and Notifications), unlock and unlock-wrong (the locked card opens the demo vault for real;
+// the run prints how many frames were drawn while it worked).
 //
 // The run is hermetic: data_dir() is <outdir>/capture-data (wiped at start), every HTTP
 // request fails at once (http::cancel_all), the Steam time sync is replaced by a fixed clock,

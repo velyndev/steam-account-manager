@@ -1,10 +1,12 @@
 #include "ui/screens/unlock/locked_card.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -29,6 +31,7 @@
 #include <facet/widgets/overlays.h>
 
 #include "app/app_paths.hpp"
+#include "app/job_pump.hpp"
 #include "app/vault_registry.hpp"
 #include "core/account_store/store.hpp"
 #include "platform/file_dialog.hpp"
@@ -39,7 +42,6 @@
 #include "ui/kit/standing.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/screens/unlock/session.hpp"
-#include "ui/screens/unlock_screen.hpp"
 #include "ui/util.hpp"
 
 namespace sam::ui::screens::unlock {
@@ -55,9 +57,6 @@ constexpr int kScrollTopFrames = 6;   // frames the card holds its scroll at the
 constexpr float kFolderDialogUnits = 520.0F;
 constexpr int kVaultNameMax = 64;
 constexpr std::uint32_t kNewVaultColor = 0x4F8EF7FFu;  // the colour a new vault starts with
-// Frames between the click and the work: the next frame draws the loading state completely and
-// is presented, the work runs at the start of the one after it.
-constexpr int kWorkDelayFrames = 2;
 // Frames the card waits for the password field to become active before it gives up selecting.
 constexpr int kSelectWaitFrames = 8;
 
@@ -88,7 +87,6 @@ struct CardState {
     int select_wait = 0;
 
     Work work = Work::None;
-    int work_frames = 0;
     bool hold_work = false;  // capture only: stay in the loading state
 
     int last_frame = -100;
@@ -113,6 +111,16 @@ struct CardState {
 
 CardState g;
 
+// The slow half of the work in flight (session.hpp), on a worker thread. The worker writes
+// `result` and `new_vault` and then sets `done`; the card reads them only after that. A task
+// the card no longer waits for (the active vault changed) is dropped, and its result with it.
+struct Task {
+    std::atomic<bool> done{false};
+    VaultWork result;
+    std::string new_vault;  // Work::CreateNew: the id the vault file was created for
+};
+std::shared_ptr<Task> g_task;
+
 void clear_secrets() {
     g.password.clear();
     g.confirm.clear();
@@ -136,6 +144,7 @@ void reset_for_vault(const app::AppState& state) {
     g.focus_pending = true;
     g.select_pending = false;
     g.work = Work::None;
+    g_task.reset();
 }
 
 bool enter_pressed() {
@@ -170,7 +179,6 @@ bool focus_now() {
 
 void start(Work work) {
     g.work = work;
-    g.work_frames = kWorkDelayFrames;
     g.field_error.clear();
     g.alert.clear();
 }
@@ -189,56 +197,95 @@ void finish_open() {
     g.cache_note.clear();
 }
 
-void run_work(app::AppState& state) {
-    if (g.work == Work::None || g.hold_work) return;
-    if (--g.work_frames > 0) return;
+// Starts the slow half of g.work on a thread of its own (the pool's workers can be busy with a
+// long refresh). The thread gets the paths and its own copy of the typed password, which it
+// wipes when it is done.
+void start_task(const app::AppState& state) {
+    auto task = std::make_shared<Task>();
+    g_task = task;
+    const Work work = g.work;
+    if (work == Work::Remembered && !remembered_password_available(state)) {
+        // Nothing to read: the result stays "not opened" with no note.
+        task->result.from_cache = true;
+        task->done.store(true);
+        return;
+    }
+    std::filesystem::path vault_file = app::vault_path();
+    const std::filesystem::path cache_file = work == Work::Remembered ? app::master_pw_cache_path() : std::filesystem::path();
+    if (work == Work::CreateNew) {
+        NewVaultPlace place = make_new_vault_place();
+        task->new_vault = std::move(place.id);
+        vault_file = std::move(place.vault_file);
+    }
+    app::job_pump::submit_urgent([task, work, vault_file, cache_file, password = g.password]() mutable {
+        switch (work) {
+            case Work::Unlock: task->result = load_vault_work(vault_file, password); break;
+            case Work::Remembered: task->result = load_remembered_work(vault_file, cache_file); break;
+            case Work::CreateFirst:
+            case Work::CreateNew: task->result = create_vault_work(vault_file, password); break;
+            case Work::None: break;
+        }
+        if (!password.empty()) crypto::zero_buffer(password.data(), password.size());
+        task->done.store(true);
+    });
+}
+
+// The fast half, once the worker is done: takes an opened vault into the app state, or says
+// what went wrong where the card shows it.
+void finish_task(app::AppState& state) {
+    const std::shared_ptr<Task> task = std::move(g_task);
+    g_task.reset();
     const Work work = g.work;
     g.work = Work::None;
+    VaultWork& r = task->result;
+    if (r.outcome == UnlockOutcome::Opened) {
+        try {
+            switch (work) {
+                case Work::Unlock:
+                case Work::Remembered: adopt_opened_vault(state, std::move(r)); break;
+                case Work::CreateFirst: adopt_first_vault(state, trimmed(g.name), std::move(r)); break;
+                case Work::CreateNew:
+                    adopt_new_vault(state, task->new_vault, trimmed(g.name), kNewVaultColor, std::move(r));
+                    break;
+                case Work::None: break;
+            }
+            finish_open();
+        } catch (const std::exception& ex) {
+            g.alert = ex.what();
+        }
+        return;
+    }
     switch (work) {
-        case Work::Unlock: {
-            const UnlockResult r = unlock_with_password(state, g.password);
+        case Work::Unlock:
             switch (r.outcome) {
-                case UnlockOutcome::Opened: finish_open(); break;
                 case UnlockOutcome::WrongPassword: set_wrong_password(); break;
                 case UnlockOutcome::Corrupt:
                     g.alert = "The vault file is damaged and cannot be opened (" + r.message + ").";
                     break;
-                case UnlockOutcome::Failed: g.alert = r.message; break;
+                default: g.alert = r.message; break;
             }
             break;
-        }
-        case Work::Remembered: {
-            std::string why;
-            if (unlock_with_remembered_password(state, &why)) {
-                finish_open();
-            } else {
-                g.remembered = false;
-                g.cache_note = why.empty() ? "The remembered master password is no longer on this PC. Enter it to unlock."
-                                           : why;
-                g.focus_pending = true;
-            }
+        case Work::Remembered:
+            g.remembered = false;
+            g.cache_note = r.cache_note.empty() ? "The remembered master password is no longer on this PC. Enter it to unlock."
+                                                : r.cache_note;
+            g.focus_pending = true;
             break;
-        }
-        case Work::CreateFirst: {
-            std::string err;
-            if (create_active_vault(state, trimmed(g.name), g.password, err)) {
-                finish_open();
-            } else {
-                g.alert = err;
-            }
-            break;
-        }
-        case Work::CreateNew: {
-            std::string err;
-            if (create_and_open_vault(state, trimmed(g.name), kNewVaultColor, g.password, err)) {
-                finish_open();
-            } else {
-                g.alert = err;
-            }
-            break;
-        }
+        case Work::CreateFirst:
+        case Work::CreateNew: g.alert = r.message; break;
         case Work::None: break;
     }
+}
+
+// Why a worker thread: reading the vault derives its key, which takes a moment. On the UI
+// thread the window would stand still for that long, the button's spinner included.
+void run_work(app::AppState& state) {
+    if (g.work == Work::None || g.hold_work) return;
+    if (g_task == nullptr) {
+        start_task(state);
+        return;
+    }
+    if (g_task->done.load()) finish_task(state);
 }
 
 // The vaults in display order: registry order, then name.
@@ -658,7 +705,10 @@ void draw_data_folder_warning(float width_units) {
 // the shell gives, and a short window (720 x 500 at a large UI scale) can still scroll to it.
 void draw_locked_card(app::AppState& state) {
     const int frame = ImGui::GetFrameCount();
-    if (frame < g.last_frame) g = CardState{};  // a new ImGui context (the capture harness)
+    if (frame < g.last_frame) {  // a new ImGui context (the capture harness)
+        g = CardState{};
+        g_task.reset();
+    }
     const bool arrived = frame - g.last_frame > 1;
     g.last_frame = frame;
     if (!g.initialized || g.shown_for_vault != platform::active_vault_id()) reset_for_vault(state);
@@ -765,9 +815,16 @@ void unlocking(const app::AppState& state, const char* typed) {
     fresh(state);
     g.password = typed;
     g.work = Work::Unlock;
-    g.work_frames = kWorkDelayFrames;
     g.hold_work = true;
     g.focus_pending = false;
+}
+
+void release() {
+    g.hold_work = false;
+}
+
+bool working() {
+    return busy();
 }
 
 void new_vault(const app::AppState& state) {

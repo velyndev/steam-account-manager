@@ -369,7 +369,7 @@ void draw_list_view(app::AppState& state, const std::vector<std::size_t>& visibl
         facet::EndListPane();
     }
     if (facet::BeginDetailPane()) {
-        begin_padded("##detail-body");
+        begin_padded();
         draw_detail(state, visible);
         end_padded();
         facet::EndDetailPane();

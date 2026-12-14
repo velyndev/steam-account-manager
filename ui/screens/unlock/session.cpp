@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/app_paths.hpp"
@@ -21,7 +22,7 @@ namespace {
 
 constexpr std::uint32_t kDefaultVaultColor = 0x4F8EF7FFu;
 
-void write_active_cache(const std::string& pw) {
+void write_active_cache(std::string_view pw) {
     try {
         std::span<const std::uint8_t> pw_bytes{reinterpret_cast<const std::uint8_t*>(pw.data()), pw.size()};
         auto wrapped = sam::platform::dpapi::protect(pw_bytes);
@@ -46,19 +47,105 @@ void enter_session(app::AppState& state) {
 
 }  // namespace
 
-UnlockResult unlock_with_password(app::AppState& state, const std::string& password) {
-    UnlockResult result;
+VaultWork load_vault_work(const std::filesystem::path& vault_file, const std::string& password) {
+    VaultWork work;
     try {
-        state.vault = sam::core::store::load_vault(app::vault_path(), sam::crypto::make_secure(password));
-        state.master_password = sam::crypto::make_secure(password);
-        if (state.settings.remember_master_password) write_active_cache(password);
-        enter_session(state);
-        result.outcome = UnlockOutcome::Opened;
+        work.password = sam::crypto::make_secure(password);
+        work.vault = sam::core::store::load_vault(vault_file, work.password);
+        work.outcome = UnlockOutcome::Opened;
     } catch (const sam::core::store::WrongPassword&) {
-        result.outcome = UnlockOutcome::WrongPassword;
+        work.outcome = UnlockOutcome::WrongPassword;
     } catch (const sam::core::store::CorruptVault& ex) {
-        result.outcome = UnlockOutcome::Corrupt;
-        result.message = ex.what();
+        work.outcome = UnlockOutcome::Corrupt;
+        work.message = ex.what();
+    } catch (const std::exception& ex) {
+        work.outcome = UnlockOutcome::Failed;
+        work.message = ex.what();
+    }
+    return work;
+}
+
+VaultWork load_remembered_work(const std::filesystem::path& vault_file, const std::filesystem::path& cache_file) {
+    VaultWork work;
+    work.from_cache = true;
+    try {
+        auto wrapped = sam::platform::read_binary_file(cache_file);
+        auto plain = sam::platform::dpapi::unprotect(wrapped);
+        work.password = sam::crypto::make_secure(std::string(plain.begin(), plain.end()));
+        if (!plain.empty()) sam::crypto::zero_buffer(plain.data(), plain.size());
+        work.vault = sam::core::store::load_vault(vault_file, work.password);
+        work.outcome = UnlockOutcome::Opened;
+    } catch (const std::exception& ex) {
+        SAM_LOG_WARN("cached unlock failed ({}); removing stale cache", ex.what());
+        std::error_code ec;
+        std::filesystem::remove(cache_file, ec);
+        work.message = ex.what();
+        if (dynamic_cast<const sam::core::store::WrongPassword*>(&ex) != nullptr) {
+            work.outcome = UnlockOutcome::WrongPassword;
+            work.cache_note = "The remembered master password no longer opens this vault. Enter the current one.";
+        } else if (dynamic_cast<const sam::platform::dpapi::DpapiError*>(&ex) != nullptr) {
+            work.cache_note = "Windows could not decrypt the remembered master password for this user. Enter it "
+                              "once to remember it again.";
+        } else {
+            work.cache_note = std::string{"The remembered master password could not be used: "} + ex.what();
+        }
+    }
+    return work;
+}
+
+VaultWork create_vault_work(const std::filesystem::path& vault_file, const std::string& password) {
+    VaultWork work;
+    try {
+        work.password = sam::crypto::make_secure(password);
+        sam::core::store::create_new_vault(vault_file, work.password);
+        work.outcome = UnlockOutcome::Opened;
+    } catch (const std::exception& ex) {
+        work.outcome = UnlockOutcome::Failed;
+        work.message = ex.what();
+    }
+    return work;
+}
+
+void adopt_opened_vault(app::AppState& state, VaultWork&& work) {
+    state.vault = std::move(work.vault);
+    state.master_password = work.password;
+    if (!work.from_cache && state.settings.remember_master_password) {
+        write_active_cache(sam::crypto::view(work.password));
+    }
+    enter_session(state);
+}
+
+void adopt_first_vault(app::AppState& state, const std::string& name, VaultWork&& work) {
+    const auto id = sam::platform::active_vault_id();
+    if (!state.vault_registry.find(id)) {
+        app::add_vault_entry(state.vault_registry, id, name.empty() ? "My Vault" : name, kDefaultVaultColor);
+    }
+    adopt_opened_vault(state, std::move(work));
+}
+
+void adopt_new_vault(app::AppState& state, const std::string& id, const std::string& name, std::uint32_t color,
+                     VaultWork&& work) {
+    sam::platform::set_active_vault_id(id);
+    app::add_vault_entry(state.vault_registry, id, name.empty() ? "New Vault" : name, color);
+    adopt_opened_vault(state, std::move(work));
+}
+
+NewVaultPlace make_new_vault_place() {
+    NewVaultPlace place;
+    place.id = app::new_vault_id();
+    const auto dir = app::vault_dir_for(place.id);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    place.vault_file = dir / L"vault.bin";
+    return place;
+}
+
+UnlockResult unlock_with_password(app::AppState& state, const std::string& password) {
+    VaultWork work = load_vault_work(app::vault_path(), password);
+    UnlockResult result{work.outcome, work.message};
+    if (work.outcome != UnlockOutcome::Opened) return result;
+    try {
+        adopt_opened_vault(state, std::move(work));
     } catch (const std::exception& ex) {
         result.outcome = UnlockOutcome::Failed;
         result.message = ex.what();
@@ -75,50 +162,25 @@ bool remembered_password_available(const app::AppState& state) {
 
 bool unlock_with_remembered_password(app::AppState& state, std::string* reason) {
     if (reason != nullptr) reason->clear();
-    if (!state.settings.remember_master_password) return false;
-    if (!sam::core::store::vault_exists(app::vault_path())) return false;
-    const auto cache_path = app::master_pw_cache_path();
-    std::error_code ec;
-    if (!std::filesystem::exists(cache_path, ec)) return false;
-    try {
-        auto wrapped = sam::platform::read_binary_file(cache_path);
-        auto plain = sam::platform::dpapi::unprotect(wrapped);
-        auto pw = sam::crypto::make_secure(std::string(plain.begin(), plain.end()));
-        if (!plain.empty()) sam::crypto::zero_buffer(plain.data(), plain.size());
-        state.vault = sam::core::store::load_vault(app::vault_path(), pw);
-        state.master_password = pw;
-        enter_session(state);
-        return true;
-    } catch (const std::exception& ex) {
-        SAM_LOG_WARN("cached unlock failed ({}); removing stale cache", ex.what());
-        std::filesystem::remove(cache_path, ec);
-        if (reason != nullptr) {
-            if (dynamic_cast<const sam::core::store::WrongPassword*>(&ex) != nullptr) {
-                *reason = "The remembered master password no longer opens this vault. Enter the current one.";
-            } else if (dynamic_cast<const sam::platform::dpapi::DpapiError*>(&ex) != nullptr) {
-                *reason = "Windows could not decrypt the remembered master password for this user. Enter it "
-                          "once to remember it again.";
-            } else {
-                *reason = std::string{"The remembered master password could not be used: "} + ex.what();
-            }
-        }
+    if (!remembered_password_available(state)) return false;
+    VaultWork work = load_remembered_work(app::vault_path(), app::master_pw_cache_path());
+    if (work.outcome != UnlockOutcome::Opened) {
+        if (reason != nullptr) *reason = work.cache_note;
         return false;
     }
+    adopt_opened_vault(state, std::move(work));
+    return true;
 }
 
 bool create_active_vault(app::AppState& state, const std::string& name, const std::string& password,
                          std::string& err) {
+    VaultWork work = create_vault_work(app::vault_path(), password);
+    if (work.outcome != UnlockOutcome::Opened) {
+        err = work.message;
+        return false;
+    }
     try {
-        sam::core::store::create_new_vault(app::vault_path(), sam::crypto::make_secure(password));
-        state.vault = {};
-        state.master_password = sam::crypto::make_secure(password);
-
-        const auto id = sam::platform::active_vault_id();
-        if (!state.vault_registry.find(id)) {
-            app::add_vault_entry(state.vault_registry, id, name.empty() ? "My Vault" : name, kDefaultVaultColor);
-        }
-        if (state.settings.remember_master_password) write_active_cache(password);
-        enter_session(state);
+        adopt_first_vault(state, name, std::move(work));
         err.clear();
         return true;
     } catch (const std::exception& ex) {

@@ -9,10 +9,11 @@
 namespace sam::ui::screens::unlock {
 
 // Draws the card for the active vault (platform::active_vault_id) and runs what it started:
-// unlocking, opening from the remembered password, creating a vault. The work runs on the frame
-// after the button showed its loading state, on the UI thread. Keeps its
-// own state (typed text, errors, the dialog) in this file; typed passwords are cleared once a
-// vault is open and whenever the active vault changes.
+// unlocking, opening from the remembered password, creating a vault. Reading or creating the
+// vault file (the key derivation) runs on a job_pump thread of its own while the card shows its
+// loading state; the result is taken into `state` on the UI thread, in the frame after that
+// thread is done. Keeps its own state (typed text, errors, the dialog) in this file; typed passwords are
+// cleared once a vault is open and whenever the active vault changes.
 void draw_locked_card(app::AppState& state);
 
 // The startup picker's hand-over: when several vaults exist and none opens by itself, makes the
@@ -28,6 +29,8 @@ namespace capture {
 void reset(const app::AppState& state);
 void wrong_password(const app::AppState& state, const char* typed);
 void unlocking(const app::AppState& state, const char* typed);  // held in the loading state, nothing runs
+void release();   // lets the work `unlocking` holds run, as a click on the button does
+bool working();   // the card is in its loading state
 void new_vault(const app::AppState& state);
 void data_folder(const app::AppState& state, const char* typed_path);  // the dialog open with a path typed in
 void remembered_fallback(const app::AppState& state, const char* reason);

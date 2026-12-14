@@ -15,6 +15,11 @@ void stop_workers();
 // Runs `task` on a background worker thread.
 void submit(std::function<void()> task);
 
+// Runs `task` at once on a thread of its own, for work the user is waiting on (opening a vault)
+// that must not queue behind the pool's jobs, some of which run for minutes. stop_workers()
+// waits for it.
+void submit_urgent(std::function<void()> task);
+
 // Sleeps up to `total`, waking early on stop_workers(). False when shutdown was
 // requested so a staggered task can stop looping.
 bool interruptible_sleep(std::chrono::milliseconds total);

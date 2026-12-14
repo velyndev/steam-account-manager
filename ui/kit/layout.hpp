@@ -1,6 +1,7 @@
 #pragma once
 
-// Small layout helpers the screens share: a button that keeps its own width and a bounded column.
+// Small layout helpers the screens share: a button that keeps its own width, a bounded column and
+// the padded body of a scrolling pane.
 
 #include <facet/widgets/buttons.h>
 
@@ -32,6 +33,31 @@ public:
     ~ColumnScope() { end_column(); }
     ColumnScope(const ColumnScope&) = delete;
     ColumnScope& operator=(const ColumnScope&) = delete;
+};
+
+struct BodyOptions {
+    float pad_x = 0.0F;  // units at the leading and the trailing side
+    float pad_y = 0.0F;  // units above and below
+};
+
+// The content of a scrolling pane (a Facet scroll area, a list-detail pane, an inspector) with
+// padding on every side. It is laid out in the pane itself, not in a child window, so it is
+// never a frame behind its content. Its width follows the pane's size alone, not the available
+// width: a Facet scroll area keeps a gutter free beside its bar while it scrolls and lays its
+// content out without the gutter in single frames, and content that filled the available width
+// would reflow in such a frame and back in the next. The body keeps that gutter free in every
+// frame, with pad_x beside it, so it looks the same whether the pane scrolls or not. Call it
+// first in the pane. Pushes no id and keeps no state. Always pair with end_body, or use
+// BodyScope.
+void begin_body(const BodyOptions& options = {});
+void end_body();
+
+class [[nodiscard]] BodyScope {
+public:
+    explicit BodyScope(const BodyOptions& options = {}) { begin_body(options); }
+    ~BodyScope() { end_body(); }
+    BodyScope(const BodyScope&) = delete;
+    BodyScope& operator=(const BodyScope&) = delete;
 };
 
 }  // namespace sam::ui::kit

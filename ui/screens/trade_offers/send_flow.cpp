@@ -837,12 +837,14 @@ void step_review(app::AppState& state) {
     facet::TextField("Message##message", &g_send.message,
                      {.placeholder = "Optional, shown to the partner", .maxLength = 128});
     bool auto_conf = state.settings.trade.auto_confirm_sent;
-    if (facet::Toggle("Confirm the offers with the authenticator", &auto_conf,
-                      {.helpText = "Approves the mobile confirmation of each sent offer right away. Off: approve "
-                                   "them on the Confirmations screen."})) {
+    if (facet::Toggle("Confirm the offers with the authenticator", &auto_conf)) {
         state.settings.trade.auto_confirm_sent = auto_conf;
         state.save_settings();
     }
+    // Why a note and not the toggle's help text: help text wraps at the width of the label and
+    // the switch, three short lines in a card this wide.
+    note("Approves the mobile confirmation of each sent offer right away. Off: approve them on the "
+         "Confirmations screen.");
     gap(t.spacing.sm);
 
     if (needs_ack(sources)) {
