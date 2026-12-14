@@ -134,8 +134,13 @@
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <!-- SAM_UI_CAPTURE compiles the dev-only offscreen screenshot mode (app\ui_capture.cpp,
-           the ui-capture command line switch). Debug only; never in a release build. -->
-      <PreprocessorDefinitions>_DEBUG;SAM_UI_CAPTURE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+           the ui-capture command line switch). Debug only; never in a release build.
+           IMGUI_ENABLE_TEST_ENGINE compiles Dear ImGui's item hooks, which the screenshot mode
+           implements to find items that share an id. They run only while it turns them on
+           (ImGuiContext::TestEngineHookItems). The define changes no struct layout, only
+           function declarations and test-only status flags, so Facet, built without it, links
+           against the same types. -->
+      <PreprocessorDefinitions>_DEBUG;SAM_UI_CAPTURE;IMGUI_ENABLE_TEST_ENGINE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -179,6 +184,9 @@
     <ClCompile Include="app\ui_capture.cpp" />
     <ClCompile Include="app\ui_capture_demo.cpp" />
     <ClCompile Include="app\ui_capture_scenes.cpp" />
+    <ClCompile Include="app\library_prices.cpp" />
+    <ClCompile Include="app\app_state_library.cpp" />
+    <ClCompile Include="app\mail_codes.cpp" />
     <ClCompile Include="core\time_aligner.cpp" />
     <ClCompile Include="core\log.cpp" />
     <ClCompile Include="core\update_check.cpp" />
@@ -323,6 +331,7 @@
     <ClCompile Include="ui\screens\accounts\account_table.cpp" />
     <ClCompile Include="ui\screens\accounts\accounts_capture.cpp" />
     <ClCompile Include="ui\screens\accounts\accounts_dialogs.cpp" />
+    <ClCompile Include="ui\screens\accounts\library_drawer.cpp" />
     <ClCompile Include="ui\screens\add_account\bulk.cpp" />
     <ClCompile Include="ui\screens\add_account\bundle_method.cpp" />
     <ClCompile Include="ui\screens\add_account\edit_account.cpp" />
@@ -355,6 +364,7 @@
     <ClCompile Include="ui\screens\settings\steam_guard.cpp" />
     <ClCompile Include="ui\screens\settings\trading.cpp" />
     <ClCompile Include="ui\screens\settings\vaults_storage.cpp" />
+    <ClCompile Include="ui\screens\settings\mailbox.cpp" />
     <ClCompile Include="ui\screens\trade_offers\capture_scenes.cpp" />
     <ClCompile Include="ui\screens\trade_offers\history.cpp" />
     <ClCompile Include="ui\screens\trade_offers\items.cpp" />
@@ -375,6 +385,10 @@
     <ClCompile Include="core\hwid\injector.cpp" />
     <ClCompile Include="core\hwid\hwid_reader.cpp" />
     <ClCompile Include="core\launch\hwid_inject.cpp" />
+    <ClCompile Include="core\steam_store\prices.cpp" />
+    <ClCompile Include="core\mail\tls_connection.cpp" />
+    <ClCompile Include="core\mail\imap.cpp" />
+    <ClCompile Include="core\mail\steam_guard_mail.cpp" />
   </ItemGroup>
   <ItemGroup Label="Project headers">
     <ClInclude Include="app\resource.h" />
@@ -391,6 +405,8 @@
     <ClInclude Include="app\cleaner_runner.hpp" />
     <ClInclude Include="app\ui_capture.hpp" />
     <ClInclude Include="app\ui_capture_internal.hpp" />
+    <ClInclude Include="app\library_prices.hpp" />
+    <ClInclude Include="app\mail_codes.hpp" />
     <ClInclude Include="core\version.hpp" />
     <ClInclude Include="core\time_aligner.hpp" />
     <ClInclude Include="core\log.hpp" />
@@ -627,6 +643,10 @@
     <ClInclude Include="core\steam_auth\gen\base_gcmessages.pb.h" />
     <ClInclude Include="core\steam_auth\gen\econ_gcmessages.pb.h" />
     <ClInclude Include="core\steam_auth\gen\cstrike15_gcmessages.pb.h" />
+    <ClInclude Include="core\steam_store\prices.hpp" />
+    <ClInclude Include="core\mail\tls_connection.hpp" />
+    <ClInclude Include="core\mail\imap.hpp" />
+    <ClInclude Include="core\mail\steam_guard_mail.hpp" />
   </ItemGroup>
   <ItemGroup Label="ImGui">
     <ClCompile Include="third_party\imgui\imgui.cpp">

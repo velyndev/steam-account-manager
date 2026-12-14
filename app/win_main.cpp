@@ -35,6 +35,7 @@
 #include "app/cleaner_runner.hpp"
 #include "app/conf_poller.hpp"
 #include "app/job_pump.hpp"
+#include "app/mail_codes.hpp"
 #include "app/resource.h"
 #include "app/ui_capture.hpp"
 #include "core/account_store/store.hpp"
@@ -370,6 +371,15 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             break;
 
+        // Over HTMAXBUTTON Windows picks the cursor (the arrow) and Dear ImGui's request is
+        // never applied; the drawn maximize button takes the hand like the buttons beside it.
+        case WM_SETCURSOR:
+            if (LOWORD(lp) == HTMAXBUTTON && g_imgui_ready) {
+                SetCursor(LoadCursor(nullptr, IDC_HAND));
+                return TRUE;
+            }
+            break;
+
         case WM_EXITSIZEMOVE:
             remember_restored_rect(hwnd);
             save_placement(hwnd);
@@ -572,6 +582,7 @@ int run_startup_refresh(HINSTANCE inst, HWND hwnd) {
     state.flush_pending_save();
     state.scrub_vault_secrets();
     g_state = nullptr;
+    sam::app::mail_codes::shutdown();
     sam::app::job_pump::stop_workers();
     sam::time_aligner::stop();
     DestroyWindow(hwnd);
@@ -952,6 +963,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
 
     SAM_LOG_INFO("shutting down");
     sam::app::conf_poller::stop();
+    sam::app::mail_codes::shutdown();
     sam::app::job_pump::stop_workers();
     sam::time_aligner::stop();
 

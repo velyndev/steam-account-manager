@@ -150,6 +150,49 @@ void from_json(const json& j, WebProfile& w) {
     w.last_refreshed_unix       = j.value("last_refreshed_unix", static_cast<std::int64_t>(0));
 }
 
+// Games as [appid, minutes, name] rows: a library holds hundreds of them, so the vault keeps
+// them without key names.
+void to_json(json& j, const Library& l) {
+    json games = json::array();
+    for (const OwnedGame& g : l.games) games.push_back(json::array({g.appid, g.playtime_minutes, g.name}));
+    j = json{{"fetched_unix", l.fetched_unix}, {"hidden", l.hidden}, {"games", std::move(games)}};
+}
+void from_json(const json& j, Library& l) {
+    l.fetched_unix = j.value("fetched_unix", static_cast<std::int64_t>(0));
+    l.hidden = j.value("hidden", false);
+    l.games.clear();
+    if (j.contains("games") && j["games"].is_array()) {
+        for (const json& row : j["games"]) {
+            if (!row.is_array() || row.size() < 3 || !row[0].is_number_unsigned()) continue;
+            OwnedGame g;
+            g.appid = row[0].get<std::uint32_t>();
+            g.playtime_minutes = row[1].is_number() ? row[1].get<std::int64_t>() : 0;
+            g.name = row[2].is_string() ? row[2].get<std::string>() : std::string();
+            l.games.push_back(std::move(g));
+        }
+    }
+}
+
+void to_json(json& j, const MailboxConfig& m) {
+    j = json{
+        {"enabled",  m.enabled},
+        {"host",     m.host},
+        {"port",     m.port},
+        {"username", m.username},
+        {"password", secure_to_string(m.password)},
+        {"folder",   m.folder},
+    };
+}
+void from_json(const json& j, MailboxConfig& m) {
+    m.enabled  = j.value("enabled", false);
+    m.host     = j.value("host", std::string{});
+    m.port     = j.value("port", 993);
+    m.username = j.value("username", std::string{});
+    m.password = string_to_secure(j.value("password", std::string{}));
+    m.folder   = j.value("folder", std::string{"INBOX"});
+    if (m.folder.empty()) m.folder = "INBOX";
+}
+
 void to_json(json& j, const BanStatus& b) {
     j = json{
         {"community_banned",     b.community_banned},
@@ -298,6 +341,7 @@ void to_json(json& j, const Account& a) {
     if (a.hwid.has_value()) j["hwid"] = *a.hwid;
     if (a.hwid_excluded) j["hwid_excluded"] = true;
     j["web"]                  = a.web;
+    if (a.library.fetched_unix != 0) j["library"] = a.library;
     j["bans"]                 = a.bans;
     j["cs2"]                  = a.cs2;
     j["funds"]                = a.funds;
@@ -347,6 +391,7 @@ void from_json(const json& j, Account& a) {
     }
     if (j.contains("hwid_excluded")) a.hwid_excluded = j["hwid_excluded"].get<bool>();
     if (j.contains("web"))  a.web  = j.at("web").get<WebProfile>();
+    if (j.contains("library") && j["library"].is_object()) a.library = j.at("library").get<Library>();
     if (j.contains("bans")) a.bans = j.at("bans").get<BanStatus>();
     if (j.contains("cs2"))  a.cs2  = j.at("cs2").get<CS2Status>();
     if (j.contains("funds")) a.funds = j.at("funds").get<ExternalFundsStatus>();
@@ -363,6 +408,7 @@ void to_json(json& j, const Vault& v) {
     j["tags"]           = v.tags;
     j["groups"]         = v.groups;
     j["accounts"]       = v.accounts;
+    if (v.mailbox.configured() || v.mailbox.enabled) j["mailbox"] = v.mailbox;
 }
 
 void from_json(const json& j, Vault& v) {
@@ -377,6 +423,9 @@ void from_json(const json& j, Vault& v) {
     }
     if (j.contains("accounts") && j["accounts"].is_array()) {
         v.accounts = j.at("accounts").get<std::vector<Account>>();
+    }
+    if (j.contains("mailbox") && j["mailbox"].is_object()) {
+        v.mailbox = j.at("mailbox").get<MailboxConfig>();
     }
 }
 

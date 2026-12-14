@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -51,14 +52,21 @@ ImGuiID group_key(const std::string& group_key_text) {
     return ImHashStr(group_key_text.c_str(), group_key_text.size(), 0x6B0B4EADu);
 }
 
-std::vector<std::size_t> visible_accounts(const app::AppState& state, int sort) {
+std::vector<std::size_t> visible_accounts(app::AppState& state, int sort) {
     core::AccountFilter filter;
     filter.query = state.search_query;
     filter.only_with_any_ban = state.settings.quick_filters.only_banned;
     filter.only_with_cooldown = state.settings.quick_filters.only_cooldown;
     filter.only_with_prime = state.settings.quick_filters.only_prime;
     filter.now_unix = now_unix();
-    filter.sort = static_cast<core::SortKey>(std::clamp(sort, 0, 12));
+    filter.sort = static_cast<core::SortKey>(std::clamp(sort, 0, static_cast<int>(core::SortKey::LibraryValueDesc)));
+    std::unordered_map<std::string, std::int64_t> values;
+    if (filter.sort == core::SortKey::LibraryValueDesc) {
+        for (const core::Account& a : state.vault.accounts) {
+            if (const app::LibraryValue* v = state.library_value_of(a.id); v != nullptr && v->known()) values[a.id] = v->total;
+        }
+        filter.library_values = &values;
+    }
     return core::apply_filter(state.vault.accounts, filter);
 }
 
@@ -318,6 +326,8 @@ void close_transient(ScreenState& s) {
     s.group = GroupDialog{};
     s.username = UsernameDialog{};
     s.export_state = widgets::ExportBundleState{};
+    s.library_open = false;
+    s.library_id.clear();
 }
 
 namespace {

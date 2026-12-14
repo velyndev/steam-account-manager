@@ -1,9 +1,11 @@
 #include "ui/screens/add_account_detail.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <string>
 #include <thread>
 #include <utility>
@@ -23,6 +25,7 @@
 #include <facet/widgets/navigation.h>
 
 #include "app/job_pump.hpp"
+#include "app/mail_codes.hpp"
 #include "core/account_store/store.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/crypto/secure_string.hpp"
@@ -75,6 +78,11 @@ struct LoginWizard {
     bool busy = false;
     bool poll_running = false;
     bool auto_guard_submitted = false;
+    // The mailbox wait for an email code (app/mail_codes.hpp), started once per guard step.
+    bool mail_started = false;
+    bool mail_waiting = false;
+    std::string mail_note;  // why the mailbox gave no code
+    std::shared_ptr<std::atomic<bool>> mail_cancel;
     // Bumped on every new attempt and on cancel, so a late worker result of an old attempt is
     // dropped instead of landing in the new one.
     int generation = 0;
@@ -86,7 +94,13 @@ struct LoginWizard {
     std::string account_id;
     bool has_authenticator = false;
 
+    void stop_mail() {
+        if (mail_cancel) mail_cancel->store(true);
+        mail_waiting = false;
+    }
+
     void reset() {
+        stop_mail();
         crypto::zero_buffer(password.data(), password.size());
         crypto::zero_buffer(shared_secret.data(), shared_secret.size());
         const int next = generation + 1;
@@ -223,6 +237,7 @@ void launch_poll_worker(LoginWizard* w, app::AppState& state) {
 }
 
 void start_sign_in(LoginWizard& wiz, app::AppState& state) {
+    wiz.stop_mail();
     ++wiz.generation;
     wiz.busy = true;
     wiz.error.clear();
@@ -230,6 +245,8 @@ void start_sign_in(LoginWizard& wiz, app::AppState& state) {
     wiz.guard_code.clear();
     wiz.poll_running = false;
     wiz.auto_guard_submitted = false;
+    wiz.mail_started = false;
+    wiz.mail_note.clear();
     wiz.phase = LoginWizard::Phase::Credentials;
 
     if (!wiz.shared_secret.empty()) {
@@ -294,7 +311,11 @@ void start_sign_in(LoginWizard& wiz, app::AppState& state) {
     });
 }
 
-void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam_login::GuardKind kind, bool automatic) {
+// Where a submitted code came from, for the note when Steam refuses it.
+enum class CodeSource { Typed, SharedSecret, Mailbox };
+
+void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam_login::GuardKind kind,
+                 CodeSource source) {
     wiz.busy = true;
     wiz.guard_note.clear();
     const std::string cid = wiz.client_id;
@@ -303,17 +324,30 @@ void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam
     LoginWizard* w = &wiz;
     const int gen = wiz.generation;
 
-    app::job_pump::submit([code = std::move(code), cid, sid, kind, conf, automatic, w, gen, &state] {
+    app::job_pump::submit([code = std::move(code), cid, sid, kind, conf, source, w, gen, &state] {
         std::string err;
         const bool ok = steam_login::submit_guard_code(cid, sid, code, kind, &err);
-        push_job(state, [w, &state, gen, ok, err, conf, automatic] {
+        push_job(state, [w, &state, gen, ok, err, conf, source, kind] {
             if (w->generation != gen) return;
             w->busy = false;
             if (!ok) {
-                w->guard_note = automatic ? "Steam did not accept the code made from the shared secret. Check the "
-                                            "secret, or type the code the app shows."
-                                          : "Steam did not accept this code. Codes change every 30 seconds: type "
-                                            "the one the app shows now.";
+                switch (source) {
+                    case CodeSource::SharedSecret:
+                        w->guard_note = "Steam did not accept the code made from the shared secret. Check the "
+                                        "secret, or type the code the app shows.";
+                        break;
+                    case CodeSource::Mailbox:
+                        w->guard_note = "Steam did not accept the code from the mailbox. Type the code from the "
+                                        "newest Steam email.";
+                        break;
+                    case CodeSource::Typed:
+                        w->guard_note = kind == steam_login::GuardKind::EmailCode
+                                            ? "Steam did not accept this code. Type the code from the newest Steam "
+                                              "email."
+                                            : "Steam did not accept this code. Codes change every 30 seconds: type "
+                                              "the one the app shows now.";
+                        break;
+                }
                 w->guard_raw = err;
                 w->guard_code.clear();
                 return;
@@ -327,7 +361,40 @@ void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam
     });
 }
 
+// Waits for the email code in the vault's mailbox on a thread of its own and submits it, unless
+// the user typed a code first or the attempt ended meanwhile.
+void start_mail_wait(LoginWizard& wiz, app::AppState& state) {
+    wiz.mail_started = true;
+    wiz.mail_waiting = true;
+    wiz.mail_note.clear();
+    auto cancel_flag = std::make_shared<std::atomic<bool>>(false);
+    wiz.mail_cancel = cancel_flag;
+    const core::MailboxConfig config = state.vault.mailbox;
+    const std::string user = wiz.username;
+    const std::int64_t since = std::chrono::duration_cast<std::chrono::seconds>(
+                                   std::chrono::system_clock::now().time_since_epoch())
+                                   .count();
+    LoginWizard* w = &wiz;
+    const int gen = wiz.generation;
+    app::job_pump::submit_urgent([config, user, since, cancel_flag, w, gen, &state] {
+        const app::mail_codes::WaitResult r =
+            app::mail_codes::wait_for_code(config, user, since, app::mail_codes::kWaitTime, cancel_flag.get());
+        push_job(state, [w, gen, r, cancel_flag, &state] {
+            if (w->generation != gen || cancel_flag->load()) return;
+            w->mail_waiting = false;
+            if (r.code.empty()) {
+                w->mail_note = r.error;
+                return;
+            }
+            if (w->phase != LoginWizard::Phase::GuardWait || w->busy || !w->guard_code.empty()) return;
+            w->guard_code = r.code;
+            submit_code(*w, state, w->guard_code, steam_login::GuardKind::EmailCode, CodeSource::Mailbox);
+        });
+    });
+}
+
 void cancel(LoginWizard& wiz) {
+    wiz.stop_mail();
     ++wiz.generation;
     wiz.busy = false;
     wiz.poll_running = false;
@@ -426,7 +493,14 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
     if (can_auto_submit) {
         wiz.auto_guard_submitted = true;
         wiz.guard_code = sam::sda::generate_code_now(wiz.account.sda->shared_secret);
-        submit_code(wiz, state, wiz.guard_code, steam_login::GuardKind::DeviceCode, true);
+        submit_code(wiz, state, wiz.guard_code, steam_login::GuardKind::DeviceCode, CodeSource::SharedSecret);
+    }
+
+    const core::MailboxConfig& mailbox = state.vault.mailbox;
+    const bool mail_ready = mailbox.enabled && mailbox.configured();
+    const bool email_code = wiz.chosen_guard == steam_login::GuardKind::EmailCode;
+    if (email_code && mail_ready && !wiz.mail_started && !wiz.busy && wiz.guard_code.empty()) {
+        start_mail_wait(wiz, state);
     }
 
     const bool show_code_field = wiz.has_device_code || wiz.has_email_code;
@@ -469,6 +543,25 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
         facet::EndStack();
         std::transform(wiz.guard_code.begin(), wiz.guard_code.end(), wiz.guard_code.begin(),
                        [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        // A typed code wins over the mailbox.
+        if (edited && !wiz.guard_code.empty() && wiz.mail_waiting) wiz.stop_mail();
+
+        if (email_code && (wiz.mail_waiting || !wiz.mail_note.empty() || !mail_ready)) {
+            gap(t.spacing.md);
+            facet::BeginStack("##mail-status", centered);
+            if (wiz.mail_waiting) {
+                const std::string text = "Looking for the code in " + mailbox.username + "###mail-wait";
+                facet::StatusPill(text.c_str(), {.liveDot = true, .size = facet::ControlSize::Small});
+            } else if (!wiz.mail_note.empty()) {
+                const std::string text = wiz.mail_note + " Type the code from the email.";
+                facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true,
+                                                 .width = 420.0F});
+            } else {
+                facet::StyledText("Settings, Steam Guard can read these codes from a mailbox for you.",
+                                  {.style = facet::TextStyle::Footnote, .secondary = true});
+            }
+            facet::EndStack();
+        }
     }
     if (!wiz.error.empty()) {
         gap(t.spacing.lg);
@@ -487,7 +580,8 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
         const bool pressed = facet::Button("Submit code", {.variant = facet::ButtonVariant::Primary, .loading = wiz.busy});
         ImGui::EndDisabled();
         if ((pressed || (edited && complete && !wiz.busy)) && complete) {
-            submit_code(wiz, state, wiz.guard_code, wiz.chosen_guard, false);
+            wiz.stop_mail();
+            submit_code(wiz, state, wiz.guard_code, wiz.chosen_guard, CodeSource::Typed);
         }
     }
 }
@@ -626,6 +720,41 @@ void setup_login_guard_error(AppState& state) {
     w.guard_raw = "InvalidLoginAuthCode";
 }
 
+// An account with email codes. The mailbox scenes set the mailbox and the state its wait would
+// be in, and mark the wait started so the scene never connects anywhere.
+void setup_login_email(AppState& state) {
+    setup_login(state);
+    LoginWizard& w = wizard();
+    w.username = "demo-new-account";
+    w.password = "placeholder";
+    w.phase = LoginWizard::Phase::GuardWait;
+    w.has_email_code = true;
+    w.chosen_guard = sam::steam_login::GuardKind::EmailCode;
+}
+
+void set_demo_mailbox(AppState& state) {
+    state.vault.mailbox.enabled = true;
+    state.vault.mailbox.host = "imap.example.test";
+    state.vault.mailbox.username = "steam-codes@example.test";
+    state.vault.mailbox.password = sam::crypto::make_secure("demo-app-password");
+}
+
+void setup_login_email_mailbox(AppState& state) {
+    setup_login_email(state);
+    set_demo_mailbox(state);
+    LoginWizard& w = wizard();
+    w.mail_started = true;
+    w.mail_waiting = true;
+}
+
+void setup_login_email_missed(AppState& state) {
+    setup_login_email(state);
+    set_demo_mailbox(state);
+    LoginWizard& w = wizard();
+    w.mail_started = true;
+    w.mail_note = "No email with a Steam Guard code for demo-new-account arrived within 120 seconds.";
+}
+
 void setup_login_error(AppState& state) {
     setup_login(state);
     LoginWizard& w = wizard();
@@ -651,6 +780,9 @@ void setup_login_done(AppState& state) {
 SAM_UI_CAPTURE_SCENE(add_login, "add-login", &setup_login, 30)
 SAM_UI_CAPTURE_SCENE(add_login_guard, "add-login-guard", &setup_login_guard, 30)
 SAM_UI_CAPTURE_SCENE(add_login_guard_error, "add-login-guard-error", &setup_login_guard_error, 30)
+SAM_UI_CAPTURE_SCENE(add_login_email, "add-login-email", &setup_login_email, 30)
+SAM_UI_CAPTURE_SCENE(add_login_email_mailbox, "add-login-email-mailbox", &setup_login_email_mailbox, 30)
+SAM_UI_CAPTURE_SCENE(add_login_email_missed, "add-login-email-missed", &setup_login_email_missed, 30)
 SAM_UI_CAPTURE_SCENE(add_login_error, "add-login-error", &setup_login_error, 30)
 SAM_UI_CAPTURE_SCENE(add_login_relogin, "add-login-relogin", &setup_login_relogin, 30)
 SAM_UI_CAPTURE_SCENE(add_login_done, "add-login-done", &setup_login_done, 30)

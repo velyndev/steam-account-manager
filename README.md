@@ -75,8 +75,8 @@ No installer and no telemetry, and the vaults never leave your machine.
   data, notes and recent changes, with **Sign in to Steam**, **Copy code** and refresh at the
   top.
 - Search by name, login or notes, filter to banned, cooldown or Prime accounts, and sort by
-  name, login, last sign-in, Premier rating, Steam level, CS2 level, XP, spend, cooldown or
-  weekly drop.
+  name, login, last sign-in, Premier rating, Steam level, CS2 level, XP, spend, cooldown,
+  weekly drop or library value.
 - Select several accounts with Ctrl+click and Shift+click, or with Select all shown accounts.
   The details pane then offers the bulk actions: export the selection, or remove it (which asks
   first).
@@ -114,6 +114,13 @@ No installer and no telemetry, and the vaults never leave your machine.
 - Back up an authenticator as a setup link for another authenticator app, export encrypted
   `.maFile` files for SDA or another copy of this app, view its secrets, or check that Steam
   has it on record.
+- Codes from email, for accounts without an authenticator: set up the IMAP mailbox that
+  receives their Steam emails in Settings > Steam Guard (with an app password for Gmail,
+  Outlook, Yahoo or iCloud), and when Steam answers a sign-in with an email code the app waits
+  up to 2 minutes for the email and enters the code. This works in Add account and in the
+  sign-ins the app runs on its own (re-logins during a refresh, the login token for Sign in to
+  Steam). One read-only connection serves every waiting sign-in, the email must name the
+  account and arrive after the sign-in started, and typing the code yourself stays possible.
 
 ### Confirmations
 - One list of mobile confirmations across every account (trades, market listings, phone
@@ -157,6 +164,13 @@ No installer and no telemetry, and the vaults never leave your machine.
   accounts get on refresh). Until then it is an estimate from the CS2 level and XP, shown as
   "Likely" or "Unknown".
 - External funds (total spend) per account, read from Steam Support with one sign-in per account.
+- Library value: what an account's games cost in the Steam store, at full price in the store
+  region you pick (Settings > Accounts and refresh). **Show games** on the account's Steam card
+  lists them, paid games most expensive first, with playtime; the table has a Library column
+  and the list sorts by it. The price is today's store price, not what was paid: a game
+  received for free counts as paid, and Steam lists games, not DLC. Prices are looked up after a
+  refresh brings new games, 100 per request, and kept for a week. A library whose game details
+  are private is read with the account's own session when the app has one.
 - New bans, cooldown changes, and VAC live flips surface as marks in the account list, in-app
   toasts, and optional Windows tray notifications, and are logged. Every indicator is toggleable.
 

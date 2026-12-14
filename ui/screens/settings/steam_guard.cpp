@@ -1,5 +1,5 @@
-// Settings > Steam Guard: how codes are shown and copied, the global copy shortcut, how
-// confirmations are fetched, and auto-approve.
+// Settings > Steam Guard: how codes are shown and copied, the global copy shortcut, the mailbox
+// for email codes (mailbox.cpp), how confirmations are fetched, and auto-approve.
 
 #include <cstdint>
 #include <optional>
@@ -178,10 +178,12 @@ void draw_auto_approve(Page& p) {
 
 }  // namespace
 
-// Why this order: the code display is used every day, confirmations limits rarely, and
-// auto-approve, the risky switch, sits last on its own.
+// Why this order: the code display is used every day, the mailbox serves the accounts without an
+// authenticator, confirmations limits are changed rarely, and auto-approve, the risky switch,
+// sits last on its own.
 void draw_steam_guard(Page& p) {
     draw_authenticator(p);
+    draw_mailbox(p);
     draw_confirmations(p);
     draw_auto_approve(p);
 }

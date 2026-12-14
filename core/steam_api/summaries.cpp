@@ -120,6 +120,50 @@ std::optional<int> fetch_steam_level(const WebApiConfig& cfg, std::uint64_t stea
     }
 }
 
+namespace {
+
+std::optional<OwnedGamesInfo> parse_owned_games(const http::Response& resp, std::uint64_t steam_id) {
+    if (resp.status != 200) {
+        SAM_LOG_WARN("owned_games: status {} for steam_id={}", resp.status, steam_id);
+        return std::nullopt;
+    }
+    try {
+        const auto j = nlohmann::json::parse(resp.body);
+        if (!j.contains("response")) {
+            SAM_LOG_WARN("owned_games: response missing for steam_id={}", steam_id);
+            return std::nullopt;
+        }
+        const auto& r = j["response"];
+        OwnedGamesInfo info;
+        if (!r.contains("game_count")) {
+            // A private library answers with an empty object, not with zero games.
+            info.hidden = true;
+            SAM_LOG_INFO("owned_games: steam_id={} library not visible", steam_id);
+            return info;
+        }
+        info.games_count = r.value("game_count", 0);
+        if (r.contains("games") && r["games"].is_array()) {
+            info.games.reserve(r["games"].size());
+            for (const auto& g : r["games"]) {
+                core::OwnedGame game;
+                game.appid = g.value("appid", 0U);
+                game.name = g.value("name", std::string{});
+                game.playtime_minutes = g.value("playtime_forever", static_cast<std::int64_t>(0));
+                info.total_playtime_minutes += game.playtime_minutes;
+                if (game.appid != 0) info.games.push_back(std::move(game));
+            }
+        }
+        SAM_LOG_INFO("owned_games: steam_id={} games={} playtime_min={}",
+                     steam_id, info.games_count, info.total_playtime_minutes);
+        return info;
+    } catch (const std::exception& ex) {
+        SAM_LOG_WARN("owned_games: parse failed for steam_id={}: {}", steam_id, ex.what());
+        return std::nullopt;
+    }
+}
+
+}  // namespace
+
 std::optional<OwnedGamesInfo> fetch_owned_games(const WebApiConfig& cfg, std::uint64_t steam_id) {
     if (cfg.api_key.empty() || steam_id == 0) {
         SAM_LOG_INFO("owned_games: skipped (steam_id={} api_key_set={})",
@@ -131,35 +175,24 @@ std::optional<OwnedGamesInfo> fetch_owned_games(const WebApiConfig& cfg, std::ui
     const auto resp = get(cfg, "IPlayerService", "GetOwnedGames", "v1",
                           {
                               {"steamid", std::to_string(steam_id)},
-                              {"include_appinfo", "0"},
+                              {"include_appinfo", "1"},
                               {"include_played_free_games", "1"},
                           }, true);
-    if (resp.status != 200) {
-        SAM_LOG_WARN("owned_games: status {} for steam_id={}", resp.status, steam_id);
-        return std::nullopt;
-    }
+    return parse_owned_games(resp, steam_id);
+}
 
-    try {
-        const auto j = nlohmann::json::parse(resp.body);
-        if (!j.contains("response")) {
-            SAM_LOG_WARN("owned_games: response missing for steam_id={}", steam_id);
-            return std::nullopt;
-        }
-        const auto& r = j["response"];
-        OwnedGamesInfo info;
-        info.games_count = r.value("game_count", 0);
-        if (r.contains("games") && r["games"].is_array()) {
-            for (const auto& g : r["games"]) {
-                info.total_playtime_minutes += g.value("playtime_forever", 0);
-            }
-        }
-        SAM_LOG_INFO("owned_games: steam_id={} games={} playtime_min={}",
-                     steam_id, info.games_count, info.total_playtime_minutes);
-        return info;
-    } catch (const std::exception& ex) {
-        SAM_LOG_WARN("owned_games: parse failed for steam_id={}: {}", steam_id, ex.what());
-        return std::nullopt;
-    }
+std::optional<OwnedGamesInfo> fetch_owned_games_with_token(std::uint64_t steam_id, std::string_view access_token) {
+    if (access_token.empty() || steam_id == 0) return std::nullopt;
+    SAM_LOG_INFO("owned_games: fetching with the account's token for steam_id={}", steam_id);
+    WebApiConfig cfg;
+    const auto resp = get(cfg, "IPlayerService", "GetOwnedGames", "v1",
+                          {
+                              {"steamid", std::to_string(steam_id)},
+                              {"include_appinfo", "1"},
+                              {"include_played_free_games", "1"},
+                              {"access_token", std::string(access_token)},
+                          }, false);
+    return parse_owned_games(resp, steam_id);
 }
 
 }  // namespace sam::steam_api

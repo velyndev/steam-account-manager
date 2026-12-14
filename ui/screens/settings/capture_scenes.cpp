@@ -167,6 +167,31 @@ void setup_delete_vault(AppState& state) {
 }
 SAM_UI_CAPTURE_SCENE(settings_delete_vault, "settings-delete-vault", &setup_delete_vault, 40)
 
+// A fictional mailbox on a reserved test domain; the harness makes no network requests.
+sam::core::MailboxConfig demo_mailbox() {
+    sam::core::MailboxConfig m;
+    m.enabled = true;
+    m.host = "imap.example.test";
+    m.port = 993;
+    m.username = "steam-codes@example.test";
+    m.password = sam::crypto::make_secure("demo-app-password");
+    m.folder = "INBOX";
+    return m;
+}
+
+void setup_mailbox(AppState& state) {
+    open_category(state, SettingsCategory::SteamGuard);
+    state.vault.mailbox = demo_mailbox();
+    state.sync_mailbox();
+}
+SAM_UI_CAPTURE_SCENE(settings_mailbox, "settings-mailbox", &setup_mailbox, 30)
+
+void setup_mailbox_dialog(AppState& state) {
+    open_category(state, SettingsCategory::SteamGuard);
+    capture::after_baseline([](AppState&) { capture::open_mailbox_dialog(demo_mailbox()); });
+}
+SAM_UI_CAPTURE_SCENE(settings_mailbox_dialog, "settings-mailbox-dialog", &setup_mailbox_dialog, 40)
+
 }  // namespace
 
 #endif

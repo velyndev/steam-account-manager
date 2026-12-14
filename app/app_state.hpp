@@ -17,6 +17,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "app/library_prices.hpp"
 #include "app/settings.hpp"
 #include "app/vault_registry.hpp"
 #include "app/vault_saver.hpp"
@@ -533,7 +534,47 @@ struct AppState {
     // mutate the vault safely after a network call.
     void post_ui_callback(std::function<void()> fn);
 
+    // The vault's mailbox for Steam Guard codes, as workers may read it (mail_codes.hpp): a copy of
+    // vault.mailbox taken by sync_mailbox on the UI thread whenever that changes (vault opened,
+    // Settings saved), emptied on lock.
+    core::MailboxConfig mailbox_snapshot() const;
+    void sync_mailbox();
+
+    // --- Library values (app_state_library.cpp, UI thread) -----------------------------------
+    // Store prices of games for every region looked up so far; loaded from store_prices_path()
+    // on first use.
+    PriceCache prices;
+    bool prices_loaded = false;
+    // The price lookup in flight: looked-up apps so far of the total, and why the last one
+    // stopped early (empty when it finished).
+    struct PriceLookup {
+        bool running = false;
+        int done = 0;
+        int total = 0;
+        std::string error;
+        std::int64_t finished_unix = 0;
+        bool again = false;        // another lookup was asked for while this one ran
+        bool again_force = false;
+    } price_lookup;
+    // The value of an account's library in settings.library.region; null while the account has
+    // no games listed. Recomputed when prices, libraries or the region change.
+    const LibraryValue* library_value_of(const std::string& account_id);
+    // Recomputes every library value from the price cache.
+    void recompute_library_values();
+    // Asks the Steam store for the prices of games in any library of the vault that have none in
+    // the region yet, or an outdated one (every game with `force`). Runs on the job pump and
+    // returns at once; a second call while one runs queues one more run. Does nothing while
+    // settings.library.look_up is off, unless `force`.
+    void look_up_library_prices(bool force);
+
     std::string launch_error;
+
+    mutable std::mutex mailbox_mutex;
+    core::MailboxConfig mailbox_copy;
+
+    // Account id to library value in library_values_region (library_value_of keeps it current).
+    std::unordered_map<std::string, LibraryValue> library_values;
+    std::string library_values_region;
 
     struct PendingTokenLaunch {
         std::string account_id;

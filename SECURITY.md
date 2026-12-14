@@ -22,7 +22,8 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
 
 - **Encrypted vault.** Every account secret (Steam password, refresh tokens,
   Steam Guard `shared_secret` / `identity_secret`, session data, per-account proxies)
-  lives in `vault.bin`, encrypted with **AES-256-GCM**. The key is derived from your
+  and the mailbox for email codes, with its password, live in `vault.bin`, encrypted with
+  **AES-256-GCM**. The key is derived from your
   master password with **PBKDF2-HMAC-SHA256, 600,000 iterations**.
 - **No recovery path.** The master password is never stored (unless you opt into
   the DPAPI cache below). If you lose it, the vault cannot be decrypted. There is
@@ -35,7 +36,10 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
   codes, and the background checks you enable). Besides Steam it contacts GitHub for the
   release check at launch (off in Settings > About) and for the CS2 item names on
   `raw.githubusercontent.com` (SteamDatabase GameTracking-CS2 and ByMykel CSGO-API), and
-  `api.ipify.org` when you press Test the proxy.
+  `api.ipify.org` when you press Test the proxy. Store prices come from the Steam store
+  (`store.steampowered.com/api/appdetails` and `IStoreBrowseService/GetItems`), which get
+  game ids and a region, no account. With a mailbox set up, the app connects to that
+  mailbox's IMAP server.
 
 ## What is not encrypted
 
@@ -51,6 +55,9 @@ anyone with access to your Windows account or the data folder:
   of confirmation decisions and of sent trade offers, with account logins.
 - **`notifications.json`** in each vault's folder: detected ban and cooldown changes.
 - **`vaults\registry.json`**: vault names, colors and icon file names.
+- **`store_prices.json`** in the data folder: store prices of the games in your libraries,
+  by game id and store region, shared by every vault. It names no account; which games each
+  account owns stays in the vault.
 
 Use per-account proxies (stored in the vault) instead of the single proxy if the proxy
 credentials must not sit in plain text.
@@ -69,6 +76,13 @@ credentials must not sit in plain text.
   itself running elevated. Everything else (sign-in, Steam Guard, confirmations,
   trades, the CS2 tools) works without it. Steam's own settings live under
   `HKEY_CURRENT_USER`, so no part of the login flow needs elevation.
+- **Mailbox for email codes.** The vault holds the password of the mailbox you set up,
+  so whoever opens the vault can read that mailbox too. Use an app password: the provider
+  lets you revoke it on its own, and it opens nothing but the mailbox. The app connects
+  over TLS on the port you set (993 by default), leaves the trust decision to Windows (the
+  server's certificate chain and name are checked as for any Windows program, before the
+  password is sent), opens the folder read only, and marks nothing read. The connection
+  is direct: the account proxies do not apply to it.
 - **Auto-approve.** With auto-approve on (Settings > Steam Guard), market listings
   and phone number changes, whichever you enable, are approved as soon as they are
   fetched, with no chance to check them. Trades are never approved automatically.

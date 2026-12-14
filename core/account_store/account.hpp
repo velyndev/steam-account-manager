@@ -76,6 +76,23 @@ struct WebProfile {
     std::int64_t last_refreshed_unix = 0;
 };
 
+// One game of an account's library, as IPlayerService/GetOwnedGames lists it.
+struct OwnedGame {
+    std::uint32_t appid = 0;
+    std::string name;
+    std::int64_t playtime_minutes = 0;
+};
+
+// The games of an account from the last refresh that could see them. Steam lists games, not
+// DLC, and free games only once they were played.
+struct Library {
+    std::vector<OwnedGame> games;
+    std::int64_t fetched_unix = 0;  // 0 = never seen
+    // The last refresh got no list: the profile's game details are private and no access
+    // token of the account was at hand. `games` keeps what an earlier refresh saw.
+    bool hidden = false;
+};
+
 struct BanStatus {
     bool community_banned = false;
     bool vac_banned = false;
@@ -231,6 +248,7 @@ struct Account {
     bool hwid_excluded = false;
 
     WebProfile web;
+    Library library;
     BanStatus bans;
     CS2Status cs2;
     ExternalFundsStatus funds;
@@ -242,11 +260,26 @@ struct Account {
     std::int64_t last_login_unix = 0;
 };
 
+// The mailbox the app reads Steam Guard codes from when Steam sends them by email: one per
+// vault, an IMAP account over TLS (implicit TLS, usually port 993). Stored inside the encrypted
+// vault because of the password; never exported with accounts.
+struct MailboxConfig {
+    bool enabled = false;
+    std::string host;               // "imap.gmail.com"
+    int port = 993;
+    std::string username;           // usually the email address
+    crypto::SecureString password;  // an app password where the provider has them
+    std::string folder = "INBOX";
+
+    bool configured() const { return !host.empty() && !username.empty() && !password.empty(); }
+};
+
 struct Vault {
     int schema_version = 1;
     std::vector<Tag> tags;
     std::vector<Group> groups;
     std::vector<Account> accounts;
+    MailboxConfig mailbox;
 };
 
 }  // namespace sam::core

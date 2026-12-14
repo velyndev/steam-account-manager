@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "app/job_pump.hpp"
+#include "app/mail_codes.hpp"
 #include "core/account_store/ban_diff.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
@@ -398,9 +399,8 @@ void AppState::refresh_single_account(const std::string& id, bool batch_refresh,
             auto result = steam_login::run_full_login(
                 login,
                 [&](const std::vector<steam_login::GuardKind>& allowed) {
-
                     return steam_login::default_guard_provider(
-                        relogin_sda, allowed, {});
+                        relogin_sda, allowed, mail_codes::email_code_prompt([this] { return mailbox_snapshot(); }, creds.login));
                 },
                 [&](const std::string& s) {
                     SAM_LOG_INFO("auto-relogin: {} ({})", s, creds.login);
@@ -502,6 +502,13 @@ void AppState::refresh_single_account(const std::string& id, bool batch_refresh,
         }
         }
 
+        // A private library: the account's own token sees it where the key does not.
+        if (games.has_value() && games->hidden && !creds.access_token.empty() && !steam_login::needs_refresh(creds, 60)) {
+            if (auto own = steam_api::fetch_owned_games_with_token(resolved, crypto::view(creds.access_token))) {
+                if (!own->hidden) games = std::move(own);
+            }
+        }
+
         crypto::SecureString refreshed_at, refreshed_rt, refreshed_ls;
         std::string refreshed_sid;
         std::int64_t refreshed_exp = 0;
@@ -562,9 +569,19 @@ void AppState::refresh_single_account(const std::string& id, bool batch_refresh,
                 a->web.last_refreshed_unix = it->second.last_refreshed_unix;
             }
             if (level.has_value()) a->web.steam_level = *level;
+            bool library_changed = false;
             if (games.has_value()) {
-                a->web.owned_games_count = games->games_count;
-                a->web.total_playtime_minutes = games->total_playtime_minutes;
+                if (games->hidden) {
+                    a->library.hidden = true;
+                } else {
+                    a->web.owned_games_count = games->games_count;
+                    a->web.total_playtime_minutes = games->total_playtime_minutes;
+                    a->library.games = std::move(games->games);
+                    a->library.hidden = false;
+                    library_changed = true;
+                }
+                a->library.fetched_unix = std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count();
             }
 
             bool cs2_touched = false;
@@ -639,6 +656,10 @@ void AppState::refresh_single_account(const std::string& id, bool batch_refresh,
                          aid, bans.size(), summaries.size(), cs2_touched);
             vault_dirty = true;
             save_vault_if_dirty();
+            if (library_changed) {
+                recompute_library_values();
+                look_up_library_prices(false);
+            }
         }});
     });
 }

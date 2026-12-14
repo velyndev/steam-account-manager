@@ -21,6 +21,8 @@ void open_delete_vault(const std::string& vault_id);
 void open_safe_mode_confirm();
 void open_vault_menu(const std::string& vault_id);
 void edit_proxy_of(const std::string& account_id);
+// Opens the mailbox dialog filled with `config`.
+void open_mailbox_dialog(const core::MailboxConfig& config);
 // Keeps the detail pane scrolled to its end, until the next scene: the transient reset before
 // every scene ends it (end_scroll_to_end), so a later scene starts at the top again.
 void scroll_to_end();

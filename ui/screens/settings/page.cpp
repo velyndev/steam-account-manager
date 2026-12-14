@@ -78,6 +78,9 @@ void visit_pending(app::Settings& a, const app::Settings& b, F&& f) {
     SAM_PENDING(info.show_cooldown);
     SAM_PENDING(info.show_weekly_drop);
     SAM_PENDING(info.show_external_funds);
+    SAM_PENDING(info.show_library_value);
+    SAM_PENDING(library.look_up);
+    SAM_PENDING(library.region);
 
     SAM_PENDING(notifications.enabled);
     SAM_PENDING(notifications.surface_in_card);

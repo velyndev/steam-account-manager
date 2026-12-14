@@ -45,6 +45,7 @@ enum Column {
     kDrop,
     kLastSignIn,
     kSpent,
+    kLibrary,
     kTrust,
     kColumnCount
 };
@@ -72,7 +73,12 @@ int ban_rank(const app::AppState& state, const core::Account& a) {
     }
 }
 
-long long sort_value(const app::AppState& state, const core::Account& a, int column, std::int64_t now) {
+long long library_total(app::AppState& state, const core::Account& a) {
+    const app::LibraryValue* v = state.library_value_of(a.id);
+    return v != nullptr && v->known() ? v->total : -1;
+}
+
+long long sort_value(app::AppState& state, const core::Account& a, int column, std::int64_t now) {
     switch (column) {
         case kStanding: return ban_rank(state, a);
         case kCooldown:
@@ -87,12 +93,13 @@ long long sort_value(const app::AppState& state, const core::Account& a, int col
         case kDrop: return kit::weekly_drop_claimed(a, now) ? 1 : 0;
         case kLastSignIn: return a.last_login_unix;
         case kSpent: return a.funds.total_spend_usd_cents;
+        case kLibrary: return library_total(state, a);
         case kTrust: return static_cast<long long>(a.trust);
         default: return 0;
     }
 }
 
-void sort_rows(const app::AppState& state, std::vector<std::size_t>& rows, int column, bool descending) {
+void sort_rows(app::AppState& state, std::vector<std::size_t>& rows, int column, bool descending) {
     const std::int64_t now = now_unix();
     std::unordered_map<std::size_t, std::string> names;
     for (std::size_t idx : rows) names[idx] = lower(kit::display_name(state, state.vault.accounts[idx]));
@@ -188,6 +195,18 @@ void cells(app::AppState& state, core::Account& a, std::int64_t now) {
         if (avail > w) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - w);
         text_cell(text.c_str());
     }
+    if (ImGui::TableNextColumn()) {
+        if (const app::LibraryValue* v = state.library_value_of(a.id); v != nullptr && v->known()) {
+            const std::string text = v->paid > 0   ? app::format_money(v->total, v->currency)
+                                     : v->free > 0 ? std::string("Free only")
+                                                   : std::string("No prices");
+            const float w = facet::MeasureText(facet::TextStyle::Body, text.c_str()).x;
+            const float avail = ImGui::GetContentRegionAvail().x;
+            if (avail > w) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - w);
+            text_cell(text.c_str(), v->paid == 0);
+            facet::ItemTooltip("%d paid, %d free, %d without a store price", v->paid, v->free, v->no_price);
+        }
+    }
     if (ImGui::TableNextColumn() && a.trust != core::TrustLabel::Unset) {
         switch (a.trust) {
             case core::TrustLabel::Green: text_cell("Green"); break;
@@ -220,6 +239,7 @@ constexpr ColumnSpec kColumns[kColumnCount] = {
     {"Weekly drop", 100.0F, facet::Align::Start, 55},
     {"Last sign-in", 108.0F, facet::Align::Start, 70},
     {"Spent", 88.0F, facet::Align::End, 30},
+    {"Library", 96.0F, facet::Align::End, 35},
     {"Trust", 72.0F, facet::Align::Start, 25},
 };
 
@@ -247,6 +267,7 @@ void draw_table(app::AppState& state, const std::vector<std::size_t>& visible) {
                                   info.show_weekly_drop,
                                   true,
                                   info.show_external_funds,
+                                  info.show_library_value && info.show_owned_games,
                                   true};
     float used = 0.0F;
     for (int i = 0; i < kColumnCount; ++i) {

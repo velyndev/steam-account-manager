@@ -105,7 +105,11 @@ one given with `--scene`, and exits with 0. `--theme` defaults to both, `--size`
 1.0. The WARP software rasterizer draws unless `--gpu` is given, so the pixels do not
 depend on the graphics driver. Dear ImGui usage errors (an unbalanced `Begin`/`End`,
 `SetCursorPos` past the end of a window) are reported on stderr with the window they
-happened in, and the run exits non-zero; the picture is still written. A build without
+happened in, and the run exits non-zero; the picture is still written. So are items that
+share an id in the last frame of a scene, with both positions: Dear ImGui treats them as one
+item, but warns only while one of them is hovered, which a capture never does. The check
+runs through Dear ImGui's item hooks (`IMGUI_ENABLE_TEST_ENGINE`, defined in Debug) and
+skips display items, which take an anonymous id on purpose. A build without
 `SAM_UI_CAPTURE` (Release) refuses `--ui-capture`.
 
 The picture of a scene shows it after it has settled. A layout that takes a frame or two
@@ -122,6 +126,7 @@ the user sees flicker.
 | `tab` | Settings switches between Trading and Notifications (for those two scenes) |
 | `tab-back` | As `tab`, then back to the scene's own category after it settled |
 | `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |
+| `cursor` | The mouse rests on the minimize, maximize and close buttons in turn; the run prints the cursor the UI asks for over each |
 
 To add a scene, register a setup function with `SAM_UI_CAPTURE_SCENE` inside
 `#ifdef SAM_UI_CAPTURE`; the header comment of `app\ui_capture.hpp` shows how. The
@@ -183,8 +188,9 @@ on top of Dear ImGui. The code follows these conventions:
 ```
 app/            WinMain (window, drag and drop), app state and settings, vault registry,
                 background vault writer, job pump, confirmation poller, cleaner runner,
-                CS2 auto-pull, the gamesense and luminary loaders, and the Debug-only
-                screenshot harness (ui_capture*)
+                CS2 auto-pull, the gamesense and luminary loaders, store prices of the
+                libraries (library_prices), the mailbox reader for email codes
+                (mail_codes), and the Debug-only screenshot harness (ui_capture*)
 core/
   account_store/  vault types, atomic-write format, filter / sort, groups / tags
   cleaner/        tracer cleaner: Steam scan, targets, profiles, plan and execution
@@ -199,6 +205,9 @@ core/
   steam_gcpd/     GCPD scraper for CS2 Premier / Wingman / cooldown / VAC-Live
   steam_local/    loginusers.vdf parsing, connect-cache token injection, login prefs
   steam_spend/    external funds (TotalSpend) scrape
+  steam_store/    store prices of games (appdetails, IStoreBrowseService)
+  mail/           TLS client checked by Windows, the IMAP subset the mailbox reader
+                  needs, and finding a Steam Guard code in an email
   steam_auth/     generated protobuf code
   trade/          trade offers, inventory, actions, trade-URL parsing, trade history
   launch/         steam.exe relaunch, UI-Automation login driver, token launcher,

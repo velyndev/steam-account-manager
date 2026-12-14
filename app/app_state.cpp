@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "app/app_paths.hpp"
+#include "app/library_prices.hpp"
 #include "core/account_store/ban_diff.hpp"
 #include "core/account_store/store.hpp"
 #include "core/crypto/rng.hpp"
@@ -342,6 +343,11 @@ void AppState::save_vault_settings() {
     info["show_cooldown"]      = settings.info.show_cooldown;
     info["show_weekly_drop"]   = settings.info.show_weekly_drop;
     info["show_external_funds"] = settings.info.show_external_funds;
+    info["show_library_value"] = settings.info.show_library_value;
+
+    auto& lib = j["library"];
+    lib["look_up_prices"] = settings.library.look_up;
+    lib["region"]         = settings.library.region;
 
     auto& notif = j["notifications"];
     notif["enabled"]               = settings.notifications.enabled;
@@ -573,6 +579,16 @@ void AppState::load_vault_settings() {
         get_info("show_cooldown",      settings.info.show_cooldown);
         get_info("show_weekly_drop",   settings.info.show_weekly_drop);
         get_info("show_external_funds", settings.info.show_external_funds);
+        get_info("show_library_value", settings.info.show_library_value);
+    }
+    if (j.contains("library") && j["library"].is_object()) {
+        const auto& lj = j["library"];
+        if (lj.contains("look_up_prices") && lj["look_up_prices"].is_boolean()) {
+            settings.library.look_up = lj["look_up_prices"].get<bool>();
+        }
+        if (lj.contains("region") && lj["region"].is_string()) {
+            settings.library.region = std::string(valid_price_region(lj["region"].get<std::string>()));
+        }
     }
 
     if (j.contains("notifications")) {
@@ -829,7 +845,20 @@ void AppState::lock_vault() {
     vault = core::Vault();
     vault_dirty = false;
     unlocked = false;
+    library_values.clear();
+    library_values_region.clear();
+    sync_mailbox();
     current_screen = Screen::Unlock;
+}
+
+core::MailboxConfig AppState::mailbox_snapshot() const {
+    std::lock_guard lk(mailbox_mutex);
+    return mailbox_copy;
+}
+
+void AppState::sync_mailbox() {
+    std::lock_guard lk(mailbox_mutex);
+    mailbox_copy = vault.mailbox;
 }
 
 void AppState::scrub_vault_secrets() {
@@ -839,6 +868,10 @@ void AppState::scrub_vault_secrets() {
 void bind_vault_session(AppState& state) {
 
     state.load_vault_settings();
+    // The next library_value_of computes the values of this vault's accounts.
+    state.library_values.clear();
+    state.library_values_region.clear();
+    state.sync_mailbox();
 
     const auto now_s = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "core/account_store/account.hpp"
@@ -24,6 +25,7 @@ enum class SortKey {
     Cs2XpDesc,
     TotalSpendDesc,
     CooldownSoonest,
+    LibraryValueDesc,  // needs AccountFilter::library_values
 };
 
 struct AccountFilter {
@@ -38,6 +40,9 @@ struct AccountFilter {
     TrustLabel trust_filter = TrustLabel::Unset;  // Unset means no trust filter
     SortKey sort = SortKey::PersonaAsc;
     std::int64_t now_unix = 0;              // for time-relative predicates
+    // For LibraryValueDesc: account id to library value (any one currency); accounts missing
+    // from it sort last. Read during apply_filter.
+    const std::unordered_map<std::string, std::int64_t>* library_values = nullptr;
 };
 
 // Indices into `accounts` that match `filter`, in sorted order.

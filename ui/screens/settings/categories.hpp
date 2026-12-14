@@ -24,6 +24,8 @@ void draw_about(Page& p);
 void draw_cleaner(Page& p);
 void draw_hwid_spoofer(Page& p);
 void draw_loaders(Page& p);
+// The "Codes from email" section of Steam Guard (mailbox.cpp).
+void draw_mailbox(Page& p);
 
 // Close the dialogs, menus and popovers each category file keeps open, and drop state that
 // belongs to an object (the vault a menu was opened for, the account whose proxy is edited).
@@ -34,5 +36,6 @@ void reset_network_transient();
 void reset_privacy_transient();
 void reset_vaults_transient();
 void reset_cleaner_transient();
+void reset_mailbox_transient();
 
 }  // namespace sam::ui::screens::settings

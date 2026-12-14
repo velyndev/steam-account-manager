@@ -136,14 +136,16 @@ void draw_account_views(Page& p) {
                   {d.show_vac, d.show_game_ban, d.show_community_ban, d.show_trade_ban, d.show_vac_live},
                   {facet::ChoiceItem{"VAC ban"}, facet::ChoiceItem{"Game ban"}, facet::ChoiceItem{"Community ban"},
                    facet::ChoiceItem{"Trade ban"}, facet::ChoiceItem{"VAC live"}});
-    info_group<4>(p, "Steam profile",
+    info_group<5>(p, "Steam profile",
                   "Level and games need the Web API key. External funds come from Refresh spent, which signs in "
-                  "to each account.",
-                  "steam level owned games id steamid funds spent wallet",
-                  {&i.show_steam_level, &i.show_owned_games, &i.show_steam_id, &i.show_external_funds},
-                  {d.show_steam_level, d.show_owned_games, d.show_steam_id, d.show_external_funds},
+                  "to each account. Library value needs Owned games and the store prices.",
+                  "steam level owned games id steamid funds spent wallet library value price",
+                  {&i.show_steam_level, &i.show_owned_games, &i.show_steam_id, &i.show_external_funds,
+                   &i.show_library_value},
+                  {d.show_steam_level, d.show_owned_games, d.show_steam_id, d.show_external_funds,
+                   d.show_library_value},
                   {facet::ChoiceItem{"Steam level"}, facet::ChoiceItem{"Owned games"}, facet::ChoiceItem{"Steam ID"},
-                   facet::ChoiceItem{"External funds"}});
+                   facet::ChoiceItem{"External funds"}, facet::ChoiceItem{"Library value"}});
     info_group<5>(p, "CS2 standing",
                   "Ranks need the GCPD scraper or the Game Coordinator; cooldown and the weekly drop need the "
                   "Game Coordinator. Prime is exact once an account has connected to the Game Coordinator "

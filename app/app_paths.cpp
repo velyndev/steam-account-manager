@@ -33,6 +33,9 @@ std::filesystem::path master_pw_cache_path() {
 std::filesystem::path notifications_path() {
     return platform::active_vault_dir() / "notifications.json";
 }
+std::filesystem::path store_prices_path() {
+    return platform::data_dir() / "store_prices.json";
+}
 std::filesystem::path conf_audit_path() {
     return platform::active_vault_dir() / "conf_audit.json";
 }

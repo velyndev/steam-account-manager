@@ -12,6 +12,7 @@
 #include <iterator>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <vector>
 
 #include <windows.h>
@@ -29,6 +30,7 @@
 #include <facet/core/scale.h>
 #include <facet/core/text.h>
 #include <facet/core/theme.h>
+#include <facet/widgets/containers.h>
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -72,7 +74,44 @@ std::vector<CaptureScene>& registered_scenes() {
     return scenes;
 }
 
-enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong };
+// Items Dear ImGui registered in the recorded frame (the item hooks at the end of this file).
+struct SeenItem {
+    ImGuiID id = 0;
+    ImRect rect;
+    std::string window;
+};
+bool g_record_items = false;
+std::vector<SeenItem> g_seen_items;
+std::unordered_map<ImGuiID, std::string> g_item_labels;
+
+// Two different rectangles with one id in one frame: Dear ImGui treats them as one item, so
+// hovering, clicking and keyboard focus go to the wrong one. Dear ImGui only notices this while
+// one of them is hovered, which a capture never does.
+void report_shared_ids(std::vector<std::string>& usage_errors) {
+    std::unordered_map<ImGuiID, std::vector<const SeenItem*>> by_id;
+    for (const SeenItem& item : g_seen_items) by_id[item.id].push_back(&item);
+    for (const auto& [id, items] : by_id) {
+        // One item can be registered twice, by its ItemAdd (with its navigation rectangle, a focus
+        // ring larger) and by its ButtonBehavior: rectangles that overlap are that one item.
+        std::vector<const SeenItem*> distinct;
+        for (const SeenItem* item : items) {
+            const bool same = std::any_of(distinct.begin(), distinct.end(), [&](const SeenItem* d) {
+                return d->window == item->window && d->rect.Overlaps(item->rect);
+            });
+            if (!same) distinct.push_back(item);
+        }
+        if (distinct.size() < 2) continue;
+        const auto label = g_item_labels.find(id);
+        char text[512];
+        std::snprintf(text, sizeof(text), "in window '%s': %zu items share the id 0x%08X%s%s, at (%.0f,%.0f) and (%.0f,%.0f)",
+                      distinct[0]->window.c_str(), distinct.size(), id, label != g_item_labels.end() ? " labelled " : "",
+                      label != g_item_labels.end() ? label->second.c_str() : "", distinct[0]->rect.Min.x,
+                      distinct[0]->rect.Min.y, distinct[1]->rect.Min.x, distinct[1]->rect.Min.y);
+        usage_errors.emplace_back(text);
+    }
+}
+
+enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong, Cursor };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -205,6 +244,8 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::Unlock;
             } else if (p == L"unlock-wrong") {
                 opt.probe = Probe::UnlockWrong;
+            } else if (p == L"cursor") {
+                opt.probe = Probe::Cursor;
             } else {
                 error = "--probe takes resize, select, tab, tab-back, unlock or unlock-wrong";
                 return false;
@@ -394,7 +435,21 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
         std::string selected;
         if (opt.probe == Probe::Select) std::swap(selected, state.selected_account_id);
         const int frames = std::max(2, scene.settle_frames);
-        for (int f = 0; f < frames; ++f) render_frame(gpu, state);
+        for (int f = 0; f < frames; ++f) {
+            const bool last = f == frames - 1;
+            if (last) {
+                g_seen_items.clear();
+                g_item_labels.clear();
+                g_record_items = true;
+                ImGui::GetCurrentContext()->TestEngineHookItems = true;
+            }
+            render_frame(gpu, state);
+            if (last) {
+                ImGui::GetCurrentContext()->TestEngineHookItems = false;
+                g_record_items = false;
+                report_shared_ids(usage_errors);
+            }
+        }
         if (!read_pixels(gpu, opt, pixels)) {
             error = "reading the render target back failed";
             ok = false;
@@ -414,6 +469,33 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                     for (int f = 0; f < frames; ++f) render_frame(gpu, state);
                     state.pending_settings_category = static_cast<int>(here);
                 }
+            }
+            if (opt.probe == Probe::Cursor) {
+                // The cursor the UI asks for over each window button and over the lock button,
+                // found along the middle of the title bar with the app frame's own hit test.
+                const float y = facet::Px(20.0F);
+                const char* names[] = {"minimize", "maximize", "close"};
+                const facet::FrameHit hits[] = {facet::FrameHit::MinimizeButton, facet::FrameHit::MaximizeButton,
+                                                facet::FrameHit::CloseButton};
+                for (int b = 0; b < 3; ++b) {
+                    float first = -1.0F;
+                    float last = -1.0F;
+                    for (float x = 0.0F; x < io.DisplaySize.x; x += 1.0F) {
+                        if (facet::AppFrameHitTest(ImVec2(x, y)) == hits[b]) {
+                            if (first < 0.0F) first = x;
+                            last = x;
+                        }
+                    }
+                    if (first < 0.0F) {
+                        std::printf("ui-capture: cursor %s: button not found\n", names[b]);
+                        continue;
+                    }
+                    io.AddMousePosEvent((first + last) * 0.5F, y);
+                    for (int f = 0; f < 3; ++f) render_frame(gpu, state);
+                    std::printf("ui-capture: cursor over %s at x=%.0f: %d (0 arrow, 7 hand)\n", names[b],
+                                (first + last) * 0.5F, static_cast<int>(ImGui::GetMouseCursor()));
+                }
+                std::fflush(stdout);
             }
             if (opt.probe == Probe::Unlock || opt.probe == Probe::UnlockWrong) {
                 // The locked card unlocks for real, and the frames drawn while it works are counted:
@@ -552,5 +634,33 @@ int run(const wchar_t* cmd_line) {
 }
 
 }  // namespace sam::app::ui_capture
+
+// Dear ImGui's item hooks (IMGUI_ENABLE_TEST_ENGINE, Debug builds): the screenshot mode records
+// the items of one frame through them to find shared ids. Off unless it turned
+// TestEngineHookItems on, so a Debug build used normally never calls them.
+void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData* item_data) {
+    using namespace sam::app::ui_capture;
+    if (!g_record_items || id == 0 || ctx->CurrentWindow == nullptr) return;
+    // Display items (text, badges, skeletons) take an anonymous id on purpose and are never
+    // hovered or focused as items; only what can be navigated to can conflict.
+    if (item_data != nullptr &&
+        (item_data->ItemFlags & (ImGuiItemFlags_AllowDuplicateId | ImGuiItemFlags_NoNav)) != 0) {
+        return;
+    }
+    // A window registers itself; that is not an item of its content.
+    if (id == ctx->CurrentWindow->ID) return;
+    g_seen_items.push_back({id, bb, ctx->CurrentWindow->Name});
+}
+
+void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID id, const char* label, ImGuiItemStatusFlags) {
+    using namespace sam::app::ui_capture;
+    if (g_record_items && label != nullptr) g_item_labels[id] = label;
+}
+
+void ImGuiTestEngineHook_Log(ImGuiContext*, const char*, ...) {}
+
+const char* ImGuiTestEngine_FindItemDebugLabel(ImGuiContext*, ImGuiID) {
+    return nullptr;
+}
 
 #endif  // SAM_UI_CAPTURE

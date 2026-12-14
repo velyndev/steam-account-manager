@@ -380,6 +380,7 @@ void draw_dialogs(app::AppState& state) {
     draw_edit_notes_modal(state);
     draw_edit_account_modal(state);
     widgets::draw_export_bundle_modal(state, screen().export_state);
+    draw_library_drawer(state);
 }
 
 }  // namespace sam::ui::screens::accounts

@@ -106,6 +106,47 @@ std::string fake_secret(const char* kind, int index) {
     return crypto::base64_encode(text);
 }
 
+// Fictional games with fictional app ids and prices (in USD hundredths), plus Counter-Strike 2,
+// which every demo account plays. The libraries take a different slice of the pool each.
+struct DemoGame {
+    std::uint32_t appid;
+    const char* name;
+    steam_store::PriceKind kind;
+    std::int64_t price;  // full price
+    std::int64_t sale;   // today's price; 0 for none
+};
+constexpr DemoGame kDemoGames[] = {
+    {730, "Counter-Strike 2", steam_store::PriceKind::Free, 0, 0},
+    {9100001, "Paper Kite Racing", steam_store::PriceKind::Priced, 1999, 0},
+    {9100002, "Harbor Lights", steam_store::PriceKind::Priced, 2999, 1499},
+    {9100003, "Lantern Quarry", steam_store::PriceKind::Priced, 1499, 0},
+    {9100004, "Tin Kettle Tactics", steam_store::PriceKind::Priced, 3999, 0},
+    {9100005, "Long Winter Signal", steam_store::PriceKind::Priced, 5999, 0},
+    {9100006, "Cobalt Arena", steam_store::PriceKind::Free, 0, 0},
+    {9100007, "Pebble Courier Online", steam_store::PriceKind::Free, 0, 0},
+    {9100008, "Moss Engine", steam_store::PriceKind::Priced, 799, 0},
+    {9100009, "Copper Orchard", steam_store::PriceKind::NoPrice, 0, 0},
+    {9100010, "Quiet Reef", steam_store::PriceKind::Priced, 2499, 0},
+    {9100011, "Brass Comet", steam_store::PriceKind::NotInStore, 0, 0},
+    {9100012, "Paper Trail Drift", steam_store::PriceKind::Priced, 1299, 0},
+    {9100013, "Driftwood Kingdoms", steam_store::PriceKind::Priced, 4999, 0},
+};
+
+core::Library make_library(int i, std::int64_t now) {
+    core::Library l;
+    l.fetched_unix = now - 1800;
+    const int n = static_cast<int>(std::size(kDemoGames));
+    const int count = 3 + (i * 5) % (n - 2);
+    l.games.push_back({kDemoGames[0].appid, kDemoGames[0].name, 600LL * (i + 3)});
+    for (int k = 0; k < count - 1; ++k) {
+        const DemoGame& g = kDemoGames[1 + (i * 3 + k * 7) % (n - 1)];
+        bool dup = false;
+        for (const auto& have : l.games) dup = dup || have.appid == g.appid;
+        if (!dup) l.games.push_back({g.appid, g.name, static_cast<std::int64_t>((i + 1) * (k + 2) * 47 % 3000)});
+    }
+    return l;
+}
+
 core::Account make_account(int i, std::int64_t now) {
     const DemoPersona& p = kPersonas[i];
     core::Account a;
@@ -172,7 +213,8 @@ core::Account make_account(int i, std::int64_t now) {
     a.web.community_visibility_state = 3;
     a.web.profile_state = 1;
     a.web.steam_level = (i * 13) % 90;
-    a.web.owned_games_count = 1 + (i * 29) % 240;
+    a.library = make_library(i, now);
+    a.web.owned_games_count = static_cast<int>(a.library.games.size());
     a.web.total_playtime_minutes = 600LL * (i + 1) * 37;
     a.web.last_refreshed_unix = now - 1800;
 
@@ -446,6 +488,19 @@ void open_demo_vault(AppState& state) {
     state.unlocked = true;
     state.last_interaction = std::chrono::steady_clock::now();
     state.current_screen = Screen::Accounts;
+    // The demo prices are current, so opening the vault asks the store for nothing.
+    const std::int64_t now_prices = now_unix();
+    state.prices = PriceCache{};
+    for (const DemoGame& g : kDemoGames) {
+        steam_store::AppPrice p;
+        p.appid = g.appid;
+        p.kind = g.kind;
+        p.initial = g.price;
+        p.final = g.sale > 0 ? g.sale : g.price;
+        p.currency = g.kind == steam_store::PriceKind::Priced ? "USD" : "";
+        state.prices.put("US", p, now_prices);
+    }
+    state.prices_loaded = true;
     bind_vault_session(state);
     state.warned_missing_api_key = true;
 

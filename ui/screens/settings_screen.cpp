@@ -51,9 +51,9 @@ const CategoryDef kDefs[] = {
     {SettingsCategory::Appearance, &settings::draw_appearance, facet::Icon("palette"),
      "Theme, accent and size, and what the account views show."},
     {SettingsCategory::AccountsRefresh, &settings::draw_accounts_refresh, facet::Icon("refresh"),
-     "When account data is fetched and where it comes from."},
+     "When account data is fetched, where it comes from, and what the games cost."},
     {SettingsCategory::SteamGuard, &settings::draw_steam_guard, icons::authenticator,
-     "Codes, the copy shortcut, confirmations and auto-approve."},
+     "Codes, the copy shortcut, codes from email, confirmations and auto-approve."},
     {SettingsCategory::SignInLaunch, &settings::draw_sign_in_launch, facet::Icon("play"),
      "How accounts sign in and what each launch changes on them."},
     {SettingsCategory::Cs2, &settings::draw_cs2, icons::crosshair, "The Game Coordinator connection and the CS2 screen."},
@@ -103,6 +103,7 @@ void reset_all() {
     settings::reset_privacy_transient();
     settings::reset_vaults_transient();
     settings::reset_cleaner_transient();
+    settings::reset_mailbox_transient();
 }
 
 // Closes every dialog, menu and popover of the screen (brief rule 1 of section 1c). Runs when the

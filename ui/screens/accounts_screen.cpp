@@ -43,7 +43,7 @@ const char* const kSortLabels[] = {
     "Name, A to Z",          "Name, Z to A",      "Login, A to Z",      "Last sign-in",
     "Recently created",      "Premier rating",    "Steam level",        "CS2 level",
     "No cooldown first",     "Drop not claimed",  "CS2 XP",             "Spent",
-    "Cooldown ending first",
+    "Cooldown ending first", "Library value",
 };
 
 void menu_note(const char* text) {
@@ -189,7 +189,7 @@ void toolbar(app::AppState& state, bool list) {
         facet::ItemTooltip("%s", chip.tip);
     }
     if (list && facet::FlowNext()) {
-        int sort = std::clamp(state.settings.accounts_sort, 0, 12);
+        int sort = std::clamp(state.settings.accounts_sort, 0, static_cast<int>(std::size(kSortLabels)) - 1);
         if (facet::Dropdown("##sort", &sort, kSortLabels, {.width = 190.0F})) {
             state.settings.accounts_sort = sort;
             state.save_settings();

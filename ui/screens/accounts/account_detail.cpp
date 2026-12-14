@@ -542,13 +542,16 @@ struct TileSpec {
     double value;
     const char* suffix;  // after the number ("" for none)
     bool money;          // dollars: "$" in front and cents
+    const char* currency = nullptr;  // set: an amount of this currency (app::format_money)
 };
 
 // Stat tile values with thousands separators (kit::format_count), dollars with cents.
 int tile_format(char* buffer, int size, double value, void* user) {
     const auto* tile = static_cast<const TileSpec*>(user);
     std::string text;
-    if (tile != nullptr && tile->money) {
+    if (tile != nullptr && tile->currency != nullptr) {
+        text = app::format_money(static_cast<std::int64_t>(value * 100.0 + 0.5), tile->currency);
+    } else if (tile != nullptr && tile->money) {
         const long long cents = static_cast<long long>(value * 100.0 + 0.5);
         char tail[8];
         std::snprintf(tail, sizeof(tail), ".%02lld", cents % 100);
@@ -563,7 +566,7 @@ int tile_format(char* buffer, int size, double value, void* user) {
 bool steam_card_shown(const app::AppState& state) {
     const auto& info = state.settings.info;
     return info.show_steam_level || info.show_owned_games || info.show_external_funds || info.show_steam_id ||
-           info.show_prime;
+           info.show_prime || info.show_library_value;
 }
 
 void steam_card(app::AppState& state, core::Account& a) {
@@ -597,6 +600,11 @@ void steam_card(app::AppState& state, core::Account& a) {
     if (info.show_external_funds && a.funds.total_spend_usd_cents >= 0) {
         tiles.push_back({"Spent", double(a.funds.total_spend_usd_cents) / 100.0, currency.c_str(), a.funds.currency_is_usd});
     }
+    const bool show_library = info.show_library_value && info.show_owned_games;
+    const app::LibraryValue* library = show_library ? state.library_value_of(a.id) : nullptr;
+    if (library != nullptr && library->paid > 0) {
+        tiles.push_back({"Library value", double(library->total) / 100.0, "", false, library->currency.c_str()});
+    }
     if (!tiles.empty()) {
         facet::BeginGrid("##steam-tiles", {.minCellWidth = 112.0F, .maxColumns = 4});
         for (const Tile& tile : tiles) {
@@ -615,6 +623,26 @@ void steam_card(app::AppState& state, core::Account& a) {
         if (!first) row_rule();
         first = false;
     };
+    // Why a row with a button and not a list in the card: a library has hundreds of games, and
+    // the drawer gives them the room to sort and search.
+    if (show_library && (!a.library.games.empty() || a.library.hidden)) {
+        rule();
+        facet::BeginSettingsRow("Games");
+        std::string text;
+        if (a.library.games.empty()) {
+            text = "The library is private.";
+        } else if (library != nullptr && library->known()) {
+            text = std::to_string(library->paid) + " paid, " + std::to_string(library->free) + " free";
+            if (library->no_price > 0) text += ", " + std::to_string(library->no_price) + " without a price";
+        } else {
+            text = std::to_string(a.library.games.size()) + " games, prices not looked up yet";
+        }
+        row_text(text.c_str());
+        if (!a.library.games.empty() && kit::fit_button("Show games", {.size = facet::ControlSize::Small})) {
+            request_library(state, a);
+        }
+        facet::EndSettingsRow();
+    }
     if (info.show_prime && (a.cs2.prime_confirmed || a.cs2.cs2_player_level >= 0)) {
         rule();
         facet::BeginSettingsRow("Prime");

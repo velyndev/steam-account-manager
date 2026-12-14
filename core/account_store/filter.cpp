@@ -128,6 +128,8 @@ int compare_for_sort(const Account& a, const Account& b, SortKey k, std::int64_t
             if (ka == kb) return 0;
             return ka < kb ? -1 : 1;
         }
+        case SortKey::LibraryValueDesc:
+            return 0;  // apply_filter compares these with AccountFilter::library_values
     }
     return 0;
 }
@@ -147,6 +149,17 @@ std::vector<std::size_t> apply_filter(const std::vector<Account>& accounts,
         const bool ra = accounts[a].nfa_status == NfaTokenStatus::Revoked;
         const bool rb = accounts[b].nfa_status == NfaTokenStatus::Revoked;
         if (ra != rb) return ra;
+        if (filter.sort == SortKey::LibraryValueDesc) {
+            const auto value = [&](const Account& x) -> std::int64_t {
+                if (filter.library_values == nullptr) return -1;
+                const auto it = filter.library_values->find(x.id);
+                return it == filter.library_values->end() ? -1 : it->second;
+            };
+            const std::int64_t va = value(accounts[a]);
+            const std::int64_t vb = value(accounts[b]);
+            if (va != vb) return va > vb;
+            return accounts[a].web.persona_name < accounts[b].web.persona_name;
+        }
         return compare_for_sort(accounts[a], accounts[b], filter.sort, filter.now_unix) < 0;
     });
     return out;

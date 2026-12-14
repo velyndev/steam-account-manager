@@ -27,6 +27,7 @@ void set_capture_force(CaptureForce force) {
 
 #include "app/app_state.hpp"
 #include "app/ui_capture.hpp"
+#include "core/account_store/filter.hpp"
 // Private Facet header, for ForceNextItemState only: Facet has no public way to open a context
 // menu without a right click. Kept to this capture-only file.
 #include "third_party/facet/src/internal/item.h"
@@ -129,6 +130,31 @@ void setup_quick_clean(AppState& state) {
     acc::screen().quick_clean_open = true;
 }
 
+// An account with paid, free and unpriced games, one of them on sale.
+void setup_library(AppState& state) {
+    base(state, sam::app::AccountsViewMode::List, 7);
+    if (auto* a = state.find_account(cap::demo_account_id(7))) acc::request_library(state, *a);
+}
+
+void setup_library_all(AppState& state) {
+    setup_library(state);
+    acc::screen().library_filter = 1;
+}
+
+void setup_library_private(AppState& state) {
+    base(state, sam::app::AccountsViewMode::List, 4);
+    if (auto* a = state.find_account(cap::demo_account_id(4))) {
+        a->library.games.clear();
+        a->library.hidden = true;
+        acc::request_library(state, *a);
+    }
+}
+
+void setup_sort_library(AppState& state) {
+    base(state, sam::app::AccountsViewMode::List, 5);
+    state.settings.accounts_sort = static_cast<int>(sam::core::SortKey::LibraryValueDesc);
+}
+
 }  // namespace
 
 SAM_UI_CAPTURE_SCENE(accounts_group_dialog, "accounts-group-dialog", &setup_group_dialog, 30)
@@ -144,5 +170,9 @@ SAM_UI_CAPTURE_SCENE(accounts_context_menu, "accounts-context-menu", &setup_cont
 SAM_UI_CAPTURE_SCENE(accounts_remove, "accounts-remove", &setup_remove, 30)
 SAM_UI_CAPTURE_SCENE(accounts_empty, "accounts-empty", &setup_empty, 30)
 SAM_UI_CAPTURE_SCENE(accounts_no_results, "accounts-no-results", &setup_no_results, 30)
+SAM_UI_CAPTURE_SCENE(accounts_library, "accounts-library", &setup_library, 40)
+SAM_UI_CAPTURE_SCENE(accounts_library_all, "accounts-library-all", &setup_library_all, 40)
+SAM_UI_CAPTURE_SCENE(accounts_library_private, "accounts-library-private", &setup_library_private, 40)
+SAM_UI_CAPTURE_SCENE(accounts_sort_library, "accounts-sort-library", &setup_sort_library, 30)
 
 #endif  // SAM_UI_CAPTURE

@@ -68,6 +68,15 @@ struct ScreenState {
     int selected_in_view = 0;
     // The account of the last sign-in, for "Try again" in the sign-in error dialog.
     std::string last_sign_in_id;
+
+    // The games drawer (library_drawer.cpp): its account, the Paid / All filter, the search and
+    // the table sort (by price, highest first, until the user picks another column).
+    bool library_open = false;
+    std::string library_id;
+    int library_filter = 0;
+    std::string library_query;
+    int library_sort_column = 2;
+    bool library_sort_descending = true;
 };
 
 // Closes every menu, popover and dialog of the screen and clears their account-keyed input.
@@ -84,7 +93,7 @@ ImGuiID account_key(const std::string& account_id);
 ImGuiID group_key(const std::string& group_key_text);
 
 // Indices into state.vault.accounts that pass the search and the quick filters, in `sort` order.
-std::vector<std::size_t> visible_accounts(const app::AppState& state, int sort);
+std::vector<std::size_t> visible_accounts(app::AppState& state, int sort);
 
 // Whether a search or a quick filter narrows the list.
 bool filters_active(const app::AppState& state);
@@ -164,6 +173,13 @@ const char* login_method_tooltip(core::LoginMethod method);
 // --- Dialogs (accounts_dialogs.cpp) ------------------------------------------------------------------
 
 void draw_dialogs(app::AppState& state);
+
+// --- Games (library_drawer.cpp) ---------------------------------------------------------------
+
+// Opens the drawer with the games of `account` and their store prices.
+void request_library(app::AppState& state, const core::Account& account);
+// Draws the drawer while it is open; called with the dialogs.
+void draw_library_drawer(app::AppState& state);
 
 // --- Capture ------------------------------------------------------------------------------------------
 

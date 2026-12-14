@@ -159,9 +159,13 @@ bool empty_state(const char* label, const EmptyStateOptions& options) {
         const float avail = options.width > 0.0F ? options.width : facet::AvailableWidthUnits();
         const float offset = std::max(0.0F, (avail - button_w) * 0.5F);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + facet::Px(offset));
+        // Under the state's own id: the action often repeats a button of the page ("Refresh"),
+        // and two buttons with one id in a window are one button to Dear ImGui.
+        ImGui::PushID(label);
         pressed = facet::Button(options.action_label, {.variant = facet::ButtonVariant::Primary,
                                                        .icon = options.action_icon,
                                                        .width = button_w});
+        ImGui::PopID();
     }
     ImGui::EndGroup();
     return pressed;

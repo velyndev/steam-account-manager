@@ -182,7 +182,14 @@ struct Settings {
         bool show_cooldown = true;
         bool show_weekly_drop = true;
         bool show_external_funds = true;
+        bool show_library_value = true;
     } info;
+
+    // Store prices of the games in each library (app/library_prices.hpp).
+    struct LibraryPrices {
+        bool look_up = true;        // ask the Steam store for prices after a refresh brings new games
+        std::string region = "US";  // the store region, and so the currency, of every price
+    } library;
 
     struct NotificationToggles {
         bool enabled = true;

@@ -17,7 +17,12 @@
 // settled again: resize (the display gets narrower), select (the scene settles with no account
 // selected, then its account is selected), tab and tab-back (Settings switches between Trading
 // and Notifications), unlock and unlock-wrong (the locked card opens the demo vault for real;
-// the run prints how many frames were drawn while it worked).
+// the run prints how many frames were drawn while it worked), cursor (the cursor the UI asks
+// for over each window button).
+//
+// Items that share an id in a scene's last frame count as usage errors (through Dear ImGui's
+// item hooks, IMGUI_ENABLE_TEST_ENGINE in Debug); display items, which have no id of their own,
+// are left out.
 //
 // The run is hermetic: data_dir() is <outdir>/capture-data (wiped at start), every HTTP
 // request fails at once (http::cancel_all), the Steam time sync is replaced by a fixed clock,

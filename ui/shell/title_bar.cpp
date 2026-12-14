@@ -37,9 +37,13 @@ constexpr float kPillFromUnits = 900.0F;
 
 // The search pill: a read-only Facet search field that looks like the field it opens, with the
 // shortcut's key caps at its trailing end. Activating it (click, Enter, Space) opens the palette.
+// Why the caps are placed from their size in the last frame: they sit at the trailing end of the
+// pill and on its middle, and their size (text-sized, not a control height) is known only after
+// they were drawn once. Until then, and after a scale change, they are laid out unseen.
 void search_pill(float width_units) {
     State& st = state();
-    static float keycap_w = 0.0F;  // the key caps' width of the last frame, to place them
+    static ImVec2 keycap_size(0.0F, 0.0F);  // the key caps of the last frame, in pixels
+    static float keycap_scale = 0.0F;       // the scale they were measured at
     ImGui::PushID("search-pill");
     static std::string empty;  // the pill never holds text: typing happens in the palette
     facet::SearchField("##search", &empty,
@@ -49,12 +53,15 @@ void search_pill(float width_units) {
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     facet::ShortcutInfo info;
-    if (facet::GetShortcut(shortcuts().palette, &info) && info.primary != ImGuiKey_None && keycap_w >= 0.0F) {
-        const float small = facet::ControlHeight(facet::ControlSize::Small);
-        ImGui::SetCursorScreenPos(ImVec2(max.x - facet::Px(facet::T().field.padding) - keycap_w,
-                                         std::floor((min.y + max.y - small) * 0.5F)));
+    if (facet::GetShortcut(shortcuts().palette, &info) && info.primary != ImGuiKey_None) {
+        const bool measured = keycap_size.x > 0.0F && keycap_scale == facet::Scale();
+        ImGui::SetCursorScreenPos(ImVec2(max.x - facet::Px(facet::T().field.padding) - keycap_size.x,
+                                         std::round((min.y + max.y - keycap_size.y) * 0.5F)));
+        if (!measured) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
         facet::KeyCap(info.primary, {.size = facet::ControlSize::Small});
-        keycap_w = ImGui::GetItemRectSize().x;
+        if (!measured) ImGui::PopClipRect();
+        keycap_size = ImGui::GetItemRectSize();
+        keycap_scale = facet::Scale();
     }
     ImGui::PopID();
 }

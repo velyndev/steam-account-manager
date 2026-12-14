@@ -48,6 +48,8 @@
     <Filter Include="project"><UniqueIdentifier>{1a000000-0000-0000-0000-000000000012}</UniqueIdentifier></Filter>
     <Filter Include="scripts"><UniqueIdentifier>{1a000000-0000-0000-0000-000000000018}</UniqueIdentifier></Filter>
     <Filter Include=".github"><UniqueIdentifier>{1a000000-0000-0000-0000-000000000019}</UniqueIdentifier></Filter>
+    <Filter Include="core\steam_store"><UniqueIdentifier>{1a000000-0000-0000-0000-000000000050}</UniqueIdentifier></Filter>
+    <Filter Include="core\mail"><UniqueIdentifier>{1a000000-0000-0000-0000-000000000051}</UniqueIdentifier></Filter>
   </ItemGroup>
 
   <ItemGroup>
@@ -67,6 +69,9 @@
     <ClCompile Include="app\ui_capture.cpp"><Filter>app</Filter></ClCompile>
     <ClCompile Include="app\ui_capture_demo.cpp"><Filter>app</Filter></ClCompile>
     <ClCompile Include="app\ui_capture_scenes.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="app\library_prices.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="app\app_state_library.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="app\mail_codes.cpp"><Filter>app</Filter></ClCompile>
 
     <ClCompile Include="core\time_aligner.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\log.cpp"><Filter>core</Filter></ClCompile>
@@ -243,6 +248,7 @@
     <ClCompile Include="ui\screens\accounts\account_table.cpp"><Filter>ui\screens\accounts</Filter></ClCompile>
     <ClCompile Include="ui\screens\accounts\accounts_capture.cpp"><Filter>ui\screens\accounts</Filter></ClCompile>
     <ClCompile Include="ui\screens\accounts\accounts_dialogs.cpp"><Filter>ui\screens\accounts</Filter></ClCompile>
+    <ClCompile Include="ui\screens\accounts\library_drawer.cpp"><Filter>ui\screens\accounts</Filter></ClCompile>
     <ClCompile Include="ui\screens\add_account\bulk.cpp"><Filter>ui\screens\add_account</Filter></ClCompile>
     <ClCompile Include="ui\screens\add_account\bundle_method.cpp"><Filter>ui\screens\add_account</Filter></ClCompile>
     <ClCompile Include="ui\screens\add_account\edit_account.cpp"><Filter>ui\screens\add_account</Filter></ClCompile>
@@ -275,6 +281,7 @@
     <ClCompile Include="ui\screens\settings\steam_guard.cpp"><Filter>ui\screens\settings</Filter></ClCompile>
     <ClCompile Include="ui\screens\settings\trading.cpp"><Filter>ui\screens\settings</Filter></ClCompile>
     <ClCompile Include="ui\screens\settings\vaults_storage.cpp"><Filter>ui\screens\settings</Filter></ClCompile>
+    <ClCompile Include="ui\screens\settings\mailbox.cpp"><Filter>ui\screens\settings</Filter></ClCompile>
     <ClCompile Include="ui\screens\trade_offers\capture_scenes.cpp"><Filter>ui\screens\trade_offers</Filter></ClCompile>
     <ClCompile Include="ui\screens\trade_offers\history.cpp"><Filter>ui\screens\trade_offers</Filter></ClCompile>
     <ClCompile Include="ui\screens\trade_offers\items.cpp"><Filter>ui\screens\trade_offers</Filter></ClCompile>
@@ -287,6 +294,10 @@
     <ClCompile Include="ui\widgets\bundle_dialogs.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\rank_image.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\toast_stack.cpp"><Filter>ui\widgets</Filter></ClCompile>
+    <ClCompile Include="core\steam_store\prices.cpp"><Filter>core\steam_store</Filter></ClCompile>
+    <ClCompile Include="core\mail\tls_connection.cpp"><Filter>core\mail</Filter></ClCompile>
+    <ClCompile Include="core\mail\imap.cpp"><Filter>core\mail</Filter></ClCompile>
+    <ClCompile Include="core\mail\steam_guard_mail.cpp"><Filter>core\mail</Filter></ClCompile>
 
 
 
@@ -424,6 +435,8 @@
     <ClInclude Include="app\cleaner_runner.hpp"><Filter>app</Filter></ClInclude>
     <ClInclude Include="app\ui_capture.hpp"><Filter>app</Filter></ClInclude>
     <ClInclude Include="app\ui_capture_internal.hpp"><Filter>app</Filter></ClInclude>
+    <ClInclude Include="app\library_prices.hpp"><Filter>app</Filter></ClInclude>
+    <ClInclude Include="app\mail_codes.hpp"><Filter>app</Filter></ClInclude>
 
     <ClInclude Include="core\version.hpp"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\time_aligner.hpp"><Filter>core</Filter></ClInclude>
@@ -618,6 +631,10 @@
     <ClInclude Include="ui\widgets\bundle_dialogs.hpp"><Filter>ui\widgets</Filter></ClInclude>
     <ClInclude Include="ui\widgets\rank_image.hpp"><Filter>ui\widgets</Filter></ClInclude>
     <ClInclude Include="ui\widgets\toast_stack.hpp"><Filter>ui\widgets</Filter></ClInclude>
+    <ClInclude Include="core\steam_store\prices.hpp"><Filter>core\steam_store</Filter></ClInclude>
+    <ClInclude Include="core\mail\tls_connection.hpp"><Filter>core\mail</Filter></ClInclude>
+    <ClInclude Include="core\mail\imap.hpp"><Filter>core\mail</Filter></ClInclude>
+    <ClInclude Include="core\mail\steam_guard_mail.hpp"><Filter>core\mail</Filter></ClInclude>
 
 
   </ItemGroup>

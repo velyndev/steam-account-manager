@@ -1,5 +1,8 @@
-// Settings > Accounts and refresh: when account data is fetched, how long it stays fresh, and
-// the sources it comes from (the Web API key and the GCPD scraper).
+// Settings > Accounts and refresh: when account data is fetched, how long it stays fresh, the
+// sources it comes from (the Web API key and the GCPD scraper), and the store prices of the games.
+
+#include <span>
+#include <vector>
 
 #include <imgui.h>
 
@@ -7,6 +10,9 @@
 #include <facet/widgets/display.h>
 #include <facet/widgets/inputs.h>
 #include <facet/widgets/layout.h>
+#include <facet/widgets/lists.h>
+
+#include "app/library_prices.hpp"
 
 #include "ui/screens/settings/categories.hpp"
 
@@ -57,13 +63,42 @@ void draw_sources(Page& p) {
                "gcpd scrape scraper premier wingman prime cooldown rank");
 }
 
+// Why one region for every price: values of different accounts are only comparable, and only add
+// up, in one currency.
+void draw_prices(Page& p) {
+    section(p, "Game prices", "What the games of each account cost in the Steam store, for the library value.");
+    auto& lib = p.s.library;
+    toggle_row(p, "Look up game prices", &lib.look_up, p.d.library.look_up,
+               "After a refresh lists new games, asks the Steam store for their prices. Prices are kept for a week "
+               "and shared by every vault.",
+               "price prices store library value games paid free cost worth");
+    if (begin_row(p, "Store region",
+                  {.description = "The store the prices come from, and so their currency.",
+                   .keywords = "region country currency store price dollar euro pound",
+                   .modified = lib.region != p.d.library.region,
+                   .reset = true})) {
+        const auto regions = app::price_regions();
+        std::vector<const char*> labels;
+        int index = 0;
+        for (int i = 0; i < static_cast<int>(regions.size()); ++i) {
+            labels.push_back(regions[static_cast<std::size_t>(i)].label);
+            if (lib.region == regions[static_cast<std::size_t>(i)].code) index = i;
+        }
+        if (facet::Dropdown("##value", &index, std::span<const char* const>(labels), {.width = cap(260.0F)})) {
+            lib.region = regions[static_cast<std::size_t>(index)].code;
+        }
+        if (end_row()) lib.region = p.d.library.region;
+    }
+}
+
 }  // namespace
 
 // Why this order: when data is fetched is changed more often than where it comes from, and the
-// key is entered once.
+// key is entered once. Prices come last: they build on the games the refresh lists.
 void draw_accounts_refresh(Page& p) {
     draw_refresh(p);
     draw_sources(p);
+    draw_prices(p);
 }
 
 }  // namespace sam::ui::screens::settings

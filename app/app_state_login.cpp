@@ -10,6 +10,7 @@
 
 #include "app/app_paths.hpp"
 #include "app/job_pump.hpp"
+#include "app/mail_codes.hpp"
 #include "core/cs2_config/video_config.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
@@ -79,7 +80,7 @@ bool AppState::auto_relogin(const std::string& account_id,
         login,
         [&](const std::vector<steam_login::GuardKind>& allowed) {
             return steam_login::default_guard_provider(
-                relogin_sda, allowed, {});
+                relogin_sda, allowed, mail_codes::email_code_prompt([this] { return mailbox_snapshot(); }, creds.login));
         },
         [&](const std::string& s) {
             SAM_LOG_INFO("auto-relogin: {} ({})", s, creds.login);
@@ -133,7 +134,8 @@ void AppState::acquire_cm_token(const std::string& account_id,
         auto result = steam_login::acquire_client_token(
             login,
             [&](const std::vector<steam_login::GuardKind>& allowed) {
-                return steam_login::default_guard_provider(sda, allowed, {});
+                return steam_login::default_guard_provider(sda, allowed,
+                                                           mail_codes::email_code_prompt([this] { return mailbox_snapshot(); }, creds.login));
             },
             [&](const std::string& s) {
                 SAM_LOG_INFO("cs2 client-login: {} ({})", s, creds.login);
