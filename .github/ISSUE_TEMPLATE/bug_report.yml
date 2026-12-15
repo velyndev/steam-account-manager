@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in the app does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before a screenshot, turn on privacy mode (Ctrl+Shift+P): it hides every login. A security problem goes through **Report a security problem** instead, never into an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did and what went wrong. Copy the exact error message if there was one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: If it happened only once, say so and describe what you did before it.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Optional, when it is not obvious from the above.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings > About shows it.
+      placeholder: "2.0.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Optional. The last lines of `sam.log` from `%LOCALAPPDATA%\steam-account-manager\logs` (in portable mode, `data\logs` next to the exe). The log names account logins and Steam IDs, so replace them before you paste.
+      render: text
