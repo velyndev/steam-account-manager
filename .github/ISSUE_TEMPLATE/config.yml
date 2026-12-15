@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Report a security problem
-    url: https://github.com/velyndev/steam-account-manager/security/advisories/new
-    about: Privately, through GitHub, so it can be fixed before anyone else knows about it.

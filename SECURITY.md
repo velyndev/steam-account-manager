@@ -5,8 +5,7 @@
 Please report security issues privately. **Do not open a public issue for a
 vulnerability.**
 
-Use [Report a vulnerability](../../security/advisories/new) on the Security tab, or email
-**cloud@luminary.pub**, with:
+Email **cloud@luminary.pub** with:
 
 - a description of the issue and its impact,
 - steps to reproduce (or a proof of concept),

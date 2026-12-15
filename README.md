@@ -300,7 +300,6 @@ report a vulnerability or read the full security model, see [SECURITY.md](SECURI
 
 ## Contributing
 
-Suggestions and bug reports go in [Issues](../../issues/new/choose), each with its own form.
 Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer

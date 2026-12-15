@@ -1,7 +1,6 @@
 # Contributing
 
-Pull requests are welcome. For a larger change, open a [Suggestion](../../issues/new/choose)
-first, so the approach is settled before the work. This is a native Windows C++ app, so the toolchain is
+Pull requests are welcome. This is a native Windows C++ app, so the toolchain is
 Visual Studio rather than a cross-platform build. This page takes you from a fresh clone
 to a built exe and a first UI change.
 
