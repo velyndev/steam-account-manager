@@ -19,6 +19,9 @@ std::filesystem::path data_dir();
 // Data root ignoring any custom location.
 std::filesystem::path default_data_dir();
 
+// The user's Documents folder; empty if it can't be resolved.
+std::filesystem::path documents_dir();
+
 #ifdef SAM_UI_CAPTURE
 // Dev-only (the --ui-capture harness): makes data_dir() return `dir` instead of resolving
 // portable.flag, the registry or %LOCALAPPDATA%. Must run before the first data_dir() call,

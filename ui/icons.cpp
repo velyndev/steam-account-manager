@@ -76,6 +76,12 @@ const GlyphSource kGlyphs[] = {
      "<path d=\"M3.25 8.25v5.5h9.5v-5.5M8 5.25v8.5\"/>"
      "<path d=\"M8 5.25C7 3 4.75 2.75 5 4.25 5.15 5 6.5 5.25 8 5.25 9.5 5.25 10.85 5 11 4.25 "
      "11.25 2.75 9 3 8 5.25z\"/>" SAM_GLYPH_CLOSE},
+    // A round medal hanging from a V of ribbon, with a ring inside so it reads as a medal and
+    // not as a plain circle.
+    {{"sam-medal", medal},
+     SAM_GLYPH_OPEN "<path d=\"M4.75 1.75l2.1 4.55M11.25 1.75l-2.1 4.55\"/>"
+     "<circle cx=\"8\" cy=\"10\" r=\"4.25\"/>"
+     "<circle cx=\"8\" cy=\"10\" r=\"1.75\"/>" SAM_GLYPH_CLOSE},
 };
 
 #undef SAM_GLYPH_OPEN

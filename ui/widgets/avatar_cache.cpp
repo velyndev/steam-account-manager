@@ -87,6 +87,13 @@ void shutdown() {
 
 }  // namespace avatar_cache
 
+bool texture_failed(std::string_view url) {
+    if (url.empty()) return false;
+    std::lock_guard lk(g_mtx);
+    const auto it = g_cache.find(std::string(url));
+    return it != g_cache.end() && it->second.state == State::Failed;
+}
+
 ID3D11ShaderResourceView* texture_for(std::string_view url) {
     if (url.empty()) return nullptr;
     const std::string key(url);

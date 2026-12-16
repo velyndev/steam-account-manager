@@ -35,7 +35,9 @@ void init(const std::filesystem::path& log_dir) {
         g_logger = std::make_shared<spdlog::logger>("sam", dist);
         g_logger->set_level(spdlog::level::info);
         g_logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] %v");
-        g_logger->flush_on(spdlog::level::warn);
+        // Every line reaches the file at once, so the log shows what happened before a hang or a
+        // crash; a buffered line would be lost with the process.
+        g_logger->flush_on(spdlog::level::info);
         spdlog::set_default_logger(g_logger);
     });
 }

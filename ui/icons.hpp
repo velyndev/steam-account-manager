@@ -39,6 +39,7 @@ void register_glyphs();
 //   group          two people: an account group
 //   weekly_drop    gift box: the CS2 weekly drop
 //   table          a frame with rows and a column: a table view (the list/table switch), not a grid
+//   medal          a round medal on a ribbon: a CS2 medal or coin whose picture is not known
 inline constexpr facet::Icon authenticator{"sam-authenticator"};
 inline constexpr facet::Icon confirmations{"sam-confirmations"};
 inline constexpr facet::Icon trade{"sam-trade"};
@@ -49,6 +50,7 @@ inline constexpr facet::Icon ban{"sam-ban"};
 inline constexpr facet::Icon group{"sam-group"};
 inline constexpr facet::Icon weekly_drop{"sam-weekly-drop"};
 inline constexpr facet::Icon table{"sam-table"};
+inline constexpr facet::Icon medal{"sam-medal"};
 
 // Every app glyph with its registered name, for the icon sheet capture and diagnostics.
 struct GlyphInfo {

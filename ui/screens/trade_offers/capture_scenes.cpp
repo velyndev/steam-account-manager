@@ -131,6 +131,12 @@ void setup_detail(AppState& state) {
     tu::g_ui.selected_offer = "6100000010";
     tu::g_ui.detail_open = true;
     tu::g_ui.selection.SetItemSelected(ImHashStr("6100000010"), true);
+    // --probe switch: the gift offer takes its place.
+    sam::app::ui_capture::set_switch_hook([](AppState&) {
+        tu::g_ui.selection.Clear();
+        tu::g_ui.selected_offer = "6100000011";
+        tu::g_ui.selection.SetItemSelected(ImHashStr("6100000011"), true);
+    });
 }
 
 void setup_accept_all(AppState& state) {

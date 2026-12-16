@@ -221,7 +221,7 @@ void open_mafile_import(app::AppState& state) {
 // line opens the card whether the account has an authenticator or not, so the identity has one
 // place in every state.
 void card_header(app::AppState& state, const core::Account& a) {
-    kit::account_row(state, a, {.layout = kit::AccountRowOptions::Layout::OneLine});
+    kit::account_row(state, a, {.layout = kit::AccountRowOptions::Layout::OneLine, .key = "hero-account"});
 }
 
 // Why the hero card: the code is what every visit comes for, so it has a card of its own with
@@ -233,7 +233,7 @@ void draw_hero(app::AppState& state, const core::Account& a) {
     card_header(state, a);
     gap(t.spacing.lg);
     const kit::AuthenticatorCodeResult result =
-        kit::authenticator_code(state, a, {.hero = true, .hero_code_size = 48.0F});
+        kit::authenticator_code(state, a, {.hero = true, .hero_code_size = 48.0F, .key = "hero-code"});
     if (result.unreadable) {
         if (facet::InlineAlert("This authenticator's secret is damaged", nullptr,
                                "The secret saved for it cannot make codes. Import the account's maFile again "
@@ -330,9 +330,16 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
     const float button_h = facet::Px(t.metrics.controlHeightSmall);
 
     // The width of the button group, measured on the last frame (the first frame estimates it).
+    // Kept per set of labels: a row whose buttons change (Show code or Hide code, another
+    // account's) has a width of its own for each set, so it is placed right in the first frame.
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    const ImGuiID width_key = ImGui::GetID("##buttons-width");
-    float buttons_px = storage->GetFloat(width_key, facet::Px(88.0F) * static_cast<float>(buttons.size()));
+    ImGuiID width_key = ImGui::GetID("##buttons-width");
+    for (const RowButton& b : buttons) width_key = ImHashStr(b.label, 0, width_key);
+    // A set never measured is laid out unseen for its first frame (as kit row lines are), so the
+    // buttons never show at the estimated place.
+    const float stored_px = storage->GetFloat(width_key, -1.0F);
+    const bool unseen = stored_px < 0.0F && !buttons.empty();
+    float buttons_px = unseen ? facet::Px(88.0F) * static_cast<float>(buttons.size()) : stored_px;
 
     const float text_x = top_left.x + icon_px + facet::Px(t.spacing.md);
     const float text_units =
@@ -355,6 +362,7 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
     ImGui::SetCursorScreenPos(ImVec2(buttons_x, top_left.y + std::floor((text_h - button_h) * 0.5F)));
     float measured_left = 0.0F;
     float measured_right = 0.0F;
+    if (unseen) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
     for (std::size_t i = 0; i < buttons.size(); ++i) {
         if (i > 0) ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
         const RowButton& b = buttons[i];
@@ -366,6 +374,7 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
         if (i == 0) measured_left = ImGui::GetItemRectMin().x;
         measured_right = ImGui::GetItemRectMax().x;
     }
+    if (unseen) ImGui::PopClipRect();
     if (!buttons.empty()) storage->SetFloat(width_key, measured_right - measured_left);
 
     // Close the row with an item of its full height, so the card grows to include it.
@@ -534,7 +543,10 @@ void draw_detail(app::AppState& state, core::Account* a, int linked) {
         return;
     }
     const facet::Theme& t = facet::T();
-    ImGui::PushID(a->id.c_str());
+    // Why no id scope per account: the pane keeps what Facet measured (the centered buttons, the
+    // width of each row's button group, the account line) when another account is chosen, so
+    // its first frame is laid out like the next one. What belongs to one account (a revealed
+    // code, a half-typed revocation code) is kept by account id in the screen state.
     if (!a->sda.has_value()) {
         draw_unlinked(state, *a);
     } else {
@@ -544,7 +556,6 @@ void draw_detail(app::AppState& state, core::Account* a, int linked) {
         draw_manage(state, *a);
         gap(t.spacing.lg);
     }
-    ImGui::PopID();
 }
 
 // Closes the dialogs and forgets what belongs to an account: the revealed revocation codes and

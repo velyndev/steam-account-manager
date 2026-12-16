@@ -13,6 +13,7 @@
 #include <imgui_internal.h>
 
 #include <facet/core/color.h>
+#include <facet/core/icons.h>
 #include <facet/core/draw.h>
 #include <facet/core/image.h>
 #include <facet/core/layout.h>
@@ -522,8 +523,18 @@ void cs2_card(app::AppState& state, core::Account& a, std::int64_t now) {
             const core::CS2Medal& m = c.medals[i];
             ImGui::PushID(static_cast<int>(i));
             const float d = facet::Px(kMedalUnits);
-            if (auto* srv = widgets::texture_for(medal_image_url(m.icon_url))) {
+            const std::string url = medal_image_url(m.icon_url);
+            if (auto* srv = url.empty() ? nullptr : widgets::texture_for(url)) {
                 facet::Image(srv, ImVec2(d, d), {.fit = facet::ImageFit::Contain, .showStates = false});
+            } else if (url.empty() || widgets::texture_failed(url)) {
+                // A medal newer than the item lists, or a picture that did not load: a medal glyph
+                // in the picture's place, with the name on hover as for the others.
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                ImGui::Dummy(ImVec2(d, d));
+                const float g = facet::Px(20.0F);
+                facet::DrawIcon(ImGui::GetWindowDrawList(), icons::medal,
+                                ImVec2(at.x + (d - g) * 0.5F, at.y + (d - g) * 0.5F), g,
+                                facet::ToU32(facet::T().colors.labelSecondary));
             } else {
                 facet::Skeleton({.shape = facet::SkeletonShape::Rect, .width = kMedalUnits, .height = kMedalUnits});
             }

@@ -12,6 +12,11 @@ namespace sam::ui::widgets {
 // meanwhile. Used for avatars and CS2 item icons alike.
 ID3D11ShaderResourceView* texture_for(std::string_view url);
 
+// True once fetching or decoding the image of `url` failed, so the caller draws its fallback
+// instead of the loading placeholder. False while it loads, when it loaded, and for a URL never
+// asked for.
+bool texture_failed(std::string_view url);
+
 // Same, but for a local image file (absolute path). The first call reads and
 // decodes it on a background worker into a D3D11 texture, cached by path. Used for
 // custom per-vault icons. Returns nullptr until ready or if decoding fails.

@@ -101,7 +101,8 @@ No installer and no telemetry, and the vaults never leave your machine.
 - **Export accounts** writes a passphrase-protected `.samvault` bundle for this app on another
   PC, or encrypted `.maFile` files for SDA. Choose the accounts and, for a bundle, what goes
   with them: password, authenticator, recovery code, sign-in tokens, proxy. Leave out the
-  recovery code and the proxy to share accounts with someone. Open it from an account's menu,
+  recovery code and the proxy to share accounts with someone. It saves to a dated file in
+  Documents unless you pick another place with Change. Open it from an account's menu,
   a selection, the Authenticator, the command palette or Settings > Vaults and storage; a
   bundle is imported through Add account. An import over accounts you already have keeps
   their own password, authenticator, tokens and proxy where the bundle has none.

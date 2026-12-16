@@ -67,6 +67,10 @@ struct AccountRowOptions {
     // VirtualListRow or DataTableRow (after the row item) that is the row, so the avatar, the
     // name and the login share the row's center without any baseline patching.
     float row_height = 0.0F;
+    // Keys the row's layout by this id instead of by the account, for the one row of a pane
+    // whose account changes in place (a detail pane). The line keeps what it measured, so it
+    // shows in the first frame after a switch instead of one frame later. Null for the account.
+    const char* key = nullptr;
 };
 
 // The identity block of an account for list rows, picker rows, table cells and headers:

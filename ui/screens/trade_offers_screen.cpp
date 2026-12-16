@@ -740,7 +740,7 @@ void draw_offer_detail(app::AppState& state, const OfferRow& r) {
     const std::string title = (o.is_our_offer ? "Offer to " : "Offer from ") + partner_name(state, o);
     facet::StyledText(title.c_str(), {.style = facet::TextStyle::Title3, .wrap = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));
-    kit::account_row(state, *r.account, {.layout = kit::AccountRowOptions::Layout::OneLine});
+    kit::account_row(state, *r.account, {.layout = kit::AccountRowOptions::Layout::OneLine, .key = "offer-account"});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));
     {
         kit::RowCell cell;

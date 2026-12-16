@@ -123,6 +123,7 @@ the user sees flicker.
 | --- | --- |
 | `resize` | The display gets 160 pixels narrower (the pictures keep their size, the UI draws in the left part) |
 | `select` | The scene settles with no account selected, then its account is selected |
+| `switch` | The scene settles, then another account of the same kind is selected (with or without an authenticator); the Confirmations and Trade offers detail scenes select another confirmation or offer instead |
 | `tab` | Settings switches between Trading and Notifications (for those two scenes) |
 | `tab-back` | As `tab`, then back to the scene's own category after it settled |
 | `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |

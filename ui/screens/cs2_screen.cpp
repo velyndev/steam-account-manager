@@ -129,19 +129,30 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
     // a StackSpacer (which shifted the last button out of line).
     const float state_col = one_row ? std::max(state_w, avail - lead + state_w - actions_w - 2.0F) : state_w;
 
+    // The row is one run of its stack, so its parts share a top edge: a stack centers runs, not
+    // the items of one, and spacers that split them would share out the width left over in the
+    // frame before, moving the row for a frame on every resize. So the parts shorter than the
+    // avatar are moved down by half the difference, and every part sits on the avatar's middle.
+    constexpr float kRowUnits = 40.0F;  // the avatar
+    auto drop = [](float units) {
+        ImGui::Dummy(ImVec2(0.0F, facet::Px(std::max(0.0F, (kRowUnits - units) * 0.5F))));
+    };
     facet::BeginStack("##conn-row", {.orientation = facet::Orientation::Horizontal,
                                      .gap = facet::Gap::Loose,
                                      .align = facet::LayoutAlign::Center,
                                      .width = avail});
     if (acct != nullptr)
-        kit::avatar(state, *acct, {.diameter = 40.0F});
+        kit::avatar(state, *acct, {.diameter = kRowUnits});
     else
-        facet::Skeleton({.shape = facet::SkeletonShape::Circle, .height = 40.0F});
+        facet::Skeleton({.shape = facet::SkeletonShape::Circle, .height = kRowUnits});
+    facet::BeginStack("##picker-cell", {.gap = facet::Gap::None, .width = picker_w});
+    drop(t.metrics.controlHeight);
     (void)kit::account_picker("##cs2-account", state, &state.selected_account_id,
                               {.filter = &kit::has_steam_id,
                                .placeholder = "Choose an account",
                                .empty_text = "No account has a Steam ID yet. Refresh all accounts first.",
                                .width = picker_w});
+    facet::EndStack();
 
     // The state column: a vertical stack of fixed width (pill over caption).
     facet::BeginStack("##conn-state", {.gap = facet::Gap::Tight, .width = state_col});
@@ -178,8 +189,8 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
     cs2::note("%s", detail[0] != '\0' ? detail : " ");
     facet::EndStack();
 
-    // The buttons go straight into the row stack (a nested stack shifted its first button
-    // down); in a narrow window they get a stack of their own on the second row.
+    // On one row the buttons sit in a column cell moved down like the picker, side by side; in a
+    // narrow window they get a stack of their own on the second row.
     auto buttons = [&] {
         float x0 = 0.0F;
         float x1 = 0.0F;
@@ -193,6 +204,7 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
         } else if (s != nullptr && s->phase == Cs2Phase::Connected) {
             if (facet::Button("Refresh", {.icon = facet::Icon("refresh")})) cs2::refresh(*s);
             track();
+            ImGui::SameLine(0.0F, facet::Px(t.spacing.lg));
             if (facet::Button("Disconnect", {.icon = facet::Icon("close")})) cs2::disconnect(*s);
             track();
         } else {
@@ -200,7 +212,12 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
         }
         if (x1 > x0) actions_w = (x1 - x0) / facet::Px(1.0F);
     };
-    if (one_row) buttons();
+    if (one_row) {
+        facet::BeginStack("##actions-cell", {.gap = facet::Gap::None, .width = actions_w});
+        drop(t.metrics.controlHeight);
+        buttons();
+        facet::EndStack();
+    }
     facet::EndStack();
     if (!one_row) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));

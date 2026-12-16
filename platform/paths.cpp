@@ -46,6 +46,14 @@ std::filesystem::path known_folder(REFKNOWNFOLDERID id) {
     return p;
 }
 
+}  // namespace
+
+std::filesystem::path documents_dir() {
+    return known_folder(FOLDERID_Documents);
+}
+
+namespace {
+
 std::wstring norm_lower(const std::filesystem::path& p) {
     std::wstring s = p.lexically_normal().wstring();
     if (!s.empty() && (s.back() == L'\\' || s.back() == L'/')) s.pop_back();

@@ -2,8 +2,10 @@
 
 // Export accounts: the one dialog behind every export (an account's menus, a selection, the delete
 // dialog, the Authenticator, the command palette and Settings, Vaults and storage). It writes an
-// encrypted bundle for this app or encrypted maFiles for SDA. The file or folder is chosen on the
-// UI thread; the key derivation and the writing run on a worker, so the window keeps drawing.
+// encrypted bundle for this app or encrypted maFiles for SDA. The place is shown before saving (a
+// dated name in the Documents folder) and Change picks another in the Windows dialog, which runs
+// on a thread of its own; the key derivation and the writing run on a worker. So the window keeps
+// drawing even where the Windows dialog hangs.
 
 #include <filesystem>
 #include <string>
@@ -24,10 +26,12 @@ void draw_export_accounts(app::AppState& state);
 
 #ifdef SAM_UI_CAPTURE
 namespace export_capture {
+// The folder the suggested place starts in, instead of the real Documents folder.
+void set_documents_dir(const std::filesystem::path& dir);
 void set_passphrase(const char* passphrase, const char* confirm);
 void set_parts(bool password, bool authenticator, bool recovery_code, bool tokens, bool proxy);
 // Runs the export to `target` (the bundle file, or the folder for maFiles) as the primary button
-// does once the file dialog returns.
+// does with the place shown.
 void start(app::AppState& state, const std::filesystem::path& target);
 bool working();
 bool finished();

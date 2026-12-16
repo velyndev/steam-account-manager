@@ -66,8 +66,22 @@ std::unordered_map<std::string, double>& copied_at() {
     return map;
 }
 
-// A row whose items are centered in the available width.
+// Whether each open centered row is laid out unseen (see begin_centered_row).
+constexpr int kMaxCenteredRows = 4;
+bool g_row_unseen[kMaxCenteredRows] = {};
+int g_row_depth = 0;
+
+// A row whose items are centered in the available width. The stack centers from the width of
+// the frame before, so a row drawn for the first time is laid out unseen for that one frame
+// instead of showing at the leading edge (as kit row lines are).
 void begin_centered_row(const char* id) {
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID seen_key = ImGui::GetID(id) ^ 0x43524F57U;
+    const bool unseen = !store->GetBool(seen_key, false);
+    store->SetBool(seen_key, true);
+    if (g_row_depth < kMaxCenteredRows) g_row_unseen[g_row_depth] = unseen;
+    ++g_row_depth;
+    if (unseen) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
     facet::BeginStack(id, {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
     facet::StackSpacer();
 }
@@ -75,6 +89,8 @@ void begin_centered_row(const char* id) {
 void end_centered_row() {
     facet::StackSpacer();
     facet::EndStack();
+    --g_row_depth;
+    if (g_row_depth >= 0 && g_row_depth < kMaxCenteredRows && g_row_unseen[g_row_depth]) ImGui::PopClipRect();
 }
 
 // Why one centered block: the code is read and typed character by character, so it is large,
@@ -177,9 +193,13 @@ void hero_code(const app::AppState& state, const core::Account& account, const A
 
     if (!options.copy_button) return;
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
-    begin_centered_row("##hero-actions");
     const auto it = copied_at().find(account.id);
     const bool just_copied = it != copied_at().end() && ImGui::GetTime() - it->second < t.motion.feedbackHold;
+    // Keyed by the buttons it holds: the row is centered from its width in the frame before, and
+    // another set of buttons (Copied after a copy, Show code or Hide code) has its own width.
+    char row_id[40];
+    std::snprintf(row_id, sizeof(row_id), "##hero-actions-%d%d%d", just_copied ? 1 : 0, hide ? 1 : 0, revealed ? 1 : 0);
+    begin_centered_row(row_id);
     if (facet::Button(just_copied ? "Copied###copy-code" : "Copy code###copy-code",
                       {.variant = facet::ButtonVariant::Primary,
                        .icon = facet::Icon(just_copied ? "check" : "copy"),
@@ -212,7 +232,7 @@ AuthenticatorCodeResult authenticator_code(const app::AppState& state, const cor
         result.unreadable = true;
         return result;
     }
-    ImGui::PushID(account.id.c_str());
+    ImGui::PushID(options.key != nullptr ? options.key : account.id.c_str());
     ImGui::PushID("authenticator-code");
     if (!time_aligner::synced()) {
         if (options.hero) {

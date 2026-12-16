@@ -115,7 +115,10 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
     }
 }
 
-enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, FindItems };
+// set_switch_hook: what --probe switch does for the scene being captured.
+void (*g_switch_hook)(AppState& state) = nullptr;
+
+enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, FindItems };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -240,6 +243,8 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::Resize;
             } else if (p == L"select") {
                 opt.probe = Probe::Select;
+            } else if (p == L"switch") {
+                opt.probe = Probe::Switch;
             } else if (p == L"tab") {
                 opt.probe = Probe::Tab;
             } else if (p == L"tab-back") {
@@ -257,8 +262,8 @@ bool parse_options(Options& opt, std::string& error) {
             } else if (p == L"find-items") {
                 opt.probe = Probe::FindItems;
             } else {
-                error = "--probe takes resize, select, tab, tab-back, unlock, unlock-wrong, cursor, export, "
-                        "export-mafiles or find-items";
+                error = "--probe takes resize, select, switch, tab, tab-back, unlock, unlock-wrong, cursor, "
+                        "export, export-mafiles or find-items";
                 return false;
             }
         } else {
@@ -268,7 +273,7 @@ bool parse_options(Options& opt, std::string& error) {
     }
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
-                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|tab|tab-back|unlock|unlock-wrong|cursor|"
+                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
                 "export|export-mafiles|find-items]";
         return false;
     }
@@ -575,6 +580,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                      facet::FontOriginName(facet::ActiveFontOrigin()));
         // Every scene starts without the dialogs, drawers and popovers an earlier scene opened.
         ui::kit::reset_transient_ui(state);
+        g_switch_hook = nullptr;
         scene.setup(state);
         apply_capture_look(state.settings, dark);
         // The select probe settles the scene with no account selected and selects it afterwards.
@@ -604,6 +610,25 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
             // The render target keeps its size, so a narrower display draws in its left part.
             if (opt.probe == Probe::Resize) io.DisplaySize.x = std::max(64.0F, io.DisplaySize.x - kProbeResizePixels);
             if (opt.probe == Probe::Select) state.selected_account_id = selected;
+            if (opt.probe == Probe::Switch && g_switch_hook != nullptr) {
+                g_switch_hook(state);
+            } else if (opt.probe == Probe::Switch) {
+                // The next account after the scene's own, in vault order, of the same kind (with or
+                // without an authenticator), so the screen shows the same parts for another account.
+                const auto& accounts = state.vault.accounts;
+                const auto here = std::find_if(accounts.begin(), accounts.end(),
+                                               [&](const core::Account& a) { return a.id == state.selected_account_id; });
+                if (here != accounts.end()) {
+                    const std::size_t start = static_cast<std::size_t>(here - accounts.begin());
+                    for (std::size_t k = 1; k < accounts.size(); ++k) {
+                        const core::Account& next = accounts[(start + k) % accounts.size()];
+                        if (next.sda.has_value() == here->sda.has_value()) {
+                            state.selected_account_id = next.id;
+                            break;
+                        }
+                    }
+                }
+            }
             if (opt.probe == Probe::Tab || opt.probe == Probe::TabBack) {
                 // Between Trading and Notifications: the scene's own category is the one it is named after.
                 using ui::screens::SettingsCategory;
@@ -690,6 +715,8 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
 
 }  // namespace
 
+void set_switch_hook(void (*hook)(AppState& state)) { g_switch_hook = hook; }
+
 bool register_scene(const CaptureScene& scene) {
     registered_scenes().push_back(scene);
     return true;
@@ -698,6 +725,8 @@ bool register_scene(const CaptureScene& scene) {
 int run(const wchar_t* cmd_line) {
     (void)cmd_line;
     bind_console();
+    // Scenes show a demo path where Export accounts suggests a place, not this PC's folders.
+    ui::widgets::export_capture::set_documents_dir(L"C:\\Users\\Demo\\Documents");
     make_failures_non_interactive();
 
     Options opt;

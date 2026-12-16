@@ -113,7 +113,7 @@ void account_row(const app::AppState& state, const core::Account& account, const
     const float text_h = two_lines && !second.empty() ? line_body + line_foot : line_body;
     const float diameter_px = two_lines ? line_body + line_foot : line_body;
 
-    ImGui::PushID(account.id.c_str());
+    ImGui::PushID(options.key != nullptr ? options.key : account.id.c_str());
     {
         detail::RowLine line("##account-row", std::max(text_h, diameter_px), options.row_height, facet::Gap::Item);
         if (options.show_avatar) {

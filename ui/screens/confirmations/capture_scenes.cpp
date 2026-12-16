@@ -59,6 +59,18 @@ void setup_selected(AppState& state) {
 void setup_detail(AppState& state) {
     open_screen(state);
     select({picks_of(0).front()});
+    // --probe switch: the next confirmation takes its place (of the same account, else of the
+    // next account that has one).
+    sam::app::ui_capture::set_switch_hook([](AppState&) {
+        for (int account = 0; account < 30; ++account) {
+            const auto picks = picks_of(account);
+            if (picks.size() > (account == 0 ? 1U : 0U)) {
+                cv::view().selection.Clear();
+                select({picks[account == 0 ? 1 : 0]});
+                return;
+            }
+        }
+    });
 }
 
 void setup_deny(AppState& state) {

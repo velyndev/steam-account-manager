@@ -5,10 +5,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <cwchar>
 #include <exception>
 #include <memory>
+#include <iterator>
 #include <span>
 #include <string>
+#include <thread>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -32,6 +35,7 @@
 #include "core/log.hpp"
 #include "core/sda/mafile_export.hpp"
 #include "platform/file_dialog.hpp"
+#include "platform/paths.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/secrets.hpp"
@@ -68,6 +72,15 @@ struct State {
     std::vector<std::string> problems;
     std::string error;            // why nothing was saved; empty when the last start succeeded
     bool tick_all = false;        // tick every account of the vault on the next frame
+    // Where the export goes: the bundle file, or the folder for the maFiles. Suggested in the
+    // Documents folder until the user picks a place with Change.
+    std::filesystem::path target;
+    ExportFormat target_format = ExportFormat::Bundle;  // the format `target` was suggested for
+    bool target_chosen = false;
+    // The Windows dialog of Change, open on a thread of its own; a result counts only for the
+    // generation it was opened in.
+    bool choosing = false;
+    std::uint64_t choose_generation = 0;
 };
 
 State& st() {
@@ -95,6 +108,10 @@ void reset(State& s) {
     s.problems.clear();
     s.error.clear();
     s.tick_all = false;
+    s.target.clear();
+    s.target_chosen = false;
+    s.choosing = false;
+    ++s.choose_generation;
 }
 
 void close_export(app::AppState&) {
@@ -103,13 +120,39 @@ void close_export(app::AppState&) {
     reset(s);
 }
 
-std::string default_bundle_name() {
+// "steam-accounts-2026-12-16.samvault" or "steam-maFiles-2026-12-16", from today's date.
+std::wstring dated_name(ExportFormat format) {
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm tm{};
     localtime_s(&tm, &now);
-    char buf[64];
-    std::strftime(buf, sizeof(buf), "steam-accounts-%Y-%m-%d.samvault", &tm);
+    wchar_t buf[64];
+    std::wcsftime(buf, std::size(buf),
+                  format == ExportFormat::Bundle ? L"steam-accounts-%Y-%m-%d.samvault" : L"steam-maFiles-%Y-%m-%d", &tm);
     return buf;
+}
+
+#ifdef SAM_UI_CAPTURE
+std::filesystem::path g_capture_documents;  // export_capture::set_documents_dir
+#endif
+
+// The suggested place: a dated name in the Documents folder (the app's data folder when that
+// cannot be found), with " (2)", " (3)" added while the name is taken, so nothing is replaced.
+std::filesystem::path suggested_target(ExportFormat format) {
+    std::filesystem::path base = platform::documents_dir();
+#ifdef SAM_UI_CAPTURE
+    if (!g_capture_documents.empty()) base = g_capture_documents;
+#endif
+    if (base.empty()) base = platform::data_dir() / L"exports";
+    const std::filesystem::path first = base / dated_name(format);
+    std::error_code ec;
+    if (!std::filesystem::exists(first, ec)) return first;
+    const std::wstring stem = first.stem().wstring();
+    const std::wstring ext = first.extension().wstring();
+    for (int n = 2; n < 100; ++n) {
+        const std::filesystem::path candidate = base / (stem + L" (" + std::to_wstring(n) + L")" + ext);
+        if (!std::filesystem::exists(candidate, ec)) return candidate;
+    }
+    return first;
 }
 
 std::string sanitize_filename(std::string s) {
@@ -207,6 +250,9 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
     const std::vector<std::string> ids = ticked_ids(rows, s);
     if (ids.empty()) return;
     s.error.clear();
+    // A Change still open (or one that never showed its window) no longer sets the place.
+    s.choosing = false;
+    ++s.choose_generation;
     s.phase = Phase::Working;
     const std::uint64_t generation = ++s.generation;
     auto passphrase = std::make_shared<crypto::SecureString>(crypto::make_secure(s.passphrase));
@@ -222,6 +268,8 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
             const auto t0 = std::chrono::steady_clock::now();
             std::string error;
             try {
+                std::error_code ec;
+                std::filesystem::create_directories(target.parent_path(), ec);
                 core::store::save_bundle(target, *bundle, *passphrase);
             } catch (const std::exception& ex) {
                 error = ex.what();
@@ -248,6 +296,8 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
     }
     app::job_pump::submit_urgent([state, generation, target, accounts, passphrase] {
         const auto t0 = std::chrono::steady_clock::now();
+        std::error_code ec;
+        std::filesystem::create_directories(target, ec);
         int written = 0;
         int failed = 0;
         std::vector<std::string> problems;
@@ -272,22 +322,75 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
     });
 }
 
-void choose_and_start(app::AppState& app, State& s) {
+// The place the export goes: the one chosen with Change, else the suggestion, made once per
+// format and again with `fresh` (at save, so a name taken since it was shown gets a number).
+std::filesystem::path current_target(State& s, bool fresh = false) {
+    if (s.target_format != s.format) {
+        s.target.clear();
+        s.target_chosen = false;
+    }
+    if (s.target.empty() || (!s.target_chosen && fresh)) {
+        s.target = suggested_target(s.format);
+        s.target_format = s.format;
+        s.target_chosen = false;
+    }
+    return s.target;
+}
+
+// Why the Windows dialog runs on a thread of its own: on some PCs it hangs before its window
+// shows (a shell extension, a last folder on a drive that is gone), and on the window's thread
+// that froze the whole app. Here the app keeps drawing, and the suggested place still works.
+void choose_target(app::AppState& app, State& s) {
+    s.choosing = true;
+    const std::uint64_t generation = ++s.choose_generation;
     platform::file_dialog::Options opts;
     opts.parent = app.main_hwnd;
-    platform::file_dialog::Result picked;
-    if (s.format == ExportFormat::Bundle) {
+    const bool bundle = s.format == ExportFormat::Bundle;
+    if (bundle) {
         opts.title = L"Save the bundle";
-        opts.default_filename = to_wide(default_bundle_name());
+        opts.default_filename = current_target(s).filename().wstring();
         opts.filters = {{L"Steam Account Manager bundle (*.samvault)", L"*.samvault"}, {L"All files (*.*)", L"*.*"}};
         opts.default_extension = L"samvault";
-        picked = platform::file_dialog::save_file(opts);
     } else {
         opts.title = L"Choose a folder for the maFiles";
-        picked = platform::file_dialog::pick_folder(opts);
     }
-    if (!picked.ok) return;
-    start(app, s, picked.path);
+    SAM_LOG_INFO("export: opening the Windows dialog to choose the {}", bundle ? "file" : "folder");
+    app::AppState* state = &app;
+    std::thread([state, generation, opts, bundle] {
+        const platform::file_dialog::Result picked =
+            bundle ? platform::file_dialog::save_file(opts) : platform::file_dialog::pick_folder(opts);
+        SAM_LOG_INFO("export: the Windows dialog closed, {}", picked.ok ? "a place was chosen" : "nothing chosen");
+        state->post_ui_callback([generation, picked, bundle] {
+            State& s = st();
+            if (!s.open || generation != s.choose_generation) return;
+            s.choosing = false;
+            if (!picked.ok) return;
+            s.target = picked.path;
+            s.target_format = bundle ? ExportFormat::Bundle : ExportFormat::MaFiles;
+            s.target_chosen = true;
+            s.error.clear();
+        });
+    }).detach();
+}
+
+// Where the export goes, in a read-only field with Change beside it. Why shown up front: the
+// file lands somewhere the user can see before saving, and saving needs no second window.
+void save_to_row(app::AppState& app, State& s) {
+    const std::string where = to_utf8(current_target(s).wstring());
+    const float button_units = 110.0F;
+    std::string shown = where;
+    (void)facet::TextField(s.format == ExportFormat::Bundle ? "Save to" : "Save in", &shown,
+                           {.width = std::max(160.0F, facet::AvailableWidthUnits() - button_units - facet::T().spacing.sm),
+                            .readOnly = true});
+    facet::ItemTooltip("%s", where.c_str());
+    ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.sm));
+    if (facet::Button("Change", {.icon = facet::Icon("folder"), .width = button_units, .loading = s.choosing})) {
+        choose_target(app, s);
+    }
+    if (s.choosing) {
+        facet::StyledText("Choose the place in the Windows window. If it does not open, keep the place above and save.",
+                          {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+    }
 }
 
 // What a bundle carries besides the accounts' names and Steam data; the recovery code only
@@ -343,7 +446,7 @@ void footer(app::AppState& app, State& s, int picked) {
     ImGui::BeginDisabled(!ready && !working);
     // The icon gives the spinner its place while the worker runs, so the label stays readable.
     if (facet::Button(label, {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("upload"), .loading = working})) {
-        choose_and_start(app, s);
+        start(app, s, current_target(s, true));
     }
     ImGui::EndDisabled();
     facet::EndStack();
@@ -406,6 +509,8 @@ void draw_edit(app::AppState& app, State& s) {
     (void)kit::master_password_field("Confirm", &s.confirm,
                                      {.error = mismatch ? "The two passphrases do not match." : nullptr});
     facet::EndGrid();
+    gap(t.spacing.sm);
+    save_to_row(app, s);
     ImGui::EndDisabled();
 
     if (!s.error.empty() && !working) {
@@ -417,7 +522,7 @@ void draw_edit(app::AppState& app, State& s) {
                        : "The folder could not be written to. Choose another one.",
                 s.error, "Choose another place")) {
             s.error.clear();
-            choose_and_start(app, s);
+            choose_target(app, s);
         }
     }
     gap(t.spacing.lg);
@@ -511,6 +616,8 @@ void draw_export_accounts(app::AppState& state) {
 
 #ifdef SAM_UI_CAPTURE
 namespace export_capture {
+
+void set_documents_dir(const std::filesystem::path& dir) { g_capture_documents = dir; }
 
 void set_passphrase(const char* passphrase, const char* confirm) {
     st().passphrase = passphrase;

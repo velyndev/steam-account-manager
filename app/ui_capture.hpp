@@ -105,6 +105,11 @@ void select_demo_vault(AppState& state);
 // current_screen at Accounts with no selection.
 void open_demo_vault(AppState& state);
 
+// What --probe switch does after the scene settled, for a screen whose selection is not an
+// account (a confirmation, a trade offer). Set by the scene's setup; cleared before every scene.
+// Without one, the probe selects the next account of the same kind.
+void set_switch_hook(void (*hook)(AppState& state));
+
 #endif  // SAM_UI_CAPTURE
 
 }  // namespace sam::app::ui_capture

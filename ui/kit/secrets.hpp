@@ -20,6 +20,10 @@ struct AuthenticatorCodeOptions {
     // Primary button. False keeps the compact layout (LargeTitle code, ring, Secondary button).
     bool hero = false;
     float hero_code_size = 46.0F;  // units; the code's font size in the hero layout
+    // Keys the layout by this id instead of by the account, for the one code of a pane whose
+    // account changes in place (the Authenticator's hero). The centered rows keep what they
+    // measured, so they are centered in the first frame after a switch. Null for the account.
+    const char* key = nullptr;
 };
 
 struct AuthenticatorCodeResult {

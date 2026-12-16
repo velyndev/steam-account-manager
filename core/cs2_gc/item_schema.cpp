@@ -1,5 +1,6 @@
 #include "core/cs2_gc/item_schema.hpp"
 
+#include <chrono>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
@@ -63,6 +64,21 @@ void write_text(const fs::path& p, const std::string& s) {
         false);
 }
 
+// True when `p` is missing or was written more than `max_age` ago.
+bool older_than(const fs::path& p, std::chrono::hours max_age) {
+    std::error_code ec;
+    const auto written = fs::last_write_time(p, ec);
+    if (ec) return true;
+    return fs::file_time_type::clock::now() - written > max_age;
+}
+
+// Why the collectibles list is fetched again after a day, not only when the game's item version
+// changes: ByMykel adds new medals and coins some days after the update that brings them, and
+// until then they resolve without a picture. The other lists follow the version.
+constexpr std::chrono::hours kCollectiblesMaxAge{24};
+// With no item version from the Game Coordinator, the game files are fetched again after a week.
+constexpr std::chrono::hours kCoreMaxAge{24 * 7};
+
 void to_lower(std::string& s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 }
@@ -121,7 +137,8 @@ bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_ur
     const bool have_core = fs::exists(items_path) && fs::exists(english_path);
     const std::uint32_t cached_ver =
         static_cast<std::uint32_t>(std::strtoul(read_text(ver_path).c_str(), nullptr, 10));
-    const bool need_fetch = !have_core || (version != 0 && cached_ver != version);
+    const bool need_fetch = !have_core || (version != 0 && cached_ver != version) ||
+                            (version == 0 && older_than(items_path, kCoreMaxAge));
 
     std::string items_txt = have_core ? read_text(items_path) : std::string{};
     std::string english_txt = have_core ? read_text(english_path) : std::string{};
@@ -219,7 +236,8 @@ bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_ur
     for (const auto& src : kSrcs) {
         const fs::path p = dir / src.file;
         std::string body = fs::exists(p) ? read_text(p) : std::string{};
-        if (body.empty() || need_fetch) {
+        const bool stale = src.kind == IconKind::Collectible && older_than(p, kCollectiblesMaxAge);
+        if (body.empty() || need_fetch || stale) {
             std::string fresh = http_get(std::string(kByMykelBase) + src.file);
             if (!fresh.empty()) {
                 body = std::move(fresh);
@@ -357,13 +375,22 @@ ResolvedItem ItemSchema::resolve(const EconItem& item) const {
 
 std::shared_ptr<const ItemSchema> ItemSchema::shared(std::uint32_t version,
                                                      const std::string& gc_items_game_url) {
+    struct Cached {
+        std::shared_ptr<const ItemSchema> schema;
+        std::chrono::steady_clock::time_point loaded;
+    };
     static std::mutex mtx;
-    static std::unordered_map<std::uint32_t, std::shared_ptr<const ItemSchema>> cache;
+    static std::unordered_map<std::uint32_t, Cached> cache;
     std::lock_guard lk(mtx);
-    if (const auto it = cache.find(version); it != cache.end()) return it->second;
+    // An app left running for days builds the schema again, so the collectibles list is checked
+    // for new medals as often as load() fetches it.
+    if (const auto it = cache.find(version);
+        it != cache.end() && std::chrono::steady_clock::now() - it->second.loaded < kCollectiblesMaxAge) {
+        return it->second.schema;
+    }
     auto schema = std::make_shared<ItemSchema>();
     schema->load(version, gc_items_game_url);
-    if (schema->loaded()) cache.emplace(version, schema);
+    if (schema->loaded()) cache[version] = {schema, std::chrono::steady_clock::now()};
     return schema;
 }
 
