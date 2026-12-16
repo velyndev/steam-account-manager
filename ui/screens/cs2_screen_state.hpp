@@ -82,6 +82,9 @@ struct Cs2ScreenState {
     int inv_sort = 0;
     int inv_rarity = 0;  // 0 all, else a cs2::Rarity filter
     bool inv_stattrak_only = false;
+    bool inv_souvenir_only = false;
+    int inv_wear = 0;  // 0 any, else 1 Factory New to 5 Battle-Scarred
+    int inv_kind = 0;  // 0 any, else a cs2_gc::ItemKind value
     std::uint64_t inv_selected = 0;  // the item the detail card shows
     ImGuiSelectionBasicStorage inv_selection;
     bool inv_detail_open = false;

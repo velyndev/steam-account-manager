@@ -1,7 +1,7 @@
 #pragma once
 
-// The Authenticator screen's dialogs: linking (and checking with Steam), removing, backing up,
-// exporting maFiles and showing secrets. Their state lives in one object for the whole run, so
+// The Authenticator screen's dialogs: linking (and checking with Steam), removing, backing up
+// and showing secrets (maFiles are exported by ui/widgets/export_accounts.hpp). Their state lives in one object for the whole run, so
 // the background jobs of a link or removal can write into it after the screen is left.
 // Only sda_screen.cpp and the capture scenes use this header.
 
@@ -52,17 +52,6 @@ struct BackupState {
     std::string synthesized_uri;   // rebuilt from the shared secret when none is stored; not persisted
 };
 
-struct ExportState {
-    bool open = false;
-    std::string opened_for;        // the account selected when the export was opened
-    std::unordered_set<std::string> selected_ids;
-    std::string passphrase;
-    std::string confirm;
-    std::string status;
-    int written = 0;
-    int failed = 0;
-};
-
 struct SecretsState {
     bool open = false;
     std::string account_id;
@@ -72,7 +61,6 @@ struct Dialogs {
     LinkFlowState link;
     RemoveFlowState remove;
     BackupState backup;
-    ExportState export_mafiles;
     SecretsState secrets;
 };
 
@@ -86,8 +74,6 @@ void request_link(app::AppState& app, const std::string& account_id);
 void request_verify(app::AppState& app, const std::string& account_id);
 void request_remove(const std::string& account_id);
 void request_backup(const std::string& account_id);
-// Opens the export with `preselect_id` checked (empty for none); it belongs to that account.
-void request_export(const std::string& preselect_id);
 void request_secrets(const std::string& account_id);
 
 // Closes every dialog and clears what was typed into them (registered with the kit's transient
@@ -103,7 +89,6 @@ void close_dialogs_not_for(const std::string& selected_id);
 void draw_link_dialog(app::AppState& app);
 void draw_remove_dialog(app::AppState& app);
 void draw_backup_dialog(app::AppState& app);
-void draw_export_dialog(app::AppState& app);
 void draw_secrets_dialog(app::AppState& app);
 
 #ifdef SAM_UI_CAPTURE

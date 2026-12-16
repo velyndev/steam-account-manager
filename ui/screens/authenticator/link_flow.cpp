@@ -662,9 +662,6 @@ void reset_dialogs(app::AppState& /*app*/) {
         d.remove.working = true;
     }
     d.backup = BackupState{};
-    if (!d.export_mafiles.passphrase.empty()) crypto::zero_buffer(d.export_mafiles.passphrase.data(), d.export_mafiles.passphrase.size());
-    if (!d.export_mafiles.confirm.empty()) crypto::zero_buffer(d.export_mafiles.confirm.data(), d.export_mafiles.confirm.size());
-    d.export_mafiles = ExportState{};
     d.secrets = SecretsState{};
 }
 
@@ -673,7 +670,6 @@ void close_dialogs_not_for(const std::string& selected_id) {
     if (d.link.open && !d.link.working && d.link.account_id != selected_id) d.link.open = false;
     if (d.remove.open && !d.remove.working && d.remove.account_id != selected_id) d.remove.open = false;
     if (d.backup.open && d.backup.account_id != selected_id) d.backup.open = false;
-    if (d.export_mafiles.open && d.export_mafiles.opened_for != selected_id) d.export_mafiles.open = false;
     if (d.secrets.open && d.secrets.account_id != selected_id) d.secrets.open = false;
 }
 

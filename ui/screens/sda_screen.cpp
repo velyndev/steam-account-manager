@@ -35,6 +35,7 @@
 #include "ui/kit/page.hpp"
 #include "ui/kit/secrets.hpp"
 #include "ui/screens/authenticator/dialogs.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace sam::ui::screens {
 
@@ -441,7 +442,7 @@ void draw_manage(app::AppState& state, core::Account& a) {
     static const RowButton kExport[] = {{"Export"}};
     if (action_row("export", facet::Icon("file"), "Export maFiles",
                    "Encrypted files for SDA or another copy of this app", kExport) == 0) {
-        auth::request_export(a.id);
+        widgets::request_export_accounts({a.id}, widgets::ExportFormat::MaFiles);
     }
     facet::Separator();
     static const RowButton kShow[] = {{"Show"}};
@@ -563,7 +564,6 @@ void draw_dialogs(app::AppState& state) {
     auth::draw_link_dialog(state);
     auth::draw_remove_dialog(state);
     auth::draw_backup_dialog(state);
-    auth::draw_export_dialog(state);
     auth::draw_secrets_dialog(state);
 }
 

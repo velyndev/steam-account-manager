@@ -27,6 +27,7 @@
 #include "ui/kit/transient.hpp"
 #include "ui/shell/shell.hpp"
 #include "ui/util.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace sam::ui {
 
@@ -168,6 +169,7 @@ bool draw(app::AppState& state) {
         shell::draw_title_bar(state);
         if (state.unlocked) {
             draw_unlocked(state);
+            widgets::draw_export_accounts(state);
         } else {
             draw_locked(state);
         }

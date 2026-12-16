@@ -33,7 +33,6 @@
 #include "ui/screens/accounts/accounts_internal.hpp"
 #include "ui/screens/add_account_screen.hpp"
 #include "ui/util.hpp"
-#include "ui/widgets/bundle_dialogs.hpp"
 
 namespace sam::ui::screens::accounts {
 
@@ -379,7 +378,6 @@ void draw_dialogs(app::AppState& state) {
     username_dialog(state);
     draw_edit_notes_modal(state);
     draw_edit_account_modal(state);
-    widgets::draw_export_bundle_modal(state, screen().export_state);
     draw_library_drawer(state);
 }
 

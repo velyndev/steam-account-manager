@@ -187,6 +187,8 @@
     <ClCompile Include="app\library_prices.cpp" />
     <ClCompile Include="app\app_state_library.cpp" />
     <ClCompile Include="app\mail_codes.cpp" />
+    <ClCompile Include="app\item_catalog.cpp" />
+    <ClCompile Include="app\app_state_items.cpp" />
     <ClCompile Include="core\time_aligner.cpp" />
     <ClCompile Include="core\log.cpp" />
     <ClCompile Include="core\update_check.cpp" />
@@ -347,6 +349,7 @@
     <ClCompile Include="ui\screens\cs2\cs2_overview.cpp" />
     <ClCompile Include="ui\screens\cs2\cs2_session.cpp" />
     <ClCompile Include="ui\screens\cs2\cs2_storage.cpp" />
+    <ClCompile Include="ui\screens\cs2\cs2_find.cpp" />
     <ClCompile Include="ui\screens\settings\about.cpp" />
     <ClCompile Include="ui\screens\settings\accounts_refresh.cpp" />
     <ClCompile Include="ui\screens\settings\appearance.cpp" />
@@ -377,6 +380,7 @@
     <ClCompile Include="ui\widgets\bundle_dialogs.cpp" />
     <ClCompile Include="ui\widgets\rank_image.cpp" />
     <ClCompile Include="ui\widgets\toast_stack.cpp" />
+    <ClCompile Include="ui\widgets\export_accounts.cpp" />
     <ClCompile Include="core\sda\mafile_export.cpp" />
     <ClCompile Include="core\sda\conf_audit.cpp" />
     <ClCompile Include="core\hwid\hwid_profile.cpp" />
@@ -407,6 +411,7 @@
     <ClInclude Include="app\ui_capture_internal.hpp" />
     <ClInclude Include="app\library_prices.hpp" />
     <ClInclude Include="app\mail_codes.hpp" />
+    <ClInclude Include="app\item_catalog.hpp" />
     <ClInclude Include="core\version.hpp" />
     <ClInclude Include="core\time_aligner.hpp" />
     <ClInclude Include="core\log.hpp" />
@@ -564,6 +569,7 @@
     <ClInclude Include="ui\widgets\bundle_dialogs.hpp" />
     <ClInclude Include="ui\widgets\rank_image.hpp" />
     <ClInclude Include="ui\widgets\toast_stack.hpp" />
+    <ClInclude Include="ui\widgets\export_accounts.hpp" />
     <ClInclude Include="core\hwid\ipc_layout.hpp" />
     <ClInclude Include="core\hwid\hwid_components.hpp" />
     <ClInclude Include="core\hwid\hwid_profile.hpp" />

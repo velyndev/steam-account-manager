@@ -35,7 +35,9 @@
 #include "ui/kit/secrets.hpp"
 #include "ui/screens/settings/capture_hooks.hpp"
 #include "ui/screens/settings/categories.hpp"
+#include "ui/screens/add_account_screen.hpp"
 #include "ui/util.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace sam::ui::screens::settings {
 
@@ -264,6 +266,25 @@ void draw_vaults(Page& p) {
             vs.name.clear();
             vs.create_open = true;
         }
+    }
+
+    // Why here as well as on the accounts: a backup or a move to another PC is about the vault,
+    // and this is where people look for it.
+    if (begin_row(p, "Accounts of this vault",
+                  {.description = "Export them to an encrypted bundle or as maFiles, to move them to another PC, share "
+                                  "some or keep a backup. Add account reads a bundle back in.",
+                   .keywords = "export import backup bundle samvault mafile share copy move transfer"})) {
+        facet::BeginFlow("##vault-accounts-actions");
+        ImGui::BeginDisabled(state.vault.accounts.empty());
+        if (facet::FlowNext() && fit_button("Export accounts", {.icon = facet::Icon("upload")})) {
+            widgets::request_export_accounts({});
+        }
+        ImGui::EndDisabled();
+        if (facet::FlowNext() && fit_button("Import a bundle", {.icon = facet::Icon("download")})) {
+            open_bundle_import(state);
+        }
+        facet::EndFlow();
+        end_row();
     }
 
     if (!vs.color_dirty_id.empty() && ImGui::GetFrameCount() - vs.color_frame > 30) {

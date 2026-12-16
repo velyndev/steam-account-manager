@@ -150,6 +150,17 @@ void setup_library_private(AppState& state) {
     }
 }
 
+// Library value hidden in Appearance: the Games row stays, and the list has no prices.
+void setup_games_plain(AppState& state) {
+    base(state, sam::app::AccountsViewMode::List, 7);
+    state.settings.info.show_library_value = false;
+}
+
+void setup_library_plain(AppState& state) {
+    setup_games_plain(state);
+    if (auto* a = state.find_account(cap::demo_account_id(7))) acc::request_library(state, *a);
+}
+
 void setup_sort_library(AppState& state) {
     base(state, sam::app::AccountsViewMode::List, 5);
     state.settings.accounts_sort = static_cast<int>(sam::core::SortKey::LibraryValueDesc);
@@ -174,5 +185,7 @@ SAM_UI_CAPTURE_SCENE(accounts_library, "accounts-library", &setup_library, 40)
 SAM_UI_CAPTURE_SCENE(accounts_library_all, "accounts-library-all", &setup_library_all, 40)
 SAM_UI_CAPTURE_SCENE(accounts_library_private, "accounts-library-private", &setup_library_private, 40)
 SAM_UI_CAPTURE_SCENE(accounts_sort_library, "accounts-sort-library", &setup_sort_library, 30)
+SAM_UI_CAPTURE_SCENE(accounts_games_plain, "accounts-games-plain", &setup_games_plain, 30)
+SAM_UI_CAPTURE_SCENE(accounts_library_plain, "accounts-library-plain", &setup_library_plain, 40)
 
 #endif  // SAM_UI_CAPTURE

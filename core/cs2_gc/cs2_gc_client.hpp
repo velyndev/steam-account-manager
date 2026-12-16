@@ -23,6 +23,7 @@ struct DisplayItem {
     std::string name;
     std::string icon_url;       // full Steam CDN icon URL, empty when unknown
     std::uint32_t border_rgb = 0;  // rarity/grade color packed 0xRRGGBB, 0 = neutral
+    ItemKind kind = ItemKind::Unknown;
     std::uint64_t casket_id = 0;
     bool is_storage_unit = false;
     int item_count = -1;  // storage units only

@@ -115,10 +115,12 @@ void draw_unlock(app::AppState& state, BundleFlow& f) {
     facet::KeyValue("Folder", to_utf8(d.picked_path.parent_path().wstring()).c_str());
     facet::EndKeyValueList();
     gap(t.spacing.md);
+    ImGui::BeginDisabled(d.unlocking);
     if (facet::SecureField("Passphrase", d.passphrase_buf.data(), d.passphrase_buf.size(),
                            {.error = d.wrong_passphrase ? "This passphrase does not open the bundle." : nullptr})) {
         d.wrong_passphrase = false;
     }
+    ImGui::EndDisabled();
     const bool enter = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter, false) && d.passphrase_buf[0] != 0;
     bool choose_other = false;
     if (!d.error.empty()) {
@@ -128,9 +130,13 @@ void draw_unlock(app::AppState& state, BundleFlow& f) {
     }
     end_step_card();
     begin_commit_bar();
+    ImGui::BeginDisabled(d.unlocking);
     if (facet::Button("Choose another file")) choose_other = true;
-    ImGui::BeginDisabled(d.passphrase_buf[0] == 0);
-    const bool unlock = facet::Button("Unlock bundle", {.variant = facet::ButtonVariant::Primary});
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(d.passphrase_buf[0] == 0 && !d.unlocking);
+    const bool unlock = facet::Button("Unlock bundle", {.variant = facet::ButtonVariant::Primary,
+                                                         .icon = facet::Icon("unlock"),
+                                                         .loading = d.unlocking});
     ImGui::EndDisabled();
     end_flow();
     if (unlock || enter) widgets::bundle_unlock(state, d);

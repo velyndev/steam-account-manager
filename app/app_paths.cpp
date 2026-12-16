@@ -36,6 +36,9 @@ std::filesystem::path notifications_path() {
 std::filesystem::path store_prices_path() {
     return platform::data_dir() / "store_prices.json";
 }
+std::filesystem::path item_catalog_path() {
+    return platform::active_vault_dir() / "item_catalog.json";
+}
 std::filesystem::path conf_audit_path() {
     return platform::active_vault_dir() / "conf_audit.json";
 }

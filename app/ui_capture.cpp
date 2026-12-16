@@ -41,9 +41,12 @@
 #pragma warning(pop)
 
 #include "app/app_state.hpp"
+#include "app/item_catalog.hpp"
 #include "app/job_pump.hpp"
 #include "app/ui_capture_internal.hpp"
 #include "app/vault_registry.hpp"
+#include "core/account_store/store.hpp"
+#include "core/crypto/secure_string.hpp"
 #include "core/http/client.hpp"
 #include "core/log.hpp"
 #include "core/time_aligner.hpp"
@@ -56,6 +59,7 @@
 #include "ui/screens/unlock/locked_card.hpp"
 #include "ui/theme.hpp"
 #include "ui/widgets/avatar_cache.hpp"
+#include "ui/widgets/export_accounts.hpp"
 #include "ui/widgets/rank_image.hpp"
 
 using Microsoft::WRL::ComPtr;
@@ -111,7 +115,7 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
     }
 }
 
-enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong, Cursor };
+enum class Probe { None, Resize, Select, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, FindItems };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -246,8 +250,15 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::UnlockWrong;
             } else if (p == L"cursor") {
                 opt.probe = Probe::Cursor;
+            } else if (p == L"export") {
+                opt.probe = Probe::Export;
+            } else if (p == L"export-mafiles") {
+                opt.probe = Probe::ExportMaFiles;
+            } else if (p == L"find-items") {
+                opt.probe = Probe::FindItems;
             } else {
-                error = "--probe takes resize, select, tab, tab-back, unlock or unlock-wrong";
+                error = "--probe takes resize, select, tab, tab-back, unlock, unlock-wrong, cursor, export, "
+                        "export-mafiles or find-items";
                 return false;
             }
         } else {
@@ -257,7 +268,8 @@ bool parse_options(Options& opt, std::string& error) {
     }
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
-                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|tab|tab-back|unlock|unlock-wrong]";
+                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|tab|tab-back|unlock|unlock-wrong|cursor|"
+                "export|export-mafiles|find-items]";
         return false;
     }
     return true;
@@ -352,6 +364,140 @@ void render_frame(Gpu& gpu, AppState& state) {
     gpu.context->OMSetRenderTargets(1, views, nullptr);
     gpu.context->ClearRenderTargetView(gpu.view.Get(), clear);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+}
+
+// --probe find-items: the item catalog without Steam. Folds made-up assets, stores them for two
+// accounts and a failed check for one of them, writes the file into the output folder and reads
+// it back, drops a removed account, and asks for a check of an account without a saved sign-in
+// (marked without a request). Prints what each step found.
+void run_find_items_probe(AppState& state, const Options& opt) {
+    auto asset = [](const char* market, std::uint32_t amount, bool tradable) {
+        core::trade::InventoryItem it;
+        it.market_hash_name = market;
+        it.name = market;
+        it.type = "Base Grade Container";
+        it.amount = amount;
+        it.tradable = tradable;
+        return it;
+    };
+    const std::vector<core::trade::InventoryItem> assets = {
+        asset("Lantern Case", 1, true), asset("Lantern Case", 1, false), asset("Lantern Case", 5, true),
+        asset("Harbor Case", 2, true)};
+    const std::vector<CatalogItem> kinds = fold_items(assets);
+    std::printf("ui-capture: find-items: %zu assets folded into %zu kinds:", assets.size(), kinds.size());
+    for (const CatalogItem& k : kinds) std::printf(" %s x%u (%u tradable);", k.market_hash_name.c_str(), k.count, k.tradable);
+    std::printf("\n");
+
+    const std::string a = ui_capture::demo_account_id(0);
+    const std::string b = ui_capture::demo_account_id(1);
+    ItemCatalog catalog;
+    catalog.store_items(a, kinds, 1000);
+    catalog.store_items(b, kinds, 2000);
+    catalog.store_failure(b, CheckResult::Failed, "http 500", 3000);
+    catalog.store_items("removed-account", kinds, 1500);
+    const std::filesystem::path file = opt.out_dir / L"probe-item-catalog.json";
+    const bool saved = catalog.save(file);
+    ItemCatalog back;
+    back.load(file);
+    const AccountItems* ra = back.find(a);
+    const AccountItems* rb = back.find(b);
+    std::printf("ui-capture: find-items: saved %s, read back %zu account(s); first: %zu kinds checked at %lld; "
+                "second: last check %s at %lld, earlier list of %zu kinds from %lld kept\n",
+                saved ? "yes" : "no", back.accounts.size(), ra != nullptr ? ra->items.size() : 0,
+                ra != nullptr ? static_cast<long long>(ra->checked_unix) : -1LL,
+                rb != nullptr && rb->last == CheckResult::Failed ? "failed" : "not failed",
+                rb != nullptr ? static_cast<long long>(rb->tried_unix) : -1LL, rb != nullptr ? rb->items.size() : 0,
+                rb != nullptr ? static_cast<long long>(rb->checked_unix) : -1LL);
+    back.keep_only({a, b});
+    std::printf("ui-capture: find-items: after dropping removed accounts %zu remain\n", back.accounts.size());
+
+    core::Account* c = state.find_account(ui_capture::demo_account_id(2));
+    if (c != nullptr) {
+        c->refresh_token.clear();
+        c->steam_login_secure.clear();
+        state.item_catalog = ItemCatalog{};
+        state.item_catalog_loaded = true;
+        state.check_inventories({c->id});
+        const AccountItems* rc = state.item_catalog.find(c->id);
+        std::printf("ui-capture: find-items: account without a saved sign-in: %s, check running: %s\n",
+                    rc != nullptr && rc->last == CheckResult::SignIn ? "marked Sign in again" : "not marked",
+                    state.item_check.running ? "yes" : "no");
+    }
+    std::fflush(stdout);
+}
+
+// --probe export and export-mafiles: Export accounts writes for real into the output folder, every
+// account ticked, the recovery code and the proxy left out. The frames drawn while the worker
+// encrypts are counted (an export on this thread would draw none). The bundle is read back and
+// merged into a copy of the vault, to show what it carries and what an import keeps.
+void run_export_probe(AppState& state, Gpu& gpu, const Options& opt, bool mafiles) {
+    namespace exp = ui::widgets::export_capture;
+    constexpr const char* kPassphrase = "probe passphrase";
+    state.vault.mailbox.enabled = true;
+    state.vault.mailbox.host = "imap.example.test";
+    state.vault.mailbox.username = "codes@example.test";
+    state.vault.mailbox.password = crypto::make_secure("placeholder");
+    for (std::size_t i = 0; i < state.vault.accounts.size() && i < 2; ++i) {
+        state.vault.accounts[i].proxy = crypto::make_secure("socks5://user:placeholder@127.0.0.1:1080");
+    }
+    ui::widgets::request_export_accounts(
+        {}, mafiles ? ui::widgets::ExportFormat::MaFiles : ui::widgets::ExportFormat::Bundle);
+    exp::set_parts(true, true, false, true, false);
+    exp::set_passphrase(kPassphrase, kPassphrase);
+    render_frame(gpu, state);
+
+    std::error_code ec;
+    const std::filesystem::path target = opt.out_dir / (mafiles ? L"probe-mafiles" : L"probe.samvault");
+    if (mafiles) std::filesystem::create_directories(target, ec);
+    exp::start(state, target);
+    int drawn = 0;
+    const ULONGLONG began = GetTickCount64();
+    while (!exp::finished() && GetTickCount64() - began < 60000) {
+        render_frame(gpu, state);
+        ++drawn;
+    }
+    std::printf("ui-capture: export: %d frame(s) drawn in %llu ms while the worker wrote, %s\n", drawn,
+                static_cast<unsigned long long>(GetTickCount64() - began), exp::finished() ? "finished" : "still working");
+
+    if (mafiles) {
+        int files = 0;
+        int with_authenticator = 0;
+        for (const auto& e : std::filesystem::directory_iterator(target, ec)) files += e.path().extension() == L".maFile";
+        for (const core::Account& a : state.vault.accounts) with_authenticator += a.sda.has_value() ? 1 : 0;
+        std::printf("ui-capture: export: %d maFile(s) for %d account(s) with an authenticator\n", files,
+                    with_authenticator);
+        std::fflush(stdout);
+        return;
+    }
+    try {
+        core::Vault bundle = core::store::load_bundle(target, crypto::make_secure(kPassphrase));
+        int sda = 0, codes = 0, proxies = 0, passwords = 0, tokens = 0;
+        for (const core::Account& a : bundle.accounts) {
+            sda += a.sda.has_value() ? 1 : 0;
+            codes += a.sda.has_value() && !a.sda->revocation_code.empty() ? 1 : 0;
+            proxies += a.proxy.empty() ? 0 : 1;
+            passwords += a.password.empty() ? 0 : 1;
+            tokens += a.refresh_token.empty() ? 0 : 1;
+        }
+        std::printf("ui-capture: export: bundle holds %zu of %zu account(s): %d password(s), %d authenticator(s), %d "
+                    "recovery code(s), %d with tokens, %d proxy, mailbox %s\n",
+                    bundle.accounts.size(), state.vault.accounts.size(), passwords, sda, codes, tokens, proxies,
+                    bundle.mailbox.configured() ? "included" : "left out");
+        core::Vault merged = state.vault;
+        int codes_before = 0, codes_after = 0, proxies_after = 0;
+        for (const core::Account& a : merged.accounts) codes_before += a.sda.has_value() && !a.sda->revocation_code.empty();
+        const core::store::MergeReport report = core::store::merge_into(merged, std::move(bundle));
+        for (const core::Account& a : merged.accounts) {
+            codes_after += a.sda.has_value() && !a.sda->revocation_code.empty() ? 1 : 0;
+            proxies_after += a.proxy.empty() ? 0 : 1;
+        }
+        std::printf("ui-capture: export: importing it over the same vault replaced %zu account(s) and kept %d of %d "
+                    "recovery code(s) and %d proxy\n",
+                    report.overwritten, codes_after, codes_before, proxies_after);
+    } catch (const std::exception& ex) {
+        std::printf("ui-capture: export: reading the bundle back failed: %s\n", ex.what());
+    }
+    std::fflush(stdout);
 }
 
 void apply_capture_look(const Settings& settings, bool dark) {
@@ -515,6 +661,10 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                             state.unlocked ? "open" : "still locked");
                 std::fflush(stdout);
             }
+            if (opt.probe == Probe::Export || opt.probe == Probe::ExportMaFiles) {
+                run_export_probe(state, gpu, opt, opt.probe == Probe::ExportMaFiles);
+            }
+            if (opt.probe == Probe::FindItems) run_find_items_probe(state, opt);
             std::vector<unsigned char> frame;
             for (int f = 0; ok && f < kProbeFrames; ++f) {
                 render_frame(gpu, state);

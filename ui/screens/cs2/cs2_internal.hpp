@@ -29,6 +29,8 @@ inline constexpr int kRarityCount = 8;
 
 Rarity rarity_of(std::uint32_t rgb);
 const char* rarity_name(Rarity rarity);  // "Mil-Spec", "Covert", "Unknown rarity"
+// "Weapon skins", "Cases and capsules", "Stickers"; "Other" for Unknown.
+const char* kind_name(cs2_gc::ItemKind kind);
 
 // What the resolved name says about an item: "StatTrak™ AK-47 | Redline (Field-Tested)  "tag"".
 struct ItemFacts {
@@ -76,15 +78,33 @@ int selected_count(std::span<const cs2_gc::DisplayItem* const> items, const ImGu
 struct ItemFilter {
     const std::string* query = nullptr;
     int rarity = 0;  // 0 all, else a Rarity value
+    // The variant chips: with one or both on, an item shows when it is one of the chosen kinds.
     bool stattrak_only = false;
+    bool souvenir_only = false;
+    int wear = 0;  // 0 any, else 1 Factory New to 5 Battle-Scarred
+    int kind = 0;  // 0 any, else a cs2_gc::ItemKind value
     int sort = 0;  // 0 name, 1 rarity high to low, 2 rarity low to high
 };
 std::vector<const cs2_gc::DisplayItem*> filter_items(const std::vector<cs2_gc::DisplayItem>& items,
                                                      const ItemFilter& filter);
 
-// Draws the filter row (search with the StatTrak chip, rarity and sort dropdowns) and writes
-// the filter fields. `id` keys the widgets; `result_count` is shown after the search.
-void filter_bar(const char* id, std::string* query, int* rarity, bool* stattrak_only, int* sort, int result_count);
+// The filter fields filter_bar writes; the screen state owns them.
+struct ItemFilterFields {
+    std::string* query = nullptr;
+    int* rarity = nullptr;
+    bool* stattrak_only = nullptr;
+    bool* souvenir_only = nullptr;
+    int* wear = nullptr;
+    int* kind = nullptr;
+    int* sort = nullptr;
+};
+
+// Draws the filter row (search with the StatTrak and Souvenir chips, then the type, rarity, wear
+// and sort dropdowns) and writes the fields. `id` keys the widgets; `result_count` is shown after
+// the search. The type list offers the kinds of `items`, and is left out while they are all of
+// one kind.
+void filter_bar(const char* id, const ItemFilterFields& fields, int result_count,
+                const std::vector<cs2_gc::DisplayItem>& items);
 
 // --- Session -----------------------------------------------------------------------------------
 
@@ -124,6 +144,24 @@ void note(const char* fmt, ...) IM_FMTARGS(1);
 // An error text from the client as a sentence: capital first letter, full stop.
 std::string sentence(const std::string& text);
 void note_wrapped(const char* fmt, ...) IM_FMTARGS(1);
+
+// --- Find items (cs2_find.cpp) ------------------------------------------------------------------
+
+// The view state of Find items, kept for the run of the app.
+struct FindState {
+    bool active = false;      // the page shows Find items instead of one account
+    std::string query;
+    std::string scope = "*";  // "*" every account, "-" the ungrouped ones, else a group id
+    int item_sort_column = 0;
+    bool item_sort_descending = false;
+    int account_sort_column = 0;
+    bool account_sort_descending = false;
+};
+FindState& find_state();
+
+// Which account holds an item: the last inventory of every account (app::ItemCatalog), searched
+// without a Game Coordinator connection, and the check that reads them.
+void draw_find_items(app::AppState& state);
 
 // --- Tabs --------------------------------------------------------------------------------------
 

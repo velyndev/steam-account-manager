@@ -41,7 +41,7 @@
 
 #ifdef SAM_UI_CAPTURE
 #include "app/ui_capture.hpp"
-#include "ui/widgets/bundle_dialogs.hpp"
+#include "ui/widgets/export_accounts.hpp"
 #endif
 
 namespace sam::ui::screens {
@@ -511,20 +511,10 @@ void draw_edit_notes_modal(app::AppState& state) {
     if (close) close_notes();
 }
 
-#ifdef SAM_UI_CAPTURE
-widgets::ExportBundleState& capture_export_state() {
-    static widgets::ExportBundleState s;
-    return s;
-}
-#endif
-
 // Why a drawer of cards: the editor groups what belongs together (who it is, how it is filed,
 // how it signs in) into cards, harmless first and the sign-in changes last, and the account list
 // stays visible beside it.
 void draw_edit_account_modal(app::AppState& state) {
-#ifdef SAM_UI_CAPTURE
-    widgets::draw_export_bundle_modal(state, capture_export_state());
-#endif
     AccountEdit& e = account_edit();
     if (state.account_edit_requested) {
         state.account_edit_requested = false;
@@ -629,9 +619,8 @@ void setup_bundle_export(app::AppState& state) {
     state.current_screen = app::Screen::Accounts;
     std::vector<std::string> ids;
     for (int i = 0; i < 8; ++i) ids.push_back(app::ui_capture::demo_account_id(i));
-    widgets::request_export_bundle(capture_export_state(), std::move(ids));
-    capture_export_state().passphrase = "placeholder pass";
-    capture_export_state().confirm = "placeholder";
+    widgets::request_export_accounts(std::move(ids));
+    widgets::export_capture::set_passphrase("placeholder pass", "placeholder");
 }
 
 }  // namespace

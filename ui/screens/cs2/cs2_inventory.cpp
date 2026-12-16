@@ -94,6 +94,7 @@ void item_card(Cs2ScreenState& s, const cs2_gc::DisplayItem& item) {
     }
 
     facet::BeginKeyValueList("##facts", {.labelWidth = 96.0F});
+    if (item.kind != cs2_gc::ItemKind::Unknown) (void)facet::KeyValue("Type", kind_name(item.kind));
     (void)facet::KeyValue("Rarity", rarity_name(f.rarity));
     if (!f.wear.empty()) (void)facet::KeyValue("Exterior", f.wear.c_str());
     if (f.stattrak) (void)facet::KeyValue("StatTrak", "Yes, counts kills");
@@ -195,10 +196,23 @@ void draw_inventory(app::AppState& state, core::Account& acct, Cs2ScreenState& s
         return;
     }
 
-    const ItemFilter filter{.query = &s.inv_query, .rarity = s.inv_rarity, .stattrak_only = s.inv_stattrak_only,
+    const ItemFilter filter{.query = &s.inv_query,
+                            .rarity = s.inv_rarity,
+                            .stattrak_only = s.inv_stattrak_only,
+                            .souvenir_only = s.inv_souvenir_only,
+                            .wear = s.inv_wear,
+                            .kind = s.inv_kind,
                             .sort = s.inv_sort};
     const std::vector<const cs2_gc::DisplayItem*> items = filter_items(s.snapshot.items, filter);
-    filter_bar("inv", &s.inv_query, &s.inv_rarity, &s.inv_stattrak_only, &s.inv_sort, static_cast<int>(items.size()));
+    filter_bar("inv",
+               {.query = &s.inv_query,
+                .rarity = &s.inv_rarity,
+                .stattrak_only = &s.inv_stattrak_only,
+                .souvenir_only = &s.inv_souvenir_only,
+                .wear = &s.inv_wear,
+                .kind = &s.inv_kind,
+                .sort = &s.inv_sort},
+               static_cast<int>(items.size()), s.snapshot.items);
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
 
     static float ratio = 0.66F;
@@ -212,6 +226,9 @@ void draw_inventory(app::AppState& state, core::Account& acct, Cs2ScreenState& s
             s.inv_query.clear();
             s.inv_rarity = 0;
             s.inv_stattrak_only = false;
+            s.inv_souvenir_only = false;
+            s.inv_wear = 0;
+            s.inv_kind = 0;
         }
     } else {
         (void)item_tiles("##inv-grid", items, {.selection = &s.inv_selection, .mark = &op_mark, .state = &s});

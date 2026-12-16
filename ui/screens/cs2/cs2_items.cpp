@@ -152,6 +152,25 @@ const char* rarity_name(Rarity rarity) {
     return "Unknown rarity";
 }
 
+const char* kind_name(cs2_gc::ItemKind kind) {
+    switch (kind) {
+        case cs2_gc::ItemKind::Weapon: return "Weapon skins";
+        case cs2_gc::ItemKind::Knife: return "Knives";
+        case cs2_gc::ItemKind::Gloves: return "Gloves";
+        case cs2_gc::ItemKind::Container: return "Cases and capsules";
+        case cs2_gc::ItemKind::Sticker: return "Stickers";
+        case cs2_gc::ItemKind::Graffiti: return "Graffiti";
+        case cs2_gc::ItemKind::Patch: return "Patches";
+        case cs2_gc::ItemKind::Agent: return "Agents";
+        case cs2_gc::ItemKind::MusicKit: return "Music kits";
+        case cs2_gc::ItemKind::Charm: return "Charms";
+        case cs2_gc::ItemKind::Collectible: return "Pins and coins";
+        case cs2_gc::ItemKind::Tool: return "Tools and tags";
+        case cs2_gc::ItemKind::Unknown: break;
+    }
+    return "Other";
+}
+
 ItemFacts item_facts(const cs2_gc::DisplayItem& item) {
     ItemFacts f;
     f.rarity = rarity_of(item.border_rgb);
@@ -260,7 +279,15 @@ std::vector<const cs2_gc::DisplayItem*> filter_items(const std::vector<cs2_gc::D
     for (const cs2_gc::DisplayItem& it : items) {
         if (!q.empty() && core::to_lower(it.name).find(q) == std::string::npos) continue;
         if (filter.rarity != 0 && static_cast<int>(rarity_of(it.border_rgb)) != filter.rarity) continue;
-        if (filter.stattrak_only && !item_facts(it).stattrak) continue;
+        if (filter.kind != 0 && static_cast<int>(it.kind) != filter.kind) continue;
+        const bool variant = filter.stattrak_only || filter.souvenir_only;
+        if (variant || filter.wear != 0) {
+            const ItemFacts f = item_facts(it);
+            if (variant && !((filter.stattrak_only && f.stattrak) || (filter.souvenir_only && f.souvenir))) continue;
+            if (filter.wear > 0 && filter.wear <= static_cast<int>(std::size(kWears)) && f.wear != kWears[filter.wear - 1]) {
+                continue;
+            }
+        }
         out.push_back(&it);
     }
     if (filter.sort == 1 || filter.sort == 2) {
@@ -274,23 +301,53 @@ std::vector<const cs2_gc::DisplayItem*> filter_items(const std::vector<cs2_gc::D
     return out;
 }
 
-// Search first (the thing people type into), then the two narrowing choices; the row wraps
-// under the search in a narrow width through the Flow layout.
-void filter_bar(const char* id, std::string* query, int* rarity, bool* stattrak_only, int* sort, int result_count) {
+// Search first (the thing people type into), then the narrowing choices; the row wraps under
+// the search in a narrow width through the Flow layout. Why chips for StatTrak and Souvenir:
+// they are the two variants people look for, one click each; wear has five values, so a list.
+void filter_bar(const char* id, const ItemFilterFields& fields, int result_count,
+                const std::vector<cs2_gc::DisplayItem>& items) {
     ImGui::PushID(id);
+    // The kinds the items have, in the order of ItemKind, behind "All types".
+    bool present[cs2_gc::kItemKindCount] = {};
+    for (const cs2_gc::DisplayItem& it : items) present[static_cast<int>(it.kind)] = true;
+    std::vector<int> kind_values{0};
+    std::vector<const char*> kind_labels{"All types"};
+    for (int k = 1; k < cs2_gc::kItemKindCount; ++k) {
+        if (!present[k]) continue;
+        kind_values.push_back(k);
+        kind_labels.push_back(kind_name(static_cast<cs2_gc::ItemKind>(k)));
+    }
+    // Items of unknown kind have no entry of their own: "All types" shows them. With fewer than
+    // two known kinds there is nothing to choose between.
+    const bool show_kinds = kind_values.size() > 2;
+    if (!show_kinds) *fields.kind = 0;
     static const char* const kRarities[] = {"All rarities", "Consumer", "Industrial", "Mil-Spec", "Restricted",
                                             "Classified",   "Covert",   "Contraband"};
+    static const char* const kWearChoices[] = {"Any wear",  "Factory New",    "Minimal Wear",
+                                               "Field-Tested", "Well-Worn", "Battle-Scarred"};
     static const char* const kSorts[] = {"Sort by name", "Rarity, highest first", "Rarity, lowest first"};
     // kRarities index 0 is "all"; Rarity::Unknown (0) is not offered as a filter of its own.
-    facet::FilterChip chips[] = {{.label = "StatTrak", .active = *stattrak_only}};
+    facet::FilterChip chips[] = {{.label = "StatTrak", .active = *fields.stattrak_only},
+                                 {.label = "Souvenir", .active = *fields.souvenir_only}};
     facet::BeginFlow("##filters", {.gap = facet::Gap::Item});
     if (facet::FlowNext()) {
-        (void)facet::SearchFilterBar("##search", query, chips,
+        (void)facet::SearchFilterBar("##search", fields.query, chips,
                                      {.placeholder = "Search items", .resultCount = result_count, .width = 320.0F});
-        *stattrak_only = chips[0].active;
+        *fields.stattrak_only = chips[0].active;
+        *fields.souvenir_only = chips[1].active;
     }
-    if (facet::FlowNext()) (void)facet::Dropdown("##rarity", rarity, kRarities, {.width = 150.0F});
-    if (facet::FlowNext()) (void)facet::Dropdown("##sort", sort, kSorts, {.width = 180.0F});
+    if (show_kinds && facet::FlowNext()) {
+        int index = 0;
+        for (std::size_t i = 0; i < kind_values.size(); ++i) {
+            if (kind_values[i] == *fields.kind) index = static_cast<int>(i);
+        }
+        if (facet::Dropdown("##kind", &index, std::span<const char* const>(kind_labels), {.width = 170.0F})) {
+            *fields.kind = kind_values[static_cast<std::size_t>(index)];
+        }
+    }
+    if (facet::FlowNext()) (void)facet::Dropdown("##rarity", fields.rarity, kRarities, {.width = 150.0F});
+    if (facet::FlowNext()) (void)facet::Dropdown("##wear", fields.wear, kWearChoices, {.width = 150.0F});
+    if (facet::FlowNext()) (void)facet::Dropdown("##sort", fields.sort, kSorts, {.width = 180.0F});
     facet::EndFlow();
     ImGui::PopID();
 }

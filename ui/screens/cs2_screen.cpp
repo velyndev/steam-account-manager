@@ -21,6 +21,7 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/navigation.h>
 #include <facet/widgets/overlays.h>
+#include <facet/widgets/selection.h>
 
 #include "platform/registry.hpp"
 #include "ui/icons.hpp"
@@ -371,10 +372,24 @@ void discard_cs2_client(app::AppState& state) {
 
 // One account at a time: the connection card on top holds the account choice and the session
 // state, because every tab depends on both; the tabs below hold the data of the live session.
+// Find items, the other view of the header's switch, works across accounts without a session.
 void draw_cs2(app::AppState& state) {
     kit::PageScope page("cs2", {.scroll = false});
+    cs2::FindState& find = cs2::find_state();
     {
-        kit::PageHeaderScope header("CS2", {.context = "Weekly drop, inventory and storage units of one account"});
+        kit::PageHeaderScope header("CS2", {.context = find.active
+                                                           ? "Which account holds an item, from the last check of "
+                                                             "each inventory"
+                                                           : "Weekly drop, inventory and storage units of one account"});
+        static const char* const kViews[] = {"One account", "Find items"};
+        int view = find.active ? 1 : 0;
+        if (facet::SegmentedControl("##cs2-view", &view, kViews)) find.active = view == 1;
+    }
+    if (find.active) {
+        // A live session keeps running behind the other view; its queued moves still go out.
+        if (state.cs2_screen) cs2::pump(state, *state.cs2_screen);
+        cs2::draw_find_items(state);
+        return;
     }
 
     core::Account* acct =

@@ -722,6 +722,32 @@ Vault subset_vault(const Vault& source, std::span<const std::string> ids) {
     return out;
 }
 
+Vault export_vault(const Vault& source, std::span<const std::string> ids, const ExportParts& parts) {
+    Vault out = subset_vault(source, ids);
+    for (Account& a : out.accounts) {
+        if (!parts.password) a.password.clear();
+        if (!parts.authenticator) {
+            a.sda.reset();
+        } else if (!parts.recovery_code && a.sda.has_value()) {
+            a.sda->revocation_code.clear();
+        }
+        if (!parts.tokens) {
+            a.access_token.clear();
+            a.refresh_token.clear();
+            a.access_token_expires = 0;
+            a.refresh_token_expires = 0;
+            a.session_id.clear();
+            a.steam_login_secure.clear();
+            a.cm_refresh_token.clear();
+            a.cm_refresh_token_expires = 0;
+            a.nfa_status = NfaTokenStatus::Unknown;
+            a.cm_status = NfaTokenStatus::Unknown;
+        }
+        if (!parts.proxy) a.proxy.clear();
+    }
+    return out;
+}
+
 MergeReport preview_merge(const Vault& dst, const Vault& imported) {
     MergeReport report;
     for (const auto& t : imported.tags) {
@@ -767,6 +793,27 @@ MergeReport merge_into(Vault& dst, Vault imported) {
             [&](const Account& existing) { return same_account(existing, incoming); });
         if (match != dst.accounts.end()) {
 
+            // What the export left out stays as the receiving vault has it.
+            if (incoming.password.empty()) incoming.password = std::move(match->password);
+            if (!incoming.sda.has_value()) {
+                incoming.sda = std::move(match->sda);
+            } else if (incoming.sda->revocation_code.empty() && match->sda.has_value() &&
+                       match->sda->shared_secret == incoming.sda->shared_secret) {
+                incoming.sda->revocation_code = std::move(match->sda->revocation_code);
+            }
+            if (incoming.refresh_token.empty() && incoming.access_token.empty() && incoming.cm_refresh_token.empty()) {
+                incoming.access_token = std::move(match->access_token);
+                incoming.refresh_token = std::move(match->refresh_token);
+                incoming.access_token_expires = match->access_token_expires;
+                incoming.refresh_token_expires = match->refresh_token_expires;
+                incoming.session_id = std::move(match->session_id);
+                incoming.steam_login_secure = std::move(match->steam_login_secure);
+                incoming.cm_refresh_token = std::move(match->cm_refresh_token);
+                incoming.cm_refresh_token_expires = match->cm_refresh_token_expires;
+                incoming.nfa_status = match->nfa_status;
+                incoming.cm_status = match->cm_status;
+            }
+            if (incoming.proxy.empty()) incoming.proxy = std::move(match->proxy);
             std::string preserved_id = match->id;
             *match = std::move(incoming);
             match->id = std::move(preserved_id);

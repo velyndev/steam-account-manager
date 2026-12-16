@@ -93,6 +93,21 @@ std::uint32_t parse_hex_rgb(const std::string& s) {
     return v;
 }
 
+// Knives and gloves are in skins.json with the guns; the entry's category, or the weapon's class
+// name where the category is missing, tells them apart.
+ItemKind skin_kind(const nlohmann::json& e) {
+    std::string text;
+    if (e.contains("category") && e["category"].is_object()) {
+        text += e["category"].value("id", std::string{}) + " " + e["category"].value("name", std::string{});
+    }
+    if (e.contains("weapon") && e["weapon"].is_object()) text += " " + e["weapon"].value("id", std::string{});
+    to_lower(text);
+    auto has = [&text](const char* word) { return text.find(word) != std::string::npos; };
+    if (has("glove") || has("handwrap")) return ItemKind::Gloves;
+    if (has("knife") || has("knives") || has("melee") || has("bayonet")) return ItemKind::Knife;
+    return ItemKind::Weapon;
+}
+
 }  // namespace
 
 bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_url) {
@@ -187,18 +202,19 @@ bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_ur
     struct Src {
         const char* file;
         IconKind kind;
+        ItemKind item_kind;  // skins are split into weapons, knives and gloves per entry
     };
     static constexpr Src kSrcs[] = {
-        {"skins.json", IconKind::Skin},
-        {"crates.json", IconKind::Crate},
-        {"agents.json", IconKind::Agent},
-        {"collectibles.json", IconKind::Collectible},
-        {"stickers.json", IconKind::StickerKit},
-        {"graffiti.json", IconKind::StickerKit},
-        {"patches.json", IconKind::StickerKit},
-        {"music_kits.json", IconKind::Music},
-        {"tools.json", IconKind::Tool},
-        {"keychains.json", IconKind::Keychain},
+        {"skins.json", IconKind::Skin, ItemKind::Weapon},
+        {"crates.json", IconKind::Crate, ItemKind::Container},
+        {"agents.json", IconKind::Agent, ItemKind::Agent},
+        {"collectibles.json", IconKind::Collectible, ItemKind::Collectible},
+        {"stickers.json", IconKind::StickerKit, ItemKind::Sticker},
+        {"graffiti.json", IconKind::StickerKit, ItemKind::Graffiti},
+        {"patches.json", IconKind::StickerKit, ItemKind::Patch},
+        {"music_kits.json", IconKind::Music, ItemKind::MusicKit},
+        {"tools.json", IconKind::Tool, ItemKind::Tool},
+        {"keychains.json", IconKind::Keychain, ItemKind::Charm},
     };
     for (const auto& src : kSrcs) {
         const fs::path p = dir / src.file;
@@ -210,7 +226,7 @@ bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_ur
                 write_text(p, body);
             }
         }
-        if (!body.empty()) parse_bymykel(body, src.kind);
+        if (!body.empty()) parse_bymykel(body, src.kind, src.item_kind);
     }
     non_storable_defs_.insert(kDefaultAgentDef);
 
@@ -222,7 +238,7 @@ bool ItemSchema::load(std::uint32_t version, const std::string& gc_items_game_ur
     return loaded_;
 }
 
-void ItemSchema::parse_bymykel(const std::string& body, IconKind kind) {
+void ItemSchema::parse_bymykel(const std::string& body, IconKind kind, ItemKind item_kind) {
     nlohmann::json arr;
     try {
         arr = nlohmann::json::parse(body);
@@ -234,11 +250,13 @@ void ItemSchema::parse_bymykel(const std::string& body, IconKind kind) {
         try {
             Entry entry{e.value("name", std::string{}), e.value("image", std::string{})};
             if (entry.name.empty() && entry.icon.empty()) continue;
+            entry.kind = item_kind;
             if (e.contains("rarity") && e["rarity"].is_object() && e["rarity"].contains("color") &&
                 e["rarity"]["color"].is_string())
                 entry.rarity_rgb = parse_hex_rgb(e["rarity"]["color"].get<std::string>());
             if (kind == IconKind::Skin) {
                 const long long def = e.at("weapon").at("weapon_id").get<long long>();
+                entry.kind = skin_kind(e);
                 std::string paint = "0";
                 if (e.contains("paint_index") && e["paint_index"].is_string())
                     paint = e["paint_index"].get<std::string>();
@@ -327,6 +345,7 @@ ResolvedItem ItemSchema::resolve(const EconItem& item) const {
 
     ResolvedItem r;
     r.icon_url = e != nullptr ? e->icon : std::string{};
+    r.kind = e != nullptr ? e->kind : ItemKind::Unknown;
     r.name = decorate(e != nullptr ? e->name : fallback_name(item), item);
     if (e != nullptr) r.border_rgb = e->rarity_rgb;
 

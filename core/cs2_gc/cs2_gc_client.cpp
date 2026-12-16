@@ -48,6 +48,7 @@ std::vector<DisplayItem> resolve_medals(const ItemSchema& schema,
         d.name = r.name;
         d.icon_url = r.icon_url;
         d.border_rgb = r.border_rgb;
+        d.kind = r.kind;
         out.push_back(std::move(d));
     }
     return out;
@@ -135,6 +136,7 @@ void Cs2GcClient::post_snapshot(GcSession& gc) {
             d.name = r.name;
             d.icon_url = r.icon_url;
             d.border_rgb = r.border_rgb;
+            d.kind = r.kind;
             snap.items.push_back(std::move(d));
         }
     }
@@ -158,6 +160,7 @@ void Cs2GcClient::post_snapshot(GcSession& gc) {
             d.name = r.name;
             d.icon_url = r.icon_url;
             d.border_rgb = r.border_rgb;
+            d.kind = r.kind;
             snap.reward.items.push_back(std::move(d));
         }
 
@@ -270,6 +273,7 @@ void Cs2GcClient::run() {
                         d.name = r.name;
                         d.icon_url = r.icon_url;
                         d.border_rgb = r.border_rgb;
+                        d.kind = r.kind;
                         d.casket_id = it.casket_id;
                         out.push_back(std::move(d));
                     }

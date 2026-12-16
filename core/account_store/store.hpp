@@ -54,6 +54,20 @@ Vault load_bundle(const std::filesystem::path& path,
 // they reference, so the bundle is self-contained on the receiving side.
 Vault subset_vault(const Vault& source, std::span<const std::string> ids);
 
+// The parts of an account an export may leave out. What is left is the account itself: login,
+// Steam ID, name, notes, tags, group and the cached Steam data.
+struct ExportParts {
+    bool password = true;
+    bool authenticator = true;   // the whole Steam Guard maFile
+    bool recovery_code = true;   // its revocation code; only with the authenticator
+    bool tokens = true;          // sign-in tokens and web session cookies
+    bool proxy = true;           // the per-account proxy address, which may hold a user name and password
+};
+
+// subset_vault with the parts left out that `parts` turns off. Never carries anything that
+// belongs to the vault rather than to its accounts (the mailbox).
+Vault export_vault(const Vault& source, std::span<const std::string> ids, const ExportParts& parts);
+
 struct MergeReport {
     std::size_t added = 0;
     std::size_t overwritten = 0;
@@ -63,7 +77,9 @@ struct MergeReport {
 
 // Match policy: steam_id_64 when non-zero on both sides, otherwise ASCII
 // case-insensitive `login`. A matched dst account is overwritten in place but
-// keeps its existing ULID so other references stay valid. Tags are deduped by
+// keeps its existing ULID so other references stay valid, and keeps its own password,
+// authenticator, recovery code, tokens and proxy where the imported account has none (an
+// export can leave them out). Tags are deduped by
 // id; existing tag entries are left untouched (a rename in dst wins).
 MergeReport merge_into(Vault& dst, Vault imported);
 

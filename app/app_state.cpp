@@ -847,6 +847,9 @@ void AppState::lock_vault() {
     unlocked = false;
     library_values.clear();
     library_values_region.clear();
+    stop_inventory_check();
+    item_catalog = ItemCatalog{};
+    item_catalog_loaded = false;
     sync_mailbox();
     current_screen = Screen::Unlock;
 }
@@ -871,6 +874,10 @@ void bind_vault_session(AppState& state) {
     // The next library_value_of computes the values of this vault's accounts.
     state.library_values.clear();
     state.library_values_region.clear();
+    // The next items_catalog reads this vault's snapshots.
+    state.stop_inventory_check();
+    state.item_catalog = ItemCatalog{};
+    state.item_catalog_loaded = false;
     state.sync_mailbox();
 
     const auto now_s = std::chrono::duration_cast<std::chrono::seconds>(

@@ -91,16 +91,26 @@ struct AccountPickerOptions {
     const char* placeholder = "Choose an account";
     const char* empty_text = nullptr;  // shown when no account passes the filter; null for "No accounts"
     float width = 0.0F;                // units; 0 fills the available width
+    // Under the vault's groups, in the order of the Accounts list, with Ungrouped last. A vault
+    // without groups lists its accounts without headers.
+    bool grouped = true;
 };
 
-// A searchable dropdown of the vault's accounts in vault order (Facet Dropdown, fuzzy filter
-// field at the top of the open list). Each entry shows display_name and, when the account has
-// a persona, the login as detail; while privacy mode hides a login it is neither shown nor
-// matched by the filter. The field shows the account whose id is *account_id (empty or unknown:
-// the placeholder). The visible label part is drawn in front of the field ("##id" for none).
-// Writes *account_id and returns true when an account is chosen. Reads state.vault and
-// state.settings; keeps the open list's filter text under the label's id.
+// A searchable list of the vault's accounts in a Facet combo, under group headers
+// (options.grouped). The search at the top of the open list matches the shown name, the login
+// (unless privacy mode hides it) and the group name, so typing a group shows its accounts;
+// Enter takes the first match. Each entry shows display_name and, when the account has a
+// persona, the login as detail, hidden while privacy mode hides logins. The field shows the
+// account whose id is *account_id (empty or unknown: the placeholder). The visible label part
+// is drawn in front of the field ("##id" for none). Writes *account_id and returns true when an
+// account is chosen. Reads state.vault and state.settings.
 bool account_picker(const char* label, app::AppState& state, std::string* account_id,
                     const AccountPickerOptions& options = {});
+
+#ifdef SAM_UI_CAPTURE
+// Capture scenes: clicks the picker drawn with `label` once it has been drawn twice, so the
+// scene shows its open list, with `query` typed into its search.
+void capture_open_account_picker(const char* label, const char* query = "");
+#endif
 
 }  // namespace sam::ui::kit

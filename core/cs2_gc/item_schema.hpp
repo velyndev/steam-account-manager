@@ -10,12 +10,32 @@
 
 namespace sam::cs2_gc {
 
+// What an item is, from the item list it came from (ByMykel/CSGO-API); Unknown when the item
+// is named from the game schema alone.
+enum class ItemKind : std::uint8_t {
+    Unknown,
+    Weapon,       // a gun with or without a finish
+    Knife,
+    Gloves,
+    Container,    // cases, capsules, souvenir packages
+    Sticker,
+    Graffiti,
+    Patch,
+    Agent,
+    MusicKit,
+    Charm,
+    Collectible,  // pins, coins, medals
+    Tool,         // name tags, StatTrak swap tools, passes
+};
+inline constexpr int kItemKindCount = 13;
+
 // A fully resolved inventory item ready for display.
 struct ResolvedItem {
     std::string name;            // e.g. "StatTrak™ AK-47 | Redline (Field-Tested)"
     std::string icon_url;        // full Steam CDN image URL, empty when unknown
     bool storable = true;        // false for medals/coins/badges and base/default loadout items
     std::uint32_t border_rgb = 0;  // rarity/grade color packed 0xRRGGBB, 0 = neutral
+    ItemKind kind = ItemKind::Unknown;
 };
 
 // Resolves CS2 item names, icons, and storability. Names + the weapon/paint fallback
@@ -42,11 +62,12 @@ private:
         std::string name;
         std::string icon;
         std::uint32_t rarity_rgb = 0;  // ByMykel rarity.color, packed 0xRRGGBB
+        ItemKind kind = ItemKind::Unknown;
     };
 
     std::string resolve_token(const std::string& token) const;
     // ByMykel/CSGO-API JSON array -> the maps below, per item kind.
-    void parse_bymykel(const std::string& json, IconKind kind);
+    void parse_bymykel(const std::string& json, IconKind kind, ItemKind item_kind);
     // items_game weapon|skin name when ByMykel has no entry; "" if unknown.
     std::string fallback_name(const EconItem& item) const;
     // Adds the per-instance StatTrak™ prefix, wear suffix and nametag to a base name.

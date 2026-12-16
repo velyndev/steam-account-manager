@@ -12,13 +12,27 @@
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/navigation.hpp"
+#include "ui/screens/add_account_screen.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace sam::ui::shell {
 
 namespace {
 
-enum class Kind { Screen, AddAccount, RefreshAll, Privacy, Lock, Shortcuts, Repository, Settings, Account };
+enum class Kind {
+    Screen,
+    AddAccount,
+    ExportAccounts,
+    ImportAccounts,
+    RefreshAll,
+    Privacy,
+    Lock,
+    Shortcuts,
+    Repository,
+    Settings,
+    Account,
+};
 
 struct Command {
     Kind kind;
@@ -65,6 +79,17 @@ std::vector<Command> build(const app::AppState& app) {
                  .label = "Add account",
                  .detail = chord_text(s.add_account),
                  .icon = facet::Icon("plus"),
+                 .group = "Actions"});
+    const bool has_accounts = !app.vault.accounts.empty();
+    c.push_back({.kind = Kind::ExportAccounts,
+                 .label = "Export accounts",
+                 .detail = has_accounts ? std::string("Bundle or maFiles") : std::string("The vault has no accounts"),
+                 .icon = facet::Icon("upload"),
+                 .group = "Actions",
+                 .disabled = !has_accounts});
+    c.push_back({.kind = Kind::ImportAccounts,
+                 .label = "Import accounts from a bundle",
+                 .icon = facet::Icon("download"),
                  .group = "Actions"});
     const bool can_refresh = can_refresh_all(app);
     c.push_back({.kind = Kind::RefreshAll,
@@ -117,6 +142,8 @@ void run(app::AppState& app, const Command& cmd) {
     switch (cmd.kind) {
         case Kind::Screen: kit::go_to(app, cmd.screen); break;
         case Kind::AddAccount: kit::go_to(app, app::Screen::AddAccount); break;
+        case Kind::ExportAccounts: widgets::request_export_accounts({}); break;
+        case Kind::ImportAccounts: screens::open_bundle_import(app); break;
         case Kind::RefreshAll: refresh_all(app); break;
         case Kind::Privacy: toggle_privacy(app); break;
         case Kind::Lock: lock_vault(app); break;

@@ -31,6 +31,7 @@
 #include "ui/kit/transient.hpp"
 #include "ui/screens/accounts/accounts_internal.hpp"
 #include "ui/util.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace sam::ui::screens::accounts {
 
@@ -325,7 +326,6 @@ void close_transient(ScreenState& s) {
     s.delete_group_id.clear();
     s.group = GroupDialog{};
     s.username = UsernameDialog{};
-    s.export_state = widgets::ExportBundleState{};
     s.library_open = false;
     s.library_id.clear();
 }
@@ -353,7 +353,7 @@ void leave_accounts(app::AppState&) {
 }  // namespace
 
 void request_export(std::vector<std::string> ids) {
-    widgets::request_export_bundle(screen().export_state, std::move(ids));
+    widgets::request_export_accounts(std::move(ids));
 }
 
 void request_new_group() {
@@ -451,12 +451,9 @@ void track_context(app::AppState& state) {
     ScreenState& s = screen();
     if (s.context_account == state.selected_account_id) return;
     // The selection moved on: menus and dialogs opened for the previous account close. The
-    // export dialog of a multi-selection belongs to the selection and stays.
-    const bool exporting_selection = s.export_state.open && s.export_state.account_ids.size() > 1;
-    const widgets::ExportBundleState keep = s.export_state;
+    // export dialog belongs to the shell and lists every account, so it stays.
     const bool bulk = s.bulk_remove_open;
     close_transient(s);
-    if (exporting_selection) s.export_state = keep;
     s.bulk_remove_open = bulk;
     s.context_account = state.selected_account_id;
 }

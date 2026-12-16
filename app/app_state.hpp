@@ -17,6 +17,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "app/item_catalog.hpp"
 #include "app/library_prices.hpp"
 #include "app/settings.hpp"
 #include "app/vault_registry.hpp"
@@ -566,6 +567,33 @@ struct AppState {
     // returns at once; a second call while one runs queues one more run. Does nothing while
     // settings.library.look_up is off, unless `force`.
     void look_up_library_prices(bool force);
+
+    // --- CS2 items of every account (app_state_items.cpp, UI thread) --------------------------
+    // The last inventory of each account; read from item_catalog_path() on first use after a
+    // vault opens (items_catalog), saved after every account a check reads.
+    ItemCatalog item_catalog;
+    bool item_catalog_loaded = false;
+    // The check in flight: accounts finished of the total, the one being read, and why the last
+    // check stopped early (empty when it went through every account or was stopped by hand).
+    struct ItemCheck {
+        bool running = false;
+        int done = 0;
+        int total = 0;
+        std::string current;  // account id
+        std::string stopped;
+        std::int64_t finished_unix = 0;
+        std::uint64_t generation = 0;  // bumped by every check and every stop
+        std::shared_ptr<std::atomic<bool>> cancel;
+    } item_check;
+    // The catalog of the open vault, loaded when first asked for.
+    ItemCatalog& items_catalog();
+    // Reads the CS2 inventory of each account of `account_ids` from Steam Community, one account
+    // after another with a pause between requests, on the job pump; returns at once. Accounts
+    // without a Steam ID are skipped, accounts without a saved sign-in are marked SignIn without
+    // a request. Does nothing while a check runs.
+    void check_inventories(const std::vector<std::string>& account_ids);
+    // Stops the running check after its current request; what was read so far stays.
+    void stop_inventory_check();
 
     std::string launch_error;
 

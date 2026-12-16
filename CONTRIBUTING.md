@@ -65,7 +65,7 @@ contains the screenshot harness described below.
 | Confirmations | `ui\screens\confirmations_screen.cpp` (fetch and respond), `ui\screens\confirmations\` (view and dialogs) |
 | Trade offers | `ui\screens\trade_offers_screen.cpp`, `trade_offers_modals.cpp` and `ui\screens\trade_offers\` |
 | CS2 | `ui\screens\cs2_screen.cpp` and `ui\screens\cs2\` |
-| Add account | `ui\screens\add_account_screen.cpp`, the `add_account_*.cpp` files beside it, and `ui\screens\add_account\`; the bundle dialogs in `ui\widgets\bundle_dialogs.cpp` |
+| Add account | `ui\screens\add_account_screen.cpp`, the `add_account_*.cpp` files beside it, and `ui\screens\add_account\`; the bundle import in `ui\widgets\bundle_dialogs.cpp` |
 | Settings | `ui\screens\settings_screen.cpp` (category list, search, save bar) and one file per category in `ui\screens\settings\` |
 | Unlock and vault picker | `ui\screens\unlock_screen.cpp`, `vault_picker_screen.cpp` and `ui\screens\unlock\` |
 
@@ -127,6 +127,8 @@ the user sees flicker.
 | `tab-back` | As `tab`, then back to the scene's own category after it settled |
 | `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |
 | `cursor` | The mouse rests on the minimize, maximize and close buttons in turn; the run prints the cursor the UI asks for over each |
+| `find-items` | The item catalog of Find items without Steam: folds made-up assets, writes the file and reads it back, drops a removed account, and marks an account without a saved sign-in; the run prints each result |
+| `export`, `export-mafiles` | Export accounts writes every account of the demo vault into the output folder, leaving out the recovery code and the proxy; the run prints the frames drawn while it worked, then reads the bundle back and imports it over the vault, and prints what each holds |
 
 To add a scene, register a setup function with `SAM_UI_CAPTURE_SCENE` inside
 `#ifdef SAM_UI_CAPTURE`; the header comment of `app\ui_capture.hpp` shows how. The
@@ -189,7 +191,8 @@ on top of Dear ImGui. The code follows these conventions:
 app/            WinMain (window, drag and drop), app state and settings, vault registry,
                 background vault writer, job pump, confirmation poller, cleaner runner,
                 CS2 auto-pull, the gamesense and luminary loaders, store prices of the
-                libraries (library_prices), the mailbox reader for email codes
+                libraries (library_prices), the CS2 items of every account for Find items
+                (item_catalog, app_state_items), the mailbox reader for email codes
                 (mail_codes), and the Debug-only screenshot harness (ui_capture*)
 core/
   account_store/  vault types, atomic-write format, filter / sort, groups / tags
@@ -235,8 +238,8 @@ ui/
                   accounts, authenticator (sda), confirmations, trade offers, CS2,
                   add account, settings), some part files beside them, and a folder
                   per screen with its parts and capture scenes
-  widgets/        image and avatar cache, rank images, the toast queue, bundle
-                  export and import
+  widgets/        image and avatar cache, rank images, the toast queue, Export
+                  accounts (export_accounts) and the bundle import
 hwid_dll/       the HWID spoofer DLL (MinHook hooks), built as its own project
 third_party/    fetched by scripts\init_third_party.ps1 (protobuf/ and steam_protos/
                 are tracked)

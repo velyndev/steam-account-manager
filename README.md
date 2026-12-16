@@ -98,8 +98,13 @@ No installer and no telemetry, and the vaults never leave your machine.
   or import a bundle. maFiles, `info.dat` files and bundles can also be dropped on the window.
 - Imports of several accounts show a preview of what is added or replaced before anything is
   written.
-- Passphrase-protected `.samvault` bundle to carry accounts between machines: export from an
-  account's menu or from a selection, and import through Add account.
+- **Export accounts** writes a passphrase-protected `.samvault` bundle for this app on another
+  PC, or encrypted `.maFile` files for SDA. Choose the accounts and, for a bundle, what goes
+  with them: password, authenticator, recovery code, sign-in tokens, proxy. Leave out the
+  recovery code and the proxy to share accounts with someone. Open it from an account's menu,
+  a selection, the Authenticator, the command palette or Settings > Vaults and storage; a
+  bundle is imported through Add account. An import over accounts you already have keeps
+  their own password, authenticator, tokens and proxy where the bundle has none.
 
 ### Authenticator
 - Steam Guard codes for every account with an authenticator, with the next code. Filter the
@@ -112,7 +117,7 @@ No installer and no telemetry, and the vaults never leave your machine.
 - Remove an authenticator with its revocation code, switching the account to email codes or
   turning Steam Guard off. Steam then holds trades and market listings for 15 days.
 - Back up an authenticator as a setup link for another authenticator app, export encrypted
-  `.maFile` files for SDA or another copy of this app, view its secrets, or check that Steam
+  `.maFile` files for SDA (through Export accounts), view its secrets, or check that Steam
   has it on record.
 - Codes from email, for accounts without an authenticator: set up the IMAP mailbox that
   receives their Steam emails in Settings > Steam Guard (with an app password for Gmail,
@@ -177,7 +182,18 @@ No installer and no telemetry, and the vaults never leave your machine.
 ### CS2 (Game Coordinator)
 - The CS2 screen connects one account to the Game Coordinator: level and XP, medals and coins,
   weekly mission progress, and the weekly drop. **Claim** stays disabled until every pick is made.
-- View the live inventory and move items in and out of storage units.
+- View the live inventory and move items in and out of storage units. Filter it by type (weapon
+  skins, knives, gloves, cases, stickers, graffiti, agents and more), StatTrak or Souvenir,
+  rarity and wear.
+- The account picker of the CS2, Confirmations and Trade offers screens lists accounts under
+  their groups and finds them by name, login or group name.
+- **Find items** (the switch in the CS2 header) answers which account holds an item without
+  connecting any of them: **Check inventories** reads each account's CS2 inventory from Steam
+  Community in the background, one account every few seconds, and keeps the list on this PC.
+  Search it for all accounts or one group; each result shows the quantity per account and when
+  that inventory was checked, and **Open** takes you to the account's inventory with the item
+  in the search. Accounts that need a new sign-in or could not be read are marked, and an
+  earlier list stays with its own date. Storage unit contents are not part of it.
 - Refresh CS2 data for all accounts from the Accounts screen's Refresh menu, or at launch: one
   account signs in and fetches the other accounts' medals and level by account ID, while
   token-only accounts are checked one by one. Data newer than the cache window you set is

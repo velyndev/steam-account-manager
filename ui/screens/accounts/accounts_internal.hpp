@@ -11,7 +11,6 @@
 
 #include "app/app_state.hpp"
 #include "core/account_store/account.hpp"
-#include "ui/widgets/bundle_dialogs.hpp"
 
 namespace sam::ui::screens::accounts {
 
@@ -53,7 +52,6 @@ struct ScreenState {
     std::string delete_group_id;
     GroupDialog group;
     UsernameDialog username;
-    widgets::ExportBundleState export_state;
 
     // Table sort, kept between frames so the order before BeginDataTable matches the headers.
     int table_sort_column = 0;
@@ -77,6 +75,9 @@ struct ScreenState {
     std::string library_query;
     int library_sort_column = 2;
     bool library_sort_descending = true;
+    // The same for the list without prices (Library value hidden): by hours, most first.
+    int library_plain_sort_column = 1;
+    bool library_plain_sort_descending = true;
 };
 
 // Closes every menu, popover and dialog of the screen and clears their account-keyed input.

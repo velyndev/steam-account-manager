@@ -600,7 +600,9 @@ void steam_card(app::AppState& state, core::Account& a) {
     if (info.show_external_funds && a.funds.total_spend_usd_cents >= 0) {
         tiles.push_back({"Spent", double(a.funds.total_spend_usd_cents) / 100.0, currency.c_str(), a.funds.currency_is_usd});
     }
-    const bool show_library = info.show_library_value && info.show_owned_games;
+    // The games list follows Owned games; Library value only adds the prices to it.
+    const bool show_games = info.show_owned_games;
+    const bool show_library = info.show_library_value && show_games;
     const app::LibraryValue* library = show_library ? state.library_value_of(a.id) : nullptr;
     if (library != nullptr && library->paid > 0) {
         tiles.push_back({"Library value", double(library->total) / 100.0, "", false, library->currency.c_str()});
@@ -625,7 +627,7 @@ void steam_card(app::AppState& state, core::Account& a) {
     };
     // Why a row with a button and not a list in the card: a library has hundreds of games, and
     // the drawer gives them the room to sort and search.
-    if (show_library && (!a.library.games.empty() || a.library.hidden)) {
+    if (show_games && (!a.library.games.empty() || a.library.hidden)) {
         rule();
         facet::BeginSettingsRow("Games");
         std::string text;
@@ -634,8 +636,11 @@ void steam_card(app::AppState& state, core::Account& a) {
         } else if (library != nullptr && library->known()) {
             text = std::to_string(library->paid) + " paid, " + std::to_string(library->free) + " free";
             if (library->no_price > 0) text += ", " + std::to_string(library->no_price) + " without a price";
-        } else {
+        } else if (show_library) {
             text = std::to_string(a.library.games.size()) + " games, prices not looked up yet";
+        } else {
+            text = kit::format_count(static_cast<long long>(a.library.games.size())) +
+                   (a.library.games.size() == 1 ? " game" : " games");
         }
         row_text(text.c_str());
         if (!a.library.games.empty() && kit::fit_button("Show games", {.size = facet::ControlSize::Small})) {

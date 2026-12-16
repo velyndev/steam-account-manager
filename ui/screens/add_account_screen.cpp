@@ -29,6 +29,7 @@
 #include "ui/kit/actions.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/transient.hpp"
+#include "ui/kit/navigation.hpp"
 #include "ui/screens/add_account/bulk.hpp"
 #include "ui/screens/add_account_detail.hpp"
 #include "ui/util.hpp"
@@ -279,6 +280,16 @@ void draw_add_account(app::AppState& state) {
         case Method::NfaToken: draw_nfa_token(state); break;
         case Method::InfoDat: draw_info_dat_import(state); break;
         case Method::Bundle: draw_bundle_import(state); break;
+    }
+}
+
+void open_bundle_import(app::AppState& state) {
+    using namespace add_account_detail;
+    kit::go_to(state, app::Screen::AddAccount);
+    adopt(state);
+    if (screen().chooser || screen().method != Method::Bundle) {
+        reset_bundle_import();
+        open_method(Method::Bundle);
     }
 }
 

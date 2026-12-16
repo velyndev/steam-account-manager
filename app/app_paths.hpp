@@ -16,6 +16,8 @@ std::filesystem::path master_pw_cache_path();
 std::filesystem::path notifications_path();
 // Store prices of games, shared by every vault (app/library_prices.hpp). Not secret.
 std::filesystem::path store_prices_path();
+// The last CS2 inventory of each account of the active vault (app/item_catalog.hpp). Not secret.
+std::filesystem::path item_catalog_path();
 std::filesystem::path conf_audit_path();
 std::filesystem::path trade_audit_path();
 std::filesystem::path cs2_video_template_path();

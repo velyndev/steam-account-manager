@@ -38,8 +38,9 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
   `raw.githubusercontent.com` (SteamDatabase GameTracking-CS2 and ByMykel CSGO-API), and
   `api.ipify.org` when you press Test the proxy. Store prices come from the Steam store
   (`store.steampowered.com/api/appdetails` and `IStoreBrowseService/GetItems`), which get
-  game ids and a region, no account. With a mailbox set up, the app connects to that
-  mailbox's IMAP server.
+  game ids and a region, no account. Find items reads each account's inventory from
+  `steamcommunity.com/inventory` with that account's own web session, as the trade offers
+  screen does. With a mailbox set up, the app connects to that mailbox's IMAP server.
 
 ## What is not encrypted
 
@@ -54,6 +55,8 @@ anyone with access to your Windows account or the data folder:
 - **`conf_audit.json`** and **`trade_audit.json`** in each vault's folder: the history
   of confirmation decisions and of sent trade offers, with account logins.
 - **`notifications.json`** in each vault's folder: detected ban and cooldown changes.
+- **`item_catalog.json`** in each vault's folder: the CS2 items each account held when Find
+  items last checked its inventory, by the app's own account id (no login, no Steam ID).
 - **`vaults\registry.json`**: vault names, colors and icon file names.
 - **`store_prices.json`** in the data folder: store prices of the games in your libraries,
   by game id and store region, shared by every vault. It names no account; which games each
@@ -83,6 +86,11 @@ credentials must not sit in plain text.
   server's certificate chain and name are checked as for any Windows program, before the
   password is sent), opens the folder read only, and marks nothing read. The connection
   is direct: the account proxies do not apply to it.
+- **Exports.** A bundle is encrypted like the vault (AES-256-GCM, PBKDF2-HMAC-SHA256 with
+  600,000 iterations) under the passphrase you choose for it; a `.maFile` export uses SDA's
+  own format. Anyone with the file and its passphrase gets what you included, so keep them
+  apart. A bundle carries only accounts, never the vault's mailbox, and you choose which
+  secrets go with them; the recovery code can remove the authenticator from the account.
 - **Auto-approve.** With auto-approve on (Settings > Steam Guard), market listings
   and phone number changes, whichever you enable, are approved as soon as they are
   fetched, with no chance to check them. Trades are never approved automatically.

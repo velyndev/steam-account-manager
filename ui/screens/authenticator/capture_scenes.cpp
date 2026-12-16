@@ -10,6 +10,7 @@
 #include "app/ui_capture.hpp"
 #include "core/crypto/secure_string.hpp"
 #include "ui/screens/authenticator/dialogs.hpp"
+#include "ui/widgets/export_accounts.hpp"
 
 namespace {
 
@@ -163,9 +164,8 @@ void setup_backup_missing(AppState& state) {
 
 void setup_export(AppState& state) {
     open_on(state, kLinked);
-    auth::request_export(demo_account_id(kLinked));
-    auth::dialogs().export_mafiles.passphrase = "demo passphrase";
-    auth::dialogs().export_mafiles.confirm = "demo passphrase";
+    sam::ui::widgets::request_export_accounts({demo_account_id(kLinked)}, sam::ui::widgets::ExportFormat::MaFiles);
+    sam::ui::widgets::export_capture::set_passphrase("demo passphrase", "demo passphrase");
 }
 
 void setup_secrets(AppState& state) {
