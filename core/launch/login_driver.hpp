@@ -27,6 +27,11 @@ struct Credentials {
     // `still_current()` returns false once a newer launch supersedes this run, so a
     // long-running callback can bail before relaunching the wrong account.
     std::function<void(const std::function<bool()>& still_current)> on_login_confirmed;
+
+    // Set by the token launch of an account with a password: Steam signs in with the token by
+    // itself when it takes it, so the driver stands down once the account is signed in and fills
+    // the sign-in form only if Steam shows one (it rejected the token).
+    bool fallback_for_token = false;
 };
 
 // Spawns a detached worker that drives the freshly-launched Steam login UI via
@@ -36,5 +41,8 @@ struct Credentials {
 // launch_gen counter, checked on each poll.
 // Always returns true and runs entirely async.
 bool run_async(std::uint32_t steam_pid, Credentials creds);
+// The same as part of a launch that already began its generation (the token launch), so the
+// driver does not supersede that launch's own workers.
+bool run_async(std::uint32_t steam_pid, Credentials creds, std::uint64_t generation);
 
 }  // namespace sam::launch::login_driver

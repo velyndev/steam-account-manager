@@ -139,7 +139,10 @@ MafileImportResult import_one_mafile(app::AppState& state, const std::filesystem
                     crypto::make_secure(steam_login::make_steam_login_secure(resolved_sid, access));
                 if (existing->session_id.empty()) existing->session_id = crypto::random_session_id();
             }
-            if (!steam_password.empty()) existing->password = crypto::make_secure(steam_password);
+            if (!steam_password.empty()) {
+                existing->password = crypto::make_secure(steam_password);
+                existing->is_nfa = false;
+            }
             r.account_id = existing->id;
             r.login = existing->login;
             r.merged = true;
@@ -537,7 +540,10 @@ void scan_info_dat(app::AppState& state, InfoDatFlow& f) {
 
 void apply_info_dat_entry(core::Account& a, const sam::sda::InfoDatAccount& e, std::uint64_t sid64, bool fresh) {
     a.login = e.name;
-    if (!e.password.empty()) a.password = crypto::make_secure(e.password);
+    if (!e.password.empty()) {
+        a.password = crypto::make_secure(e.password);
+        a.is_nfa = false;
+    }
     if (sid64 != 0) a.steam_id_64 = sid64;
 
     if (!e.shared_secret.empty()) {

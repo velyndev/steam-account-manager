@@ -78,6 +78,14 @@ const GlyphSource kGlyphs[] = {
      "11.25 2.75 9 3 8 5.25z\"/>" SAM_GLYPH_CLOSE},
     // A round medal hanging from a V of ribbon, with a ring inside so it reads as a medal and
     // not as a plain circle.
+    // Nothing: reserves the icon slot of a Facet row that the caller draws over (an account
+    // avatar in the account picker), since Facet rows take glyphs only.
+    {{"sam-blank", blank}, SAM_GLYPH_OPEN SAM_GLYPH_CLOSE},
+    // Backpack: a rounded body, a carry loop on top and a front pocket.
+    {{"sam-inventory", inventory},
+     SAM_GLYPH_OPEN "<rect x=\"3.25\" y=\"5\" width=\"9.5\" height=\"9.25\" rx=\"2.25\"/>"
+     "<path d=\"M6.25 5V3.75a1.75 1.75 0 0 1 3.5 0V5\"/>"
+     "<path d=\"M5.75 14.25v-3a1 1 0 0 1 1-1h2.5a1 1 0 0 1 1 1v3\"/>" SAM_GLYPH_CLOSE},
     {{"sam-medal", medal},
      SAM_GLYPH_OPEN "<path d=\"M4.75 1.75l2.1 4.55M11.25 1.75l-2.1 4.55\"/>"
      "<circle cx=\"8\" cy=\"10\" r=\"4.25\"/>"

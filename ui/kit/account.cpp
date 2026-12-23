@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -10,6 +11,7 @@
 
 #include <imgui.h>
 
+#include <facet/core/color.h>
 #include <facet/core/image.h>
 #include <facet/core/scale.h>
 #include <facet/core/text.h>
@@ -23,6 +25,7 @@
 #include <facet/widgets/lists.h>
 #include <facet/widgets/media.h>
 
+#include "ui/icons.hpp"
 #include "ui/kit/row_line.hpp"
 #include "ui/widgets/avatar_cache.hpp"
 
@@ -191,6 +194,42 @@ std::string lowercase(std::string s) {
     return s;
 }
 
+// The account's avatar drawn into the icon slot of the combo row in [min, max]: Facet puts the
+// slot after the check mark slot, both one glyph (the control text's font size) wide with
+// spacing.sm after each, behind spacing.sm of row padding. The picture overhangs the slot a
+// little on both sides so a face is recognizable; initials stand in while it loads.
+void row_avatar(const app::AppState& state, const core::Account& account, ImVec2 min, ImVec2 max) {
+    const facet::Theme& t = facet::T();
+    facet::PushTextStyle(facet::ControlTextStyle(facet::ControlSize::Inherit));
+    const float glyph = std::round(ImGui::GetFontSize());
+    facet::PopTextStyle();
+    const float pad = facet::Px(t.spacing.sm);
+    const float d = std::min(glyph + facet::Px(4.0F), max.y - min.y - facet::Px(4.0F));
+    const ImVec2 c(min.x + pad + glyph + pad + glyph * 0.5F, std::round((min.y + max.y) * 0.5F));
+    const ImVec2 p0(c.x - d * 0.5F, c.y - d * 0.5F);
+    const ImVec2 p1(c.x + d * 0.5F, c.y + d * 0.5F);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ID3D11ShaderResourceView* picture =
+        account.web.avatar_url_full.empty() ? nullptr : widgets::avatar_for(account.web.avatar_url_full);
+    if (picture != nullptr) {
+        facet::DrawImage(dl, picture, p0, p1, {.fit = facet::ImageFit::Cover, .radius = d * 0.5F, .showStates = false});
+        return;
+    }
+    // Initials on a neutral disc, as facet::Avatar draws them without a picture.
+    dl->AddCircleFilled(c, d * 0.5F, facet::ToU32(t.colors.fill[1]));
+    const std::string name = display_name(state, account);
+    std::string initials;
+    for (std::size_t i = 0; i < name.size() && initials.size() < 2; ++i) {
+        const unsigned char ch = static_cast<unsigned char>(name[i]);
+        if ((i == 0 || name[i - 1] == ' ') && std::isalnum(ch)) initials += static_cast<char>(std::toupper(ch));
+    }
+    if (initials.empty()) return;
+    facet::PushTextStyle(facet::TextStyle::Caption);
+    const ImVec2 ts = ImGui::CalcTextSize(initials.c_str());
+    dl->AddText(ImVec2(c.x - ts.x * 0.5F, c.y - ts.y * 0.5F), facet::ToU32(t.colors.labelSecondary), initials.c_str());
+    facet::PopTextStyle();
+}
+
 // The search text of each picker, under its id; cleared when the list opens.
 std::string& picker_query(ImGuiID id) {
     static std::unordered_map<ImGuiID, std::string> queries;
@@ -271,6 +310,9 @@ bool account_picker(const char* label, app::AppState& state, std::string* accoun
         const bool enter = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
         ImGui::SetCursorScreenPos(after_search);
 
+        // Avatars sit in the rows' icon slot (kept free by the blank glyph), when the vault shows
+        // them at all.
+        const bool avatars = state.settings.show_avatars;
         const std::string q = lowercase(query);
         std::vector<int> shown;
         for (int i = 0; i < static_cast<int>(data.accounts.size()); ++i) {
@@ -293,9 +335,11 @@ bool account_picker(const char* label, app::AppState& state, std::string* accoun
             last = g;
             ImGui::PushID(data.accounts[idx]->id.c_str());
             if (facet::ComboItem(data.labels[idx].c_str(), i == current,
-                                 {.detail = data.details[idx].empty() ? nullptr : data.details[idx].c_str()})) {
+                                 {.icon = avatars ? icons::blank : facet::Icon{},
+                                  .detail = data.details[idx].empty() ? nullptr : data.details[idx].c_str()})) {
                 chosen = i;
             }
+            if (avatars) row_avatar(state, *data.accounts[idx], ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
             ImGui::PopID();
         }
         if (shown.empty()) {

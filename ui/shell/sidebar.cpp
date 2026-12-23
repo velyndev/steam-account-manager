@@ -138,7 +138,7 @@ void vault_switcher(app::AppState& app, bool rail) {
 }  // namespace
 
 // Why this order: the vault frames everything below it, Accounts is the home screen, the two
-// Steam Guard screens and the two trading screens are grouped by what the user is doing, and
+// Steam Guard screens and the trading screens are grouped by what the user is doing, and
 // the bottom block holds what is visited rather than lived in (Add account, Settings) under
 // what is happening right now (background jobs, an update), which appear only when they exist.
 void draw_sidebar(app::AppState& app, float height) {
@@ -160,6 +160,7 @@ void draw_sidebar(app::AppState& app, float height) {
     }
     if (facet::BeginSidebarSection("Trading")) {
         nav_item(app, app::Screen::TradeOffers, app.pending_trade_offers_count.load(std::memory_order_relaxed));
+        nav_item(app, app::Screen::Inventory);
         if (kit::screen_available(app, app::Screen::Cs2)) nav_item(app, app::Screen::Cs2);
         facet::EndSidebarSection();
     }

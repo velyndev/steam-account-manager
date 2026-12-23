@@ -390,23 +390,44 @@ bool tag_chip(const core::Tag& tag, bool removable) {
     return pressed;
 }
 
+// Why the badge is drawn smaller than its slot: its plate fills the image's whole height, while a
+// Wingman emblem leaves about a quarter of its image clear, so at one height the badge looked a
+// size larger beside it. The slot keeps the given height, so the two rank tiles still line up.
+constexpr float kPremierShare = 0.76F;
+
 bool premier_rank(int rating, float height) {
     const int bracket = rating > 0 ? widgets::premier_bracket_for_rating(rating) : 0;
-    ImVec2 min;
-    ImVec2 max;
-    if (!rank_image_item(widgets::rank_image::premier(bracket), height, &min, &max)) return false;
-    // The rating sits on the badge's plate a little right of center, in the label color: the
-    // plate is translucent, dark over a dark card and pale over a light one, so white text would
-    // fall below 4.5:1 in the light theme.
+    const widgets::rank_image::TexEntry* e = widgets::rank_image::premier(bracket);
+    if (e == nullptr || e->srv == nullptr || e->h <= 0) return false;
+    const float slot = facet::Px(height);
+    const float bh = std::round(slot * kPremierShare);
+    const float bw = std::round(bh * static_cast<float>(e->w) / static_cast<float>(e->h));
+    ImGui::Dummy(ImVec2(bw, slot));
+    const ImVec2 item_min = ImGui::GetItemRectMin();
+    const ImVec2 min(item_min.x, std::round(item_min.y + (slot - bh) * 0.5F));
+    const ImVec2 max(min.x + bw, min.y + bh);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    facet::DrawImage(dl, e->srv, min, max, {.fit = facet::ImageFit::Contain, .showStates = false});
+    // The rating sits in the middle of the badge, in the label color: the plate is translucent,
+    // dark over a dark card and pale over a light one, so white text would fall below 4.5:1 in
+    // the light theme. Centered on the digits' own height, not the font's line, which has room
+    // for ascenders and descenders the digits lack and would leave them high.
     const std::string text = rating > 0 ? format_count(rating) : std::string("---");
     ImFont* font = fonts::badge();
-    const float size = (max.y - min.y) * 0.62F;
+    const float size = std::round(bh * 0.6F);
     const ImVec2 ts = font->CalcTextSizeA(size, FLT_MAX, 0.0F, text.c_str());
-    const float x = min.x + (max.x - min.x) * 0.58F - ts.x * 0.5F;
-    const float y = min.y + (max.y - min.y - ts.y) * 0.5F;
-    ImGui::GetWindowDrawList()->AddText(
-        font, size, ImVec2(x, y),
-        facet::ToU32(rating > 0 ? facet::T().colors.label : facet::T().colors.labelSecondary), text.c_str());
+    float top = 0.0F;
+    float bottom = ts.y;
+    if (ImFontBaked* baked = font->GetFontBaked(size)) {
+        if (const ImFontGlyph* g = baked->FindGlyph(static_cast<ImWchar>('0')); g != nullptr && g->Y1 > g->Y0) {
+            top = g->Y0;
+            bottom = g->Y1;
+        }
+    }
+    const float x = std::round(min.x + (bw - ts.x) * 0.5F);
+    const float y = std::round(min.y + bh * 0.5F - (top + bottom) * 0.5F);
+    dl->AddText(font, size, ImVec2(x, y),
+                facet::ToU32(rating > 0 ? facet::T().colors.label : facet::T().colors.labelSecondary), text.c_str());
     if (rating > 0) {
         facet::ItemTooltip("Premier rating %s", text.c_str());
     } else {

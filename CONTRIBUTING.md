@@ -128,7 +128,7 @@ the user sees flicker.
 | `tab-back` | As `tab`, then back to the scene's own category after it settled |
 | `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |
 | `cursor` | The mouse rests on the minimize, maximize and close buttons in turn; the run prints the cursor the UI asks for over each |
-| `find-items` | The item catalog of Find items without Steam: folds made-up assets, writes the file and reads it back, drops a removed account, and marks an account without a saved sign-in; the run prints each result |
+| `inventory` | The Inventory screen's data without Steam: folds made-up assets of three games, keeps the items of a game a later check could not read, writes the catalog and reads it back (also a 2.0.3 file), drops a removed account, parses an inventory page's list of games and market price texts, and marks an account without a saved sign-in; the run prints each result |
 | `export`, `export-mafiles` | Export accounts writes every account of the demo vault into the output folder, leaving out the recovery code and the proxy; the run prints the frames drawn while it worked, then reads the bundle back and imports it over the vault, and prints what each holds |
 
 To add a scene, register a setup function with `SAM_UI_CAPTURE_SCENE` inside
@@ -192,8 +192,9 @@ on top of Dear ImGui. The code follows these conventions:
 app/            WinMain (window, drag and drop), app state and settings, vault registry,
                 background vault writer, job pump, confirmation poller, cleaner runner,
                 CS2 auto-pull, the gamesense and luminary loaders, store prices of the
-                libraries (library_prices), the CS2 items of every account for Find items
-                (item_catalog, app_state_items), the mailbox reader for email codes
+                libraries (library_prices), the items of every account and their market
+                prices for the Inventory screen (item_catalog, item_prices,
+                app_state_items), the mailbox reader for email codes
                 (mail_codes), and the Debug-only screenshot harness (ui_capture*)
 core/
   account_store/  vault types, atomic-write format, filter / sort, groups / tags
@@ -209,6 +210,7 @@ core/
   steam_gcpd/     GCPD scraper for CS2 Premier / Wingman / cooldown / VAC-Live
   steam_local/    loginusers.vdf parsing, connect-cache token injection, login prefs
   steam_spend/    external funds (TotalSpend) scrape
+  steam_market/   market prices of items (priceoverview)
   steam_store/    store prices of games (appdetails, IStoreBrowseService)
   mail/           TLS client checked by Windows, the IMAP subset the mailbox reader
                   needs, and finding a Steam Guard code in an email

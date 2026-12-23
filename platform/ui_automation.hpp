@@ -60,7 +60,16 @@ public:
     int control_type() const;
     std::wstring name() const;
     std::wstring class_name() const;
+    std::wstring automation_id() const;
     bool is_enabled() const;
+    // True for a password field (Chromium reports it for <input type=password>).
+    bool is_password() const;
+
+    // Bounding rectangle in screen pixels; nullopt if the call fails or the rectangle is empty.
+    struct Rect {
+        long left = 0, top = 0, right = 0, bottom = 0;
+    };
+    std::optional<Rect> bounds() const;
 
     void focus() noexcept;
 
@@ -70,6 +79,8 @@ public:
     std::vector<Element>   children_by_control_type(int control_type_id) const;
     std::vector<Element>   descendants_by_control_type(int control_type_id) const;
     std::optional<Element> first_child_by_control_type(int control_type_id) const;
+    // The first password field below this element, at any depth.
+    std::optional<Element> first_password_descendant() const;
 
     // False if the pattern is unsupported or the call errored.
     bool set_value(std::wstring_view text);   // ValuePattern::SetValue

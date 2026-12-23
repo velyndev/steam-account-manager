@@ -49,7 +49,9 @@
 #include "core/crypto/secure_string.hpp"
 #include "core/http/client.hpp"
 #include "core/log.hpp"
+#include "core/steam_market/price_overview.hpp"
 #include "core/time_aligner.hpp"
+#include "core/trade/inventory.hpp"
 #include "platform/paths.hpp"
 #include "ui/fonts.hpp"
 #include "ui/icons.hpp"
@@ -118,7 +120,7 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
 // set_switch_hook: what --probe switch does for the scene being captured.
 void (*g_switch_hook)(AppState& state) = nullptr;
 
-enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, FindItems };
+enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, Inventory };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -259,11 +261,11 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::Export;
             } else if (p == L"export-mafiles") {
                 opt.probe = Probe::ExportMaFiles;
-            } else if (p == L"find-items") {
-                opt.probe = Probe::FindItems;
+            } else if (p == L"inventory") {
+                opt.probe = Probe::Inventory;
             } else {
                 error = "--probe takes resize, select, switch, tab, tab-back, unlock, unlock-wrong, cursor, "
-                        "export, export-mafiles or find-items";
+                        "export, export-mafiles or inventory";
                 return false;
             }
         } else {
@@ -274,7 +276,7 @@ bool parse_options(Options& opt, std::string& error) {
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
                 "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
-                "export|export-mafiles|find-items]";
+                "export|export-mafiles|inventory]";
         return false;
     }
     return true;
@@ -371,50 +373,128 @@ void render_frame(Gpu& gpu, AppState& state) {
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 }
 
-// --probe find-items: the item catalog without Steam. Folds made-up assets, stores them for two
-// accounts and a failed check for one of them, writes the file into the output folder and reads
-// it back, drops a removed account, and asks for a check of an account without a saved sign-in
-// (marked without a request). Prints what each step found.
-void run_find_items_probe(AppState& state, const Options& opt) {
-    auto asset = [](const char* market, std::uint32_t amount, bool tradable) {
+// --probe inventory: the Inventory screen's data without Steam. Folds made-up assets of three
+// games, stores them for two accounts and a failed check for one of them, keeps the items of a
+// game a later check could not read, writes the file into the output folder and reads it back,
+// reads a catalog row written before 2.0.4, drops a removed account, parses an inventory page's
+// list of games and market price texts, and asks for a check of an account without a saved
+// sign-in (marked without a request). Prints what each step found.
+void run_inventory_probe(AppState& state, const Options& opt) {
+    auto asset = [](std::uint32_t app, const char* market, std::uint32_t amount, bool tradable, bool marketable) {
         core::trade::InventoryItem it;
+        it.app_id = app;
         it.market_hash_name = market;
         it.name = market;
-        it.type = "Base Grade Container";
+        it.type = "Probe item";
         it.amount = amount;
         it.tradable = tradable;
+        it.marketable = marketable;
         return it;
     };
     const std::vector<core::trade::InventoryItem> assets = {
-        asset("Lantern Case", 1, true), asset("Lantern Case", 1, false), asset("Lantern Case", 5, true),
-        asset("Harbor Case", 2, true)};
+        asset(730, "Lantern Case", 1, true, true),   asset(730, "Lantern Case", 1, false, false),
+        asset(730, "Lantern Case", 5, true, true),   asset(440, "Refined Metal", 12, true, true),
+        asset(440, "Lantern Case", 1, true, true),   asset(kSteamApp, "Gems", 400, true, false)};
     const std::vector<CatalogItem> kinds = fold_items(assets);
-    std::printf("ui-capture: find-items: %zu assets folded into %zu kinds:", assets.size(), kinds.size());
-    for (const CatalogItem& k : kinds) std::printf(" %s x%u (%u tradable);", k.market_hash_name.c_str(), k.count, k.tradable);
+    std::printf("ui-capture: inventory: %zu assets folded into %zu kinds:", assets.size(), kinds.size());
+    for (const CatalogItem& k : kinds) {
+        std::printf(" %u/%s x%u (%u tradable, %u marketable);", k.app_id, k.market_hash_name.c_str(), k.count,
+                    k.tradable, k.marketable);
+    }
     std::printf("\n");
 
     const std::string a = ui_capture::demo_account_id(0);
     const std::string b = ui_capture::demo_account_id(1);
     ItemCatalog catalog;
-    catalog.store_items(a, kinds, 1000);
-    catalog.store_items(b, kinds, 2000);
+    catalog.store_app(440, {"Team Fortress 2", ""});
+    catalog.store_items(a, kinds, {}, 1000);
+    catalog.store_items(b, kinds, {}, 2000);
     catalog.store_failure(b, CheckResult::Failed, "http 500", 3000);
-    catalog.store_items("removed-account", kinds, 1500);
+    // A later check of a that could not read TF2: the TF2 items of the first check stay.
+    std::vector<CatalogItem> cs2_only;
+    for (const CatalogItem& k : kinds) {
+        if (k.app_id == 730) cs2_only.push_back(k);
+    }
+    catalog.store_items(a, cs2_only, {440}, 4000);
+    catalog.store_items("removed-account", kinds, {}, 1500);
     const std::filesystem::path file = opt.out_dir / L"probe-item-catalog.json";
     const bool saved = catalog.save(file);
     ItemCatalog back;
     back.load(file);
     const AccountItems* ra = back.find(a);
     const AccountItems* rb = back.find(b);
-    std::printf("ui-capture: find-items: saved %s, read back %zu account(s); first: %zu kinds checked at %lld; "
-                "second: last check %s at %lld, earlier list of %zu kinds from %lld kept\n",
+    std::size_t tf2_kept = 0;
+    if (ra != nullptr) {
+        for (const CatalogItem& k : ra->items) tf2_kept += k.app_id == 440 ? 1 : 0;
+    }
+    std::printf("ui-capture: inventory: saved %s, read back %zu account(s); first: %zu kinds checked at %lld, "
+                "%zu missed game(s), %zu TF2 kind(s) kept from the check before; second: last check %s at %lld, "
+                "earlier list of %zu kinds from %lld kept; game 440 named '%s', game 570 named '%s'\n",
                 saved ? "yes" : "no", back.accounts.size(), ra != nullptr ? ra->items.size() : 0,
                 ra != nullptr ? static_cast<long long>(ra->checked_unix) : -1LL,
+                ra != nullptr ? ra->missed_apps.size() : 0, tf2_kept,
                 rb != nullptr && rb->last == CheckResult::Failed ? "failed" : "not failed",
                 rb != nullptr ? static_cast<long long>(rb->tried_unix) : -1LL, rb != nullptr ? rb->items.size() : 0,
-                rb != nullptr ? static_cast<long long>(rb->checked_unix) : -1LL);
+                rb != nullptr ? static_cast<long long>(rb->checked_unix) : -1LL, back.app_name(440).c_str(),
+                back.app_name(570).c_str());
     back.keep_only({a, b});
-    std::printf("ui-capture: find-items: after dropping removed accounts %zu remain\n", back.accounts.size());
+    std::printf("ui-capture: inventory: after dropping removed accounts %zu remain\n", back.accounts.size());
+
+    {
+        const std::filesystem::path old_file = opt.out_dir / L"probe-item-catalog-2.0.3.json";
+        const std::string old_text =
+            R"({"version":1,"accounts":{"x":{"checked":5,"tried":5,"last":"ok","error":"",)"
+            R"("items":[["Harbor Case","Harbor Case","Base Grade Container",3,2]]}}})";
+        std::FILE* f = _wfopen(old_file.c_str(), L"wb");
+        if (f != nullptr) {
+            std::fwrite(old_text.data(), 1, old_text.size(), f);
+            std::fclose(f);
+        }
+        ItemCatalog old;
+        old.load(old_file);
+        const AccountItems* rx = old.find("x");
+        std::printf("ui-capture: inventory: a 2.0.3 row reads as app %u, %u of %u tradable\n",
+                    rx != nullptr && !rx->items.empty() ? rx->items[0].app_id : 0U,
+                    rx != nullptr && !rx->items.empty() ? rx->items[0].tradable : 0U,
+                    rx != nullptr && !rx->items.empty() ? rx->items[0].count : 0U);
+    }
+
+    {
+        const std::string page =
+            "<script>var g_steamID = \"1\"; var g_rgAppContextData = {\"730\":{\"appid\":730,\"name\":\"Counter-Strike "
+            "2\",\"icon\":\"https:\\/\\/cdn.example\\/730.jpg\",\"asset_count\":12,\"rgContexts\":{\"2\":{\"asset_count\""
+            ":12,\"id\":\"2\",\"name\":\"Backpack\"}}},\"753\":{\"appid\":753,\"name\":\"Steam \\\"Community\\\" "
+            "{items}\",\"asset_count\":3,\"rgContexts\":{\"1\":{\"asset_count\":0,\"id\":\"1\",\"name\":\"Gifts\"},\"6\":"
+            "{\"asset_count\":3,\"id\":\"6\",\"name\":\"Community\"}}},\"440\":{\"appid\":440,\"name\":\"Team Fortress "
+            "2\",\"asset_count\":0,\"rgContexts\":{\"2\":{\"asset_count\":0,\"id\":\"2\",\"name\":\"Backpack\"}}}};\n"
+            "var g_bViewingOwnProfile = 1;</script>";
+        const auto apps = core::trade::parse_inventory_apps(page);
+        std::printf("ui-capture: inventory: games list parsed %s, %zu game(s) with items:", apps.ok ? "yes" : "no",
+                    apps.apps.size());
+        for (const auto& g : apps.apps) {
+            std::printf(" %u '%s' (contexts", g.app_id, g.name.c_str());
+            for (const auto& c : g.contexts) std::printf(" %u:%u", c.id, c.asset_count);
+            std::printf(");");
+        }
+        const auto none = core::trade::parse_inventory_apps("<script>var g_rgAppContextData = [];</script>");
+        const auto missing = core::trade::parse_inventory_apps("<html>Sign in</html>");
+        std::printf(" empty account: %s with %zu; page without the list: %s\n", none.ok ? "ok" : "failed",
+                    none.apps.size(), missing.ok ? "ok" : "failed");
+    }
+
+    {
+        const char* const samples[] = {"$2.10",      "1,96\xE2\x82\xAC",       "174,19 \xD1\x80\xD1\x83\xD0\xB1.",
+                                       "\xC2\xA5 340", "\xC2\xA5 338.79",       "\xE2\x82\xA9 2,800",
+                                       "\xE2\x82\xA9 2,795.42", "1.234,56\xE2\x82\xAC", "R$ 12,5",
+                                       "\xE2\x82\xB9 1,75,000", "Free"};
+        std::printf("ui-capture: inventory: market amounts in hundredths:");
+        for (const char* t : samples) {
+            const auto v = steam_market::parse_amount(t);
+            std::printf(" [%s]=%lld", t, v ? static_cast<long long>(*v) : -1LL);
+        }
+        std::printf("; USD is currency %d, EUR %d, KRW %d\n", steam_market::currency_id("USD"),
+                    steam_market::currency_id("EUR"), steam_market::currency_id("KRW"));
+    }
 
     core::Account* c = state.find_account(ui_capture::demo_account_id(2));
     if (c != nullptr) {
@@ -424,7 +504,7 @@ void run_find_items_probe(AppState& state, const Options& opt) {
         state.item_catalog_loaded = true;
         state.check_inventories({c->id});
         const AccountItems* rc = state.item_catalog.find(c->id);
-        std::printf("ui-capture: find-items: account without a saved sign-in: %s, check running: %s\n",
+        std::printf("ui-capture: inventory: account without a saved sign-in: %s, check running: %s\n",
                     rc != nullptr && rc->last == CheckResult::SignIn ? "marked Sign in again" : "not marked",
                     state.item_check.running ? "yes" : "no");
     }
@@ -689,7 +769,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
             if (opt.probe == Probe::Export || opt.probe == Probe::ExportMaFiles) {
                 run_export_probe(state, gpu, opt, opt.probe == Probe::ExportMaFiles);
             }
-            if (opt.probe == Probe::FindItems) run_find_items_probe(state, opt);
+            if (opt.probe == Probe::Inventory) run_inventory_probe(state, opt);
             std::vector<unsigned char> frame;
             for (int f = 0; ok && f < kProbeFrames; ++f) {
                 render_frame(gpu, state);

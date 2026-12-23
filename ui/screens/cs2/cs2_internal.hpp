@@ -145,24 +145,6 @@ void note(const char* fmt, ...) IM_FMTARGS(1);
 std::string sentence(const std::string& text);
 void note_wrapped(const char* fmt, ...) IM_FMTARGS(1);
 
-// --- Find items (cs2_find.cpp) ------------------------------------------------------------------
-
-// The view state of Find items, kept for the run of the app.
-struct FindState {
-    bool active = false;      // the page shows Find items instead of one account
-    std::string query;
-    std::string scope = "*";  // "*" every account, "-" the ungrouped ones, else a group id
-    int item_sort_column = 0;
-    bool item_sort_descending = false;
-    int account_sort_column = 0;
-    bool account_sort_descending = false;
-};
-FindState& find_state();
-
-// Which account holds an item: the last inventory of every account (app::ItemCatalog), searched
-// without a Game Coordinator connection, and the check that reads them.
-void draw_find_items(app::AppState& state);
-
 // --- Tabs --------------------------------------------------------------------------------------
 
 void draw_overview(app::AppState& state, core::Account& account, Cs2ScreenState& s);

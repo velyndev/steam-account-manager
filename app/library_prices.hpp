@@ -19,12 +19,15 @@ namespace sam::app {
 
 // The store regions offered for prices, each with the currency its prices come in.
 struct PriceRegion {
-    const char* code;   // two letters, as the store takes it
-    const char* label;  // "United States (USD)"
+    const char* code;      // two letters, as the store takes it
+    const char* label;     // "United States (USD)"
+    const char* currency;  // ISO code of its prices, "USD"
 };
 std::span<const PriceRegion> price_regions();
 // A region code from price_regions(); "US" for anything else.
 std::string_view valid_price_region(std::string_view code);
+// The currency of a region from price_regions(); "USD" for anything else.
+std::string_view price_region_currency(std::string_view code);
 
 struct CachedPrice {
     steam_store::PriceKind kind = steam_store::PriceKind::NoPrice;

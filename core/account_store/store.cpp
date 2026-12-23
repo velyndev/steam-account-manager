@@ -364,6 +364,10 @@ void from_json(const json& j, Account& a) {
     a.session_id           = j.value("session_id", std::string{});
     a.steam_login_secure   = string_to_secure(j.value("steam_login_secure", std::string{}));
     a.is_nfa               = j.value("is_nfa", false);
+    // NFA means no password. Before 2.0.4 a full login or a maFile import of an account first
+    // added from a token stored the password but kept the flag, so the account signed in by
+    // token whatever the sign-in method said and its editor hid the password.
+    if (a.is_nfa && !a.password.empty()) a.is_nfa = false;
     a.refresh_token_expires = j.value("refresh_token_expires", static_cast<std::int64_t>(0));
     a.nfa_status           = static_cast<NfaTokenStatus>(
         j.value("nfa_status", static_cast<int>(NfaTokenStatus::Unknown)));
@@ -795,6 +799,7 @@ MergeReport merge_into(Vault& dst, Vault imported) {
 
             // What the export left out stays as the receiving vault has it.
             if (incoming.password.empty()) incoming.password = std::move(match->password);
+            if (!incoming.password.empty()) incoming.is_nfa = false;
             if (!incoming.sda.has_value()) {
                 incoming.sda = std::move(match->sda);
             } else if (incoming.sda->revocation_code.empty() && match->sda.has_value() &&

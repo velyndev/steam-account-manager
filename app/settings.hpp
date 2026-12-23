@@ -189,6 +189,9 @@ struct Settings {
     struct LibraryPrices {
         bool look_up = true;        // ask the Steam store for prices after a refresh brings new games
         std::string region = "US";  // the store region, and so the currency, of every price
+        // Ask the Steam Community Market for the prices of marketable items after an inventory
+        // check (app/item_prices.hpp); in the currency of `region`.
+        bool look_up_items = true;
     } library;
 
     struct NotificationToggles {

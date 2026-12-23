@@ -66,14 +66,21 @@ void draw_sources(Page& p) {
 // Why one region for every price: values of different accounts are only comparable, and only add
 // up, in one currency.
 void draw_prices(Page& p) {
-    section(p, "Game prices", "What the games of each account cost in the Steam store, for the library value.");
+    section(p, "Prices",
+            "What the games of each account cost in the Steam store (the library value), and what its items sell "
+            "for on the Steam Community Market (the Inventory screen).");
     auto& lib = p.s.library;
     toggle_row(p, "Look up game prices", &lib.look_up, p.d.library.look_up,
                "After a refresh lists new games, asks the Steam store for their prices. Prices are kept for a week "
                "and shared by every vault.",
                "price prices store library value games paid free cost worth");
+    toggle_row(p, "Look up item prices", &lib.look_up_items, p.d.library.look_up_items,
+               "After an inventory check on the Inventory screen, asks the Steam Community Market for the price of "
+               "each marketable item, one item every few seconds. Prices are kept for a day and shared by every "
+               "vault.",
+               "price prices market item items inventory value worth sell keys cases");
     if (begin_row(p, "Store region",
-                  {.description = "The store the prices come from, and so their currency.",
+                  {.description = "The store the prices come from, and so the currency of game and item prices.",
                    .keywords = "region country currency store price dollar euro pound",
                    .modified = lib.region != p.d.library.region,
                    .reset = true})) {

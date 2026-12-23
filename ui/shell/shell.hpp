@@ -22,6 +22,7 @@ struct Shortcuts {
     facet::ShortcutId authenticator;
     facet::ShortcutId confirmations;
     facet::ShortcutId trade_offers;
+    facet::ShortcutId inventory;
     facet::ShortcutId cs2;
     facet::ShortcutId add_account;
     facet::ShortcutId settings;

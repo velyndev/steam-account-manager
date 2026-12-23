@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include <nlohmann/json.hpp>
@@ -42,7 +43,132 @@ std::string key3(std::uint64_t a, std::uint64_t b, std::uint64_t c) {
     return std::to_string(a) + "_" + std::to_string(b) + "_" + std::to_string(c);
 }
 
+// The JSON value that starts at `pos` ('{' or '['), up to its matching bracket; strings may hold
+// brackets. Empty when it does not close.
+std::string_view json_value_at(std::string_view s, std::size_t pos) {
+    int depth = 0;
+    bool in_string = false;
+    bool escaped = false;
+    for (std::size_t i = pos; i < s.size(); ++i) {
+        const char c = s[i];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (c == '\\') {
+                escaped = true;
+            } else if (c == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_string = true;
+        } else if (c == '{' || c == '[') {
+            ++depth;
+        } else if (c == '}' || c == ']') {
+            if (--depth == 0) return s.substr(pos, i - pos + 1);
+        }
+    }
+    return {};
+}
+
 }  // namespace
+
+InventoryAppsResult parse_inventory_apps(const std::string& html) {
+    InventoryAppsResult out;
+    const std::string_view page(html);
+    const std::size_t name = page.find("g_rgAppContextData");
+    if (name == std::string_view::npos) {
+        out.error = "the inventory page has no list of games";
+        return out;
+    }
+    std::size_t pos = page.find('=', name);
+    while (pos != std::string_view::npos && pos + 1 < page.size() && page[pos + 1] == ' ') ++pos;
+    if (pos == std::string_view::npos || pos + 1 >= page.size()) {
+        out.error = "the list of games on the inventory page is cut short";
+        return out;
+    }
+    const std::string_view value = json_value_at(page, pos + 1);
+    if (value.empty()) {
+        out.error = "the list of games on the inventory page is cut short";
+        return out;
+    }
+    try {
+        const json j = json::parse(value);
+        // An account without items gets an empty array.
+        if (j.is_object()) {
+            for (const auto& [key, app] : j.items()) {
+                if (!app.is_object()) continue;
+                InventoryApp entry;
+                entry.app_id = static_cast<std::uint32_t>(to_u64(field(app, "appid")));
+                if (entry.app_id == 0) entry.app_id = static_cast<std::uint32_t>(to_u64(json(key)));
+                entry.name = app.value("name", "");
+                entry.icon = app.value("icon", "");
+                const json& contexts = field(app, "rgContexts");
+                if (contexts.is_object()) {
+                    for (const auto& [ckey, ctx] : contexts.items()) {
+                        if (!ctx.is_object()) continue;
+                        InventoryContext c;
+                        c.id = static_cast<std::uint32_t>(to_u64(field(ctx, "id")));
+                        if (c.id == 0) c.id = static_cast<std::uint32_t>(to_u64(json(ckey)));
+                        c.name = ctx.value("name", "");
+                        c.asset_count = static_cast<std::uint32_t>(to_u64(field(ctx, "asset_count")));
+                        if (c.id != 0 && c.asset_count > 0) entry.contexts.push_back(std::move(c));
+                    }
+                }
+                if (entry.app_id != 0 && !entry.contexts.empty()) out.apps.push_back(std::move(entry));
+            }
+        }
+        out.ok = true;
+    } catch (const std::exception& ex) {
+        out.error = std::string("parse error: ") + ex.what();
+    }
+    return out;
+}
+
+InventoryAppsResult fetch_inventory_apps(core::Account& a) {
+    http::ScopedProxy proxy_guard(std::string(a.proxy.data(), a.proxy.size()));
+    InventoryAppsResult out;
+    if (!steam_login::ensure_web_session(a)) {
+        out.error = "session expired - refresh or re-login this account";
+        out.needs_relogin = true;
+        return out;
+    }
+
+    http::Request req;
+    req.method = http::Method::Get;
+    req.url = "https://steamcommunity.com/profiles/" + std::to_string(a.steam_id_64) + "/inventory/";
+    req.max_retries = 1;
+    req.timeout_seconds = 25;
+    req.cookies.push_back({"steamLoginSecure", steam_login::web_login_secure_cookie(a), "steamcommunity.com", "/",
+                           true, true});
+    req.cookies.push_back({"sessionid", a.session_id, "steamcommunity.com", "/", true, true});
+
+    const auto resp = http::request(req);
+    out.http_status = static_cast<int>(resp.status);
+    if (resp.status == 401 || resp.status == 403) {
+        out.error = "http " + std::to_string(resp.status);
+        out.needs_relogin = true;
+        return out;
+    }
+    if (resp.status == 429) {
+        out.error = "rate limited by Steam (429)";
+        return out;
+    }
+    if (resp.status != 200) {
+        out.error = resp.status == 0 ? std::string("no answer from Steam") : "http " + std::to_string(resp.status);
+        return out;
+    }
+    InventoryAppsResult parsed = parse_inventory_apps(resp.body);
+    parsed.http_status = out.http_status;
+    // A page for a visitor who is not signed in says so with g_steamID = false.
+    if (!parsed.ok && resp.body.find("g_steamID = false") != std::string::npos) {
+        parsed.error = "Steam Community did not accept the saved sign-in";
+        parsed.needs_relogin = true;
+    }
+    if (!parsed.ok) SAM_LOG_WARN("fetch_inventory_apps: {}", parsed.error);
+    return parsed;
+}
 
 InventoryFetchResult fetch_inventory(core::Account& a, std::uint64_t owner_steam_id_64,
                                      std::uint32_t app_id, std::uint32_t context_id,

@@ -132,80 +132,6 @@ Cs2ScreenState& preview(AppState& state, Cs2Phase phase, int tab, bool reward_av
     return s;
 }
 
-// Find items: the demo vault with a snapshot for most accounts. Account 9 is empty, every
-// seventh from 3 needs a new sign-in, 5 and 16 failed after an earlier check, 8 and 21 were
-// never checked.
-void seed_catalog(AppState& state) {
-    app::ItemCatalog& catalog = state.item_catalog;
-    catalog = app::ItemCatalog{};
-    state.item_catalog_loaded = true;
-    const std::int64_t now = now_seconds();
-    constexpr const char* kCases[] = {"Lantern Case", "Harbor Case", "Copper Kite Case"};
-    for (int i = 0; i < 30; ++i) {
-        const std::string id = app::ui_capture::demo_account_id(i);
-        if (i == 8 || i == 21) continue;
-        const std::int64_t when = now - static_cast<std::int64_t>((i * 37) % 70 + 1) * 3600;
-        if (i % 7 == 3) {
-            catalog.store_failure(id, app::CheckResult::SignIn, "http 401", when);
-            continue;
-        }
-        std::vector<app::CatalogItem> items;
-        if (i != 9) {
-            for (int k = 0; k < 3; ++k) {
-                if ((i + k) % 3 == 0) continue;
-                const std::uint32_t n = static_cast<std::uint32_t>((i * 5 + k * 3) % 9 + 1);
-                items.push_back({.market_hash_name = kCases[k], .name = kCases[k], .type = "Base Grade Container",
-                                 .count = n, .tradable = n});
-            }
-            for (int k = 0; k < 6 + i % 5; ++k) {
-                const int d = i * 7 + k * 3;
-                const std::string base = std::string(kWeapons[d % 12]) + " | " + kSkins[(d / 2) % 10];
-                const std::string full = base + " (" + kWears[d % 5] + ")";
-                items.push_back({.market_hash_name = full, .name = base, .type = "Mil-Spec Grade Rifle",
-                                 .count = 1, .tradable = (d % 4 == 0) ? 0U : 1U});
-            }
-        }
-        catalog.store_items(id, std::move(items), when);
-        if (i == 5 || i == 16) catalog.store_failure(id, app::CheckResult::Failed, "http 500", now - 600);
-    }
-}
-
-AppState& find_view(AppState& state) {
-    (void)preview(state, Cs2Phase::Idle, 0);
-    seed_catalog(state);
-    find_state().active = true;
-    return state;
-}
-
-void setup_find_empty(AppState& state) {
-    (void)preview(state, Cs2Phase::Idle, 0);
-    state.item_catalog = app::ItemCatalog{};
-    state.item_catalog_loaded = true;
-    find_state().active = true;
-}
-
-void setup_find_accounts(AppState& state) { (void)find_view(state); }
-
-void setup_find_results(AppState& state) {
-    (void)find_view(state);
-    find_state().query = "lantern";
-}
-
-void setup_find_checking(AppState& state) {
-    (void)find_view(state);
-    state.item_check.running = true;
-    state.item_check.done = 4;
-    state.item_check.total = 30;
-    state.item_check.current = app::ui_capture::demo_account_id(4);
-}
-
-void setup_find_stopped(AppState& state) {
-    (void)find_view(state);
-    state.item_check.stopped = "Steam is limiting inventory requests for now. Check again in a few minutes.";
-    state.items_catalog().store_failure(app::ui_capture::demo_account_id(6), app::CheckResult::Limited,
-                                        "rate limited by Steam (429)", now_seconds());
-}
-
 void open_demo_unit(Cs2ScreenState& s, int unit) {
     s.open_unit = s.snapshot.units[static_cast<std::size_t>(unit)].id;
     s.units_detail_open = true;
@@ -325,11 +251,6 @@ SAM_UI_CAPTURE_SCENE(cs2_inventory_souvenir, "cs2-inventory-souvenir",
 SAM_UI_CAPTURE_SCENE(cs2_account_picker, "cs2-account-picker", &sam::ui::screens::cs2::setup_account_picker, 40)
 SAM_UI_CAPTURE_SCENE(cs2_account_picker_group, "cs2-account-picker-group",
                      &sam::ui::screens::cs2::setup_account_picker_group, 40)
-SAM_UI_CAPTURE_SCENE(cs2_find_empty, "cs2-find-empty", &sam::ui::screens::cs2::setup_find_empty, 30)
-SAM_UI_CAPTURE_SCENE(cs2_find_accounts, "cs2-find-accounts", &sam::ui::screens::cs2::setup_find_accounts, 30)
-SAM_UI_CAPTURE_SCENE(cs2_find_results, "cs2-find-results", &sam::ui::screens::cs2::setup_find_results, 30)
-SAM_UI_CAPTURE_SCENE(cs2_find_checking, "cs2-find-checking", &sam::ui::screens::cs2::setup_find_checking, 30)
-SAM_UI_CAPTURE_SCENE(cs2_find_stopped, "cs2-find-stopped", &sam::ui::screens::cs2::setup_find_stopped, 30)
 SAM_UI_CAPTURE_SCENE(cs2_inventory_loading, "cs2-inventory-loading", &sam::ui::screens::cs2::setup_inventory_loading, 30)
 SAM_UI_CAPTURE_SCENE(cs2_storage, "cs2-storage", &sam::ui::screens::cs2::setup_storage, 30)
 SAM_UI_CAPTURE_SCENE(cs2_storage_moving, "cs2-storage-moving", &sam::ui::screens::cs2::setup_storage_moving, 30)

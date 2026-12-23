@@ -75,6 +75,7 @@ const char* screen_title(app::Screen screen) {
         case app::Screen::Authenticator: return "Authenticator";
         case app::Screen::Confirmations: return "Confirmations";
         case app::Screen::TradeOffers: return "Trade offers";
+        case app::Screen::Inventory: return "Inventory";
         case app::Screen::Cs2: return "CS2";
         case app::Screen::AddAccount: return "Add account";
         case app::Screen::Settings: return "Settings";
@@ -89,6 +90,7 @@ facet::Icon screen_icon(app::Screen screen) {
         case app::Screen::Authenticator: return icons::authenticator;
         case app::Screen::Confirmations: return icons::confirmations;
         case app::Screen::TradeOffers: return icons::trade;
+        case app::Screen::Inventory: return icons::inventory;
         case app::Screen::Cs2: return icons::crosshair;
         case app::Screen::AddAccount: return facet::Icon("plus");
         case app::Screen::Settings: return facet::Icon("settings");

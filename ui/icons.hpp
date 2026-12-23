@@ -40,6 +40,8 @@ void register_glyphs();
 //   weekly_drop    gift box: the CS2 weekly drop
 //   table          a frame with rows and a column: a table view (the list/table switch), not a grid
 //   medal          a round medal on a ribbon: a CS2 medal or coin whose picture is not known
+//   inventory      a backpack: the items of every game, the Inventory screen
+//   blank          nothing: keeps a row's icon slot free for a picture drawn over it
 inline constexpr facet::Icon authenticator{"sam-authenticator"};
 inline constexpr facet::Icon confirmations{"sam-confirmations"};
 inline constexpr facet::Icon trade{"sam-trade"};
@@ -51,6 +53,8 @@ inline constexpr facet::Icon group{"sam-group"};
 inline constexpr facet::Icon weekly_drop{"sam-weekly-drop"};
 inline constexpr facet::Icon table{"sam-table"};
 inline constexpr facet::Icon medal{"sam-medal"};
+inline constexpr facet::Icon inventory{"sam-inventory"};
+inline constexpr facet::Icon blank{"sam-blank"};
 
 // Every app glyph with its registered name, for the icon sheet capture and diagnostics.
 struct GlyphInfo {

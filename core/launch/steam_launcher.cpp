@@ -78,7 +78,9 @@ bool shutdown_running_steam(const std::filesystem::path& exe_path, LaunchResult&
 }
 
 LaunchResult launch_account(const core::Account& a, const LaunchOptions& opts) {
-    if (a.is_nfa) {
+    // Only an account without a password is bound to its token; one with a password follows
+    // the sign-in method it was launched with.
+    if (a.is_nfa && a.password.empty()) {
         return launch_account_with_token(a, opts);
     }
     if (opts.use_token) {
@@ -109,7 +111,10 @@ LaunchResult launch_account(const core::Account& a, const LaunchOptions& opts) {
     platform::registry::set_auto_login_user(L"");
     platform::registry::set_remember_password(false);
 
-    auto pid = platform::process::launch(*exe_path, L"");
+    // -cef-force-accessibility is one of steam.exe's own switches ("Force enable CEF accessibility
+    // features"): it turns on the accessibility tree of Steam's web pages, which login_driver
+    // reads through UI Automation, instead of leaving it to Chromium to turn on on demand.
+    auto pid = platform::process::launch(*exe_path, L"-cef-force-accessibility");
     if (!pid) {
         out.status = LaunchStatus::SpawnFailed;
         out.message = "CreateProcess for steam.exe failed";

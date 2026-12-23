@@ -29,7 +29,8 @@ const Shortcuts& shortcuts() {
         r.authenticator = add("sam.go.authenticator", ImGuiMod_Ctrl | ImGuiKey_2, "Go to Authenticator", "Go to");
         r.confirmations = add("sam.go.confirmations", ImGuiMod_Ctrl | ImGuiKey_3, "Go to Confirmations", "Go to");
         r.trade_offers = add("sam.go.trade-offers", ImGuiMod_Ctrl | ImGuiKey_4, "Go to Trade offers", "Go to");
-        r.cs2 = add("sam.go.cs2", ImGuiMod_Ctrl | ImGuiKey_5, "Go to CS2", "Go to");
+        r.inventory = add("sam.go.inventory", ImGuiMod_Ctrl | ImGuiKey_5, "Go to Inventory", "Go to");
+        r.cs2 = add("sam.go.cs2", ImGuiMod_Ctrl | ImGuiKey_6, "Go to CS2", "Go to");
         r.add_account = add("sam.go.add-account", ImGuiMod_Ctrl | ImGuiKey_N, "Add an account", "Go to");
         r.settings = add("sam.go.settings", ImGuiMod_Ctrl | ImGuiKey_Comma, "Open Settings", "Go to");
         return r;
@@ -58,6 +59,7 @@ void handle_shortcuts(app::AppState& app) {
     facet::SetShortcutEnabled(s.authenticator, on);
     facet::SetShortcutEnabled(s.confirmations, on);
     facet::SetShortcutEnabled(s.trade_offers, on);
+    facet::SetShortcutEnabled(s.inventory, on);
     facet::SetShortcutEnabled(s.cs2, on && kit::screen_available(app, app::Screen::Cs2));
     facet::SetShortcutEnabled(s.add_account, on);
     facet::SetShortcutEnabled(s.settings, on);
@@ -70,6 +72,7 @@ void handle_shortcuts(app::AppState& app) {
     if (facet::ShortcutPressed(s.authenticator)) kit::go_to(app, app::Screen::Authenticator);
     if (facet::ShortcutPressed(s.confirmations)) kit::go_to(app, app::Screen::Confirmations);
     if (facet::ShortcutPressed(s.trade_offers)) kit::go_to(app, app::Screen::TradeOffers);
+    if (facet::ShortcutPressed(s.inventory)) kit::go_to(app, app::Screen::Inventory);
     if (facet::ShortcutPressed(s.cs2)) kit::go_to(app, app::Screen::Cs2);
     if (facet::ShortcutPressed(s.add_account)) kit::go_to(app, app::Screen::AddAccount);
     if (facet::ShortcutPressed(s.settings)) kit::go_to(app, app::Screen::Settings);

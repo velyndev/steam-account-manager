@@ -14,10 +14,10 @@ namespace sam::app {
 namespace {
 
 constexpr PriceRegion kRegions[] = {
-    {"US", "United States (USD)"}, {"GB", "United Kingdom (GBP)"}, {"DE", "Euro area (EUR)"},
-    {"PL", "Poland (PLN)"},        {"CA", "Canada (CAD)"},         {"AU", "Australia (AUD)"},
-    {"BR", "Brazil (BRL)"},        {"JP", "Japan (JPY)"},          {"KR", "South Korea (KRW)"},
-    {"CN", "China (CNY)"},         {"IN", "India (INR)"},
+    {"US", "United States (USD)", "USD"}, {"GB", "United Kingdom (GBP)", "GBP"}, {"DE", "Euro area (EUR)", "EUR"},
+    {"PL", "Poland (PLN)", "PLN"},        {"CA", "Canada (CAD)", "CAD"},         {"AU", "Australia (AUD)", "AUD"},
+    {"BR", "Brazil (BRL)", "BRL"},        {"JP", "Japan (JPY)", "JPY"},          {"KR", "South Korea (KRW)", "KRW"},
+    {"CN", "China (CNY)", "CNY"},         {"IN", "India (INR)", "INR"},
 };
 
 // Thousands separators for a non-negative whole number.
@@ -44,6 +44,13 @@ std::string_view valid_price_region(std::string_view code) {
         if (code == r.code) return r.code;
     }
     return "US";
+}
+
+std::string_view price_region_currency(std::string_view code) {
+    for (const PriceRegion& r : kRegions) {
+        if (code == r.code) return r.currency;
+    }
+    return "USD";
 }
 
 void PriceCache::load(const std::filesystem::path& file) {

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "app/item_catalog.hpp"
+#include "app/item_prices.hpp"
 #include "app/library_prices.hpp"
 #include "app/settings.hpp"
 #include "app/vault_registry.hpp"
@@ -52,6 +53,7 @@ enum class Screen {
     Authenticator,
     Confirmations,
     TradeOffers,
+    Inventory,
     Cs2,
     AddAccount,
     Settings,
@@ -568,9 +570,9 @@ struct AppState {
     // settings.library.look_up is off, unless `force`.
     void look_up_library_prices(bool force);
 
-    // --- CS2 items of every account (app_state_items.cpp, UI thread) --------------------------
-    // The last inventory of each account; read from item_catalog_path() on first use after a
-    // vault opens (items_catalog), saved after every account a check reads.
+    // --- Items of every account (app_state_items.cpp, UI thread) ------------------------------
+    // The last inventory of each account, every game; read from item_catalog_path() on first use
+    // after a vault opens (items_catalog), saved after every account a check reads.
     ItemCatalog item_catalog;
     bool item_catalog_loaded = false;
     // The check in flight: accounts finished of the total, the one being read, and why the last
@@ -587,13 +589,41 @@ struct AppState {
     } item_check;
     // The catalog of the open vault, loaded when first asked for.
     ItemCatalog& items_catalog();
-    // Reads the CS2 inventory of each account of `account_ids` from Steam Community, one account
-    // after another with a pause between requests, on the job pump; returns at once. Accounts
-    // without a Steam ID are skipped, accounts without a saved sign-in are marked SignIn without
-    // a request. Does nothing while a check runs.
+    // Reads the inventory of each account of `account_ids` from Steam Community, every game it
+    // holds items of, one account after another with a pause between requests, on the job pump;
+    // returns at once. Accounts without a Steam ID are skipped, accounts without a saved sign-in
+    // are marked SignIn without a request. Does nothing while a check runs. A finished check
+    // looks up item prices when settings.library.look_up_items is on.
     void check_inventories(const std::vector<std::string>& account_ids);
     // Stops the running check after its current request; what was read so far stays.
     void stop_inventory_check();
+
+    // Market prices of items in every currency looked up so far; loaded from
+    // market_prices_path() on first use (market_prices).
+    ItemPriceCache item_prices;
+    bool item_prices_loaded = false;
+    // The price lookup in flight: items priced so far of the total, and why the last one stopped
+    // early (empty when it went through every item or was stopped by hand).
+    struct ItemPricing {
+        bool running = false;
+        int done = 0;
+        int total = 0;
+        int failed = 0;       // items Steam gave no answer for in the last lookup
+        std::string stopped;
+        std::int64_t finished_unix = 0;
+        std::uint64_t generation = 0;
+        std::shared_ptr<std::atomic<bool>> cancel;
+        bool again = false;   // another lookup was asked for while this one ran
+    } item_pricing;
+    ItemPriceCache& market_prices();
+    // The currency item prices are shown in: the one of settings.library.region.
+    std::string market_currency() const;
+    // Asks the Steam Community Market for the price of every marketable item of the checked
+    // inventories that has no price from the last day in market_currency() (every one with
+    // `force`), one item every few seconds, on the job pump; returns at once. A call while one
+    // runs queues one more run.
+    void price_items(bool force);
+    void stop_item_pricing();
 
     std::string launch_error;
 

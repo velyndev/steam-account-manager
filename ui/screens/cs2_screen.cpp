@@ -31,6 +31,7 @@
 #include "ui/kit/page.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/screens/cs2/cs2_internal.hpp"
+#include "ui/screens/inventory/inventory_internal.hpp"
 #include "ui/screens/cs2_screen_state.hpp"
 #include "ui/util.hpp"
 
@@ -389,24 +390,18 @@ void discard_cs2_client(app::AppState& state) {
 
 // One account at a time: the connection card on top holds the account choice and the session
 // state, because every tab depends on both; the tabs below hold the data of the live session.
-// Find items, the other view of the header's switch, works across accounts without a session.
+// Which account holds an item is the Inventory screen's question (every game, no session), so
+// the header leads there with CS2 picked.
 void draw_cs2(app::AppState& state) {
     kit::PageScope page("cs2", {.scroll = false});
-    cs2::FindState& find = cs2::find_state();
     {
-        kit::PageHeaderScope header("CS2", {.context = find.active
-                                                           ? "Which account holds an item, from the last check of "
-                                                             "each inventory"
-                                                           : "Weekly drop, inventory and storage units of one account"});
-        static const char* const kViews[] = {"One account", "Find items"};
-        int view = find.active ? 1 : 0;
-        if (facet::SegmentedControl("##cs2-view", &view, kViews)) find.active = view == 1;
-    }
-    if (find.active) {
-        // A live session keeps running behind the other view; its queued moves still go out.
-        if (state.cs2_screen) cs2::pump(state, *state.cs2_screen);
-        cs2::draw_find_items(state);
-        return;
+        kit::PageHeaderScope header("CS2", {.context = "Weekly drop, inventory and storage units of one account"});
+        if (facet::Button("Find items on every account", {.icon = facet::Icon("search")})) {
+            inventory::InventoryState& inv = inventory::inventory_state();
+            inv.game = 730;
+            inv.view = 0;
+            kit::go_to(state, app::Screen::Inventory);
+        }
     }
 
     core::Account* acct =

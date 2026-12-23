@@ -142,11 +142,30 @@ std::wstring Session::Element::class_name() const {
     return read_bstr_property(raw_, &IUIAutomationElement::get_CurrentClassName);
 }
 
+std::wstring Session::Element::automation_id() const {
+    return read_bstr_property(raw_, &IUIAutomationElement::get_CurrentAutomationId);
+}
+
 bool Session::Element::is_enabled() const {
     if (!raw_) return false;
     BOOL enabled = FALSE;
     if (FAILED(raw_->get_CurrentIsEnabled(&enabled))) return false;
     return enabled != FALSE;
+}
+
+bool Session::Element::is_password() const {
+    if (!raw_) return false;
+    BOOL password = FALSE;
+    if (FAILED(raw_->get_CurrentIsPassword(&password))) return false;
+    return password != FALSE;
+}
+
+std::optional<Session::Element::Rect> Session::Element::bounds() const {
+    if (!raw_) return std::nullopt;
+    RECT r{};
+    if (FAILED(raw_->get_CurrentBoundingRectangle(&r))) return std::nullopt;
+    if (r.right <= r.left || r.bottom <= r.top) return std::nullopt;
+    return Rect{r.left, r.top, r.right, r.bottom};
 }
 
 void Session::Element::focus() noexcept {
@@ -281,6 +300,25 @@ Session::Element::first_child_by_control_type(int ct) const {
 
     IUIAutomationElement* found = nullptr;
     hr = raw_->FindFirst(TreeScope_Children, cond.Get(), &found);
+    if (FAILED(hr) || !found) return std::nullopt;
+    return Element(automation_, found);
+}
+
+std::optional<Session::Element> Session::Element::first_password_descendant() const {
+    if (!raw_ || !automation_) return std::nullopt;
+
+    VARIANT v;
+    VariantInit(&v);
+    v.vt = VT_BOOL;
+    v.boolVal = VARIANT_TRUE;
+
+    ComPtr<IUIAutomationCondition> cond;
+    HRESULT hr = automation_->CreatePropertyCondition(UIA_IsPasswordPropertyId, v, &cond);
+    VariantClear(&v);
+    if (FAILED(hr) || !cond) return std::nullopt;
+
+    IUIAutomationElement* found = nullptr;
+    hr = raw_->FindFirst(TreeScope_Descendants, cond.Get(), &found);
     if (FAILED(hr) || !found) return std::nullopt;
     return Element(automation_, found);
 }

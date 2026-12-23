@@ -348,6 +348,7 @@ void AppState::save_vault_settings() {
     auto& lib = j["library"];
     lib["look_up_prices"] = settings.library.look_up;
     lib["region"]         = settings.library.region;
+    lib["look_up_item_prices"] = settings.library.look_up_items;
 
     auto& notif = j["notifications"];
     notif["enabled"]               = settings.notifications.enabled;
@@ -588,6 +589,9 @@ void AppState::load_vault_settings() {
         }
         if (lj.contains("region") && lj["region"].is_string()) {
             settings.library.region = std::string(valid_price_region(lj["region"].get<std::string>()));
+        }
+        if (lj.contains("look_up_item_prices") && lj["look_up_item_prices"].is_boolean()) {
+            settings.library.look_up_items = lj["look_up_item_prices"].get<bool>();
         }
     }
 
@@ -848,6 +852,7 @@ void AppState::lock_vault() {
     library_values.clear();
     library_values_region.clear();
     stop_inventory_check();
+    stop_item_pricing();
     item_catalog = ItemCatalog{};
     item_catalog_loaded = false;
     sync_mailbox();
@@ -876,6 +881,7 @@ void bind_vault_session(AppState& state) {
     state.library_values_region.clear();
     // The next items_catalog reads this vault's snapshots.
     state.stop_inventory_check();
+    state.stop_item_pricing();
     state.item_catalog = ItemCatalog{};
     state.item_catalog_loaded = false;
     state.sync_mailbox();

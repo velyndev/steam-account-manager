@@ -132,6 +132,8 @@ void store_session(LoginWizard* w, app::AppState& state, crypto::SecureString at
     std::string id_for_refresh;
     if (existing) {
         existing->password = w->account.password;
+        // With a password it is no longer a token-only account.
+        if (!existing->password.empty()) existing->is_nfa = false;
         existing->steam_id_64 = w->account.steam_id_64;
         existing->access_token = at;
         existing->refresh_token = rt;

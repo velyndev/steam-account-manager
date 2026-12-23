@@ -1,11 +1,13 @@
 #include "ui/widgets/avatar_cache.hpp"
 
 #include <atomic>
+#include <condition_variable>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -68,15 +70,85 @@ ID3D11ShaderResourceView* create_srv(const std::vector<std::uint8_t>& bytes) {
     return srv;
 }
 
+// Pictures download on a lane of their own: the job pump's four workers can be held for minutes
+// by inventory checks, price lookups and staggered refreshes, and a picture on screen should not
+// wait behind them. The newest request goes first, so the rows in view load before the ones
+// scrolled past.
+constexpr int kDownloadThreads = 3;
+std::mutex g_queue_mtx;
+std::condition_variable g_queue_cv;
+std::vector<std::string> g_queue;
+std::vector<std::thread> g_threads;
+bool g_stop = false;
+
+void download(const std::string& key) {
+    http::Request req;
+    req.method = http::Method::Get;
+    req.url = key;
+    req.timeout_seconds = 12;
+    req.max_retries = 1;
+    req.user_agent = "sam/0.1 (+avatar-cache)";
+    auto resp = http::request(req);
+
+    std::vector<std::uint8_t> body(resp.body.begin(), resp.body.end());
+
+    std::lock_guard lk(g_mtx);
+    auto& entry = g_cache[key];
+    if (resp.status == 200 && !body.empty()) {
+        entry.srv = create_srv(body);
+        entry.state = entry.srv ? State::Ready : State::Failed;
+    } else {
+        entry.state = State::Failed;
+    }
+}
+
+void download_worker() {
+    for (;;) {
+        std::string key;
+        {
+            std::unique_lock lk(g_queue_mtx);
+            g_queue_cv.wait(lk, [] { return g_stop || !g_queue.empty(); });
+            if (g_stop) return;
+            key = std::move(g_queue.back());
+            g_queue.pop_back();
+        }
+        download(key);
+    }
+}
+
+void enqueue_download(std::string key) {
+    std::lock_guard lk(g_queue_mtx);
+    if (g_stop) return;
+    if (g_threads.empty()) {
+        for (int i = 0; i < kDownloadThreads; ++i) g_threads.emplace_back(download_worker);
+    }
+    g_queue.push_back(std::move(key));
+    g_queue_cv.notify_one();
+}
+
 }  // namespace
 
 namespace avatar_cache {
 
 void init(void* d3d_device) {
     g_device = static_cast<ID3D11Device*>(d3d_device);
+    std::lock_guard lk(g_queue_mtx);
+    g_stop = false;
 }
 
+// The caller cancels HTTP first (http::cancel_all), so a download in flight ends at once and
+// the lane's threads join without waiting out a timeout.
 void shutdown() {
+    {
+        std::lock_guard lk(g_queue_mtx);
+        g_stop = true;
+        g_queue.clear();
+    }
+    g_queue_cv.notify_all();
+    for (std::thread& t : g_threads) {
+        if (t.joinable()) t.join();
+    }
+    g_threads.clear();
     std::lock_guard lk(g_mtx);
     for (auto& [url, e] : g_cache) {
         if (e.srv) e.srv->Release();
@@ -107,26 +179,7 @@ ID3D11ShaderResourceView* texture_for(std::string_view url) {
         g_cache[key].state = State::Pending;
     }
 
-    app::job_pump::submit([key] {
-        http::Request req;
-        req.method = http::Method::Get;
-        req.url = key;
-        req.timeout_seconds = 12;
-        req.user_agent = "sam/0.1 (+avatar-cache)";
-        auto resp = http::request(req);
-
-        std::vector<std::uint8_t> body(resp.body.begin(), resp.body.end());
-
-        std::lock_guard lk(g_mtx);
-        auto& entry = g_cache[key];
-        if (resp.status == 200 && !body.empty()) {
-            entry.srv = create_srv(body);
-            entry.state = entry.srv ? State::Ready : State::Failed;
-        } else {
-            entry.state = State::Failed;
-        }
-    });
-
+    enqueue_download(key);
     return nullptr;
 }
 

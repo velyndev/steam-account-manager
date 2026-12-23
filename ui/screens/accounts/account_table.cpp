@@ -17,7 +17,9 @@
 #include <facet/core/text.h>
 #include <facet/core/theme.h>
 #include <facet/widgets/containers.h>
+#include <facet/widgets/buttons.h>
 #include <facet/widgets/display.h>
+#include <facet/widgets/layout.h>
 #include <facet/widgets/overlays.h>
 
 #include "ui/icons.hpp"
@@ -351,21 +353,43 @@ void draw_table(app::AppState& state, const std::vector<std::size_t>& visible) {
 
 }  // namespace
 
-// Why an inspector pane and not a list-detail split: the table needs the width for its
-// columns, and the detail is a side panel the user can close or resize.
+// Why the details sit beside the table on the page, as in the list view, and not in Facet's
+// inspector pane: that pane paints itself in the card color, so the detail's cards lost their
+// surfaces and corners, and it met the table without a gap. The details take 40% of the page
+// (340 to 440 units) and the table the rest; a narrow window shows one at a time, with a back
+// button. Closing the details gives the table the whole width again.
 void draw_table_view(app::AppState& state, const std::vector<std::size_t>& visible) {
     ScreenState& s = screen();
-    facet::BeginInspectorPane("Account###inspector", &s.inspector_open, {.paneWidth = 380.0F, .minPaneWidth = 300.0F});
-    draw_table(state, visible);
-    if (facet::InspectorPaneNext()) {
-        if (facet::BeginScrollArea("##inspector-scroll")) {
-            begin_padded();
-            draw_detail(state, visible);
-            end_padded();
-            facet::EndScrollArea();
-        }
+    if (!s.inspector_open) {
+        draw_table(state, visible);
+        return;
     }
-    facet::EndInspectorPane();
+    const float avail = ImGui::GetContentRegionAvail().x / facet::Px(1.0F);
+    const float detail = std::clamp(avail * 0.4F, 340.0F, 440.0F);
+    facet::BeginListDetail("##accounts-table", &s.inspector_open, {.listWidth = std::max(320.0F, avail - detail)});
+    if (facet::BeginListPane()) {
+        draw_table(state, visible);
+        facet::EndListPane();
+    }
+    if (facet::BeginDetailPane()) {
+        // The close button sits in the pane's top corner, over the hero's empty end, so the
+        // details start where they start in the list view.
+        const facet::Theme& t = facet::T();
+        const ImVec2 top = ImGui::GetCursorScreenPos();
+        const float button = facet::ControlHeight(facet::ControlSize::Small);
+        ImGui::SetCursorScreenPos(ImVec2(top.x + ImGui::GetContentRegionAvail().x - button - facet::Px(t.spacing.sm),
+                                         top.y + facet::Px(t.spacing.sm)));
+        if (facet::IconButton("Close the details", facet::Icon("close"),
+                              {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
+            s.inspector_open = false;
+        }
+        ImGui::SetCursorScreenPos(top);
+        begin_padded();
+        draw_detail(state, visible);
+        end_padded();
+        facet::EndDetailPane();
+    }
+    facet::EndListDetail();
 }
 
 }  // namespace sam::ui::screens::accounts

@@ -276,7 +276,7 @@ void sign_in_menu(app::AppState& state, core::Account& a) {
             }
         }
     }
-    if (a.is_nfa) return;
+    if (a.is_nfa && a.password.empty()) return;
 
     if (facet::BeginMenu("How to sign in this session")) {
         const app::SignInMethod def = state.settings.sign_in_method;

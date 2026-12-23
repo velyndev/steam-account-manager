@@ -188,6 +188,7 @@
     <ClCompile Include="app\app_state_library.cpp" />
     <ClCompile Include="app\mail_codes.cpp" />
     <ClCompile Include="app\item_catalog.cpp" />
+    <ClCompile Include="app\item_prices.cpp" />
     <ClCompile Include="app\app_state_items.cpp" />
     <ClCompile Include="core\time_aligner.cpp" />
     <ClCompile Include="core\log.cpp" />
@@ -255,6 +256,7 @@
     <ClCompile Include="core\launch\steam_launcher.cpp" />
     <ClCompile Include="core\launch\cs2_autostart.cpp" />
     <ClCompile Include="core\launch\login_driver.cpp" />
+    <ClCompile Include="core\launch\login_form.cpp" />
     <ClCompile Include="core\launch\code_clipboard.cpp" />
     <ClCompile Include="core\launch\token_launcher.cpp" />
     <ClCompile Include="core\launch\first_login_reapply.cpp" />
@@ -319,6 +321,8 @@
     <ClCompile Include="ui\screens\confirmations_modals.cpp" />
     <ClCompile Include="ui\screens\confirmations_screen.cpp" />
     <ClCompile Include="ui\screens\cs2_screen.cpp" />
+    <ClCompile Include="ui\screens\inventory\inventory_capture.cpp" />
+    <ClCompile Include="ui\screens\inventory\inventory_screen.cpp" />
     <ClCompile Include="ui\screens\sda_screen.cpp" />
     <ClCompile Include="ui\screens\settings_screen.cpp" />
     <ClCompile Include="ui\screens\settings_sections.cpp" />
@@ -349,7 +353,6 @@
     <ClCompile Include="ui\screens\cs2\cs2_overview.cpp" />
     <ClCompile Include="ui\screens\cs2\cs2_session.cpp" />
     <ClCompile Include="ui\screens\cs2\cs2_storage.cpp" />
-    <ClCompile Include="ui\screens\cs2\cs2_find.cpp" />
     <ClCompile Include="ui\screens\settings\about.cpp" />
     <ClCompile Include="ui\screens\settings\accounts_refresh.cpp" />
     <ClCompile Include="ui\screens\settings\appearance.cpp" />
@@ -390,6 +393,7 @@
     <ClCompile Include="core\hwid\hwid_reader.cpp" />
     <ClCompile Include="core\launch\hwid_inject.cpp" />
     <ClCompile Include="core\steam_store\prices.cpp" />
+    <ClCompile Include="core\steam_market\price_overview.cpp" />
     <ClCompile Include="core\mail\tls_connection.cpp" />
     <ClCompile Include="core\mail\imap.cpp" />
     <ClCompile Include="core\mail\steam_guard_mail.cpp" />
@@ -412,6 +416,7 @@
     <ClInclude Include="app\library_prices.hpp" />
     <ClInclude Include="app\mail_codes.hpp" />
     <ClInclude Include="app\item_catalog.hpp" />
+    <ClInclude Include="app\item_prices.hpp" />
     <ClInclude Include="core\version.hpp" />
     <ClInclude Include="core\time_aligner.hpp" />
     <ClInclude Include="core\log.hpp" />
@@ -492,6 +497,7 @@
     <ClInclude Include="core\launch\first_login_reapply.hpp" />
     <ClInclude Include="core\launch\launch_gen.hpp" />
     <ClInclude Include="core\launch\login_driver.hpp" />
+    <ClInclude Include="core\launch\login_form.hpp" />
     <ClInclude Include="core\launch\code_clipboard.hpp" />
     <ClInclude Include="core\cleaner\operation.hpp" />
     <ClInclude Include="core\cleaner\vdf_tree.hpp" />
@@ -546,6 +552,8 @@
     <ClInclude Include="ui\screens\confirmations_detail.hpp" />
     <ClInclude Include="ui\screens\confirmations_screen.hpp" />
     <ClInclude Include="ui\screens\cs2_screen.hpp" />
+    <ClInclude Include="ui\screens\inventory\inventory_internal.hpp" />
+    <ClInclude Include="ui\screens\inventory_screen.hpp" />
     <ClInclude Include="ui\screens\cs2_screen_state.hpp" />
     <ClInclude Include="ui\screens\sda_screen.hpp" />
     <ClInclude Include="ui\screens\settings_screen.hpp" />
@@ -650,6 +658,7 @@
     <ClInclude Include="core\steam_auth\gen\econ_gcmessages.pb.h" />
     <ClInclude Include="core\steam_auth\gen\cstrike15_gcmessages.pb.h" />
     <ClInclude Include="core\steam_store\prices.hpp" />
+    <ClInclude Include="core\steam_market\price_overview.hpp" />
     <ClInclude Include="core\mail\tls_connection.hpp" />
     <ClInclude Include="core\mail\imap.hpp" />
     <ClInclude Include="core\mail\steam_guard_mail.hpp" />

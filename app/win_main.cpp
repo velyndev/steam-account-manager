@@ -99,6 +99,9 @@ float g_dpi_scale = 1.0F;
 // the saved placement.
 RECT g_restored_rect{};
 bool g_have_restored_rect = false;
+// Whether the window is maximized, from its own WM_SIZE messages: at exit the window is already
+// destroyed (closing it destroys it before the message loop ends), and IsZoomed on it says no.
+bool g_maximized = false;
 constexpr char kPlacementId[] = "main";
 
 constexpr UINT WM_APP_STARTUP_REFRESH = WM_APP + 1;
@@ -270,7 +273,7 @@ void save_placement(HWND hwnd) {
     p.restoredSize = ImVec2(static_cast<float>(g_restored_rect.right - g_restored_rect.left) / scale,
                             static_cast<float>(g_restored_rect.bottom - g_restored_rect.top) / scale);
     p.scale = scale;
-    p.maximized = IsZoomed(hwnd) != FALSE;
+    p.maximized = IsWindow(hwnd) ? IsZoomed(hwnd) != FALSE : g_maximized;
     facet::SaveAppFramePlacement(kPlacementId, p);
 }
 
@@ -307,6 +310,7 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_SIZE:
             if (wp == SIZE_MINIMIZED) return 0;
+            g_maximized = wp == SIZE_MAXIMIZED;
             if (wp == SIZE_RESTORED) remember_restored_rect(hwnd);
             g_resize_w = LOWORD(lp);
             g_resize_h = HIWORD(lp);
@@ -463,6 +467,21 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_APP_STARTUP_REFRESH:
             if (g_state) g_state->refresh_account_data();
+            return 0;
+
+        // The placement is saved while the window still exists: DefWindowProc destroys it right
+        // after, before the message loop ends and the exit code runs.
+        case WM_CLOSE:
+            save_placement(hwnd);
+            break;
+
+        // Signing out of Windows may end the process once this returns, before the exit code
+        // writes the ini file, so it is written here.
+        case WM_ENDSESSION:
+            if (wp != FALSE && g_imgui_ready) {
+                save_placement(hwnd);
+                ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+            }
             return 0;
 
         case WM_DESTROY:
@@ -733,6 +752,9 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
     bool start_maximized = false;
     const bool placed = restore_placement(
         hwnd, std::clamp(state.settings.ui_scale, sam::app::kUiScaleMin, sam::app::kUiScaleMax), &start_maximized);
+    // The restored size is taken while the window is still hidden and not maximized, so a window
+    // that opens maximized and is closed maximized keeps the size it restores to.
+    remember_restored_rect(hwnd);
     if (start_minimized) {
         ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
     } else if (placed && start_maximized) {

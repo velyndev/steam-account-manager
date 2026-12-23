@@ -72,6 +72,7 @@ std::vector<Command> build(const app::AppState& app) {
     screen(app::Screen::Authenticator, s.authenticator);
     screen(app::Screen::Confirmations, s.confirmations);
     screen(app::Screen::TradeOffers, s.trade_offers);
+    screen(app::Screen::Inventory, s.inventory);
     screen(app::Screen::Cs2, s.cs2);
     screen(app::Screen::Settings, s.settings);
 

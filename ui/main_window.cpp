@@ -19,6 +19,7 @@
 #include "ui/screens/add_account_screen.hpp"
 #include "ui/screens/confirmations_screen.hpp"
 #include "ui/screens/cs2_screen.hpp"
+#include "ui/screens/inventory_screen.hpp"
 #include "ui/screens/sda_screen.hpp"
 #include "ui/screens/settings_screen.hpp"
 #include "ui/screens/trade_offers_screen.hpp"
@@ -48,6 +49,7 @@ void draw_screen(app::AppState& state) {
         case app::Screen::Authenticator: screens::draw_sda(state); break;
         case app::Screen::Confirmations: screens::draw_confirmations(state); break;
         case app::Screen::TradeOffers: screens::draw_trade_offers(state); break;
+        case app::Screen::Inventory: screens::draw_inventory(state); break;
         case app::Screen::Cs2: screens::draw_cs2(state); break;
         case app::Screen::AddAccount: screens::draw_add_account(state); break;
         case app::Screen::Settings: screens::draw_settings(state); break;

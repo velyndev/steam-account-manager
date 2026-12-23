@@ -43,7 +43,7 @@ No installer and no telemetry, and the vaults never leave your machine.
   shows as an activity item at the bottom of the sidebar, only while it runs; hovering or
   clicking it lists every job. An update notice appears there only when a newer release is
   out and you have not skipped it. There is no status bar.
-- **Ctrl+1** to **Ctrl+5** open Accounts, Authenticator, Confirmations, Trade offers and CS2,
+- **Ctrl+1** to **Ctrl+6** open Accounts, Authenticator, Confirmations, Trade offers, Inventory and CS2,
   **Ctrl+N** opens Add account, **Ctrl+,** opens Settings, and **Ctrl+/** lists every shortcut.
 - Toasts report results. A toast about an account or a setting opens it when clicked.
 - Appearance: theme (Light, Dark, or System, which follows the Windows app mode while the app
@@ -180,6 +180,28 @@ No installer and no telemetry, and the vaults never leave your machine.
 - New bans, cooldown changes, and VAC live flips surface as marks in the account list, in-app
   toasts, and optional Windows tray notifications, and are logged. Every indicator is toggleable.
 
+### Inventory
+- The Inventory screen lists the items of every game on your accounts: CS2, Team Fortress 2,
+  Dota 2, Steam trading cards, backgrounds and emoticons, and any other game with Steam
+  inventory items. **Check inventories** reads each account's inventory page and every game on
+  it from Steam Community in the background, one request every few seconds, and keeps the list
+  on this PC, so searching and filtering need no connection.
+- Market value: after a check the app asks the Steam Community Market for the price of each
+  marketable item, one item every few seconds, and keeps the prices for a day. The value is the
+  cheapest listing (or the last day's median sale when nothing is listed), in the currency of
+  the store region (Settings > Accounts and refresh, where **Look up item prices** turns it off).
+- Tiles show the market value, items, kinds and accounts with items. Beside the items a list of
+  categories sorts them per game, as a Steam inventory does: All games, then each game with its
+  icon, item count and value (a dropdown in a narrow window). The items show as a grid of
+  pictures with their count, quality color and price, one section per game under All games, or
+  as a table with the accounts holding each kind, the quantity, the price and the value; sort by
+  value, price, quantity or name. Clicking an item shows which accounts hold it, a link to its
+  market page, and for CS2 items **Open in CS2**. **Accounts** lists each account's games, items,
+  value and when it was checked; **Show items** narrows the list to that account. Pick one
+  account or all of them in the account picker, and search by item name. Accounts that need a
+  new sign-in or could not be read are marked, and a game whose inventory could not be read
+  keeps the items of the check before. CS2 storage unit contents are not part of it.
+
 ### CS2 (Game Coordinator)
 - The CS2 screen connects one account to the Game Coordinator: level and XP, medals and coins,
   weekly mission progress, and the weekly drop. **Claim** stays disabled until every pick is made.
@@ -188,13 +210,7 @@ No installer and no telemetry, and the vaults never leave your machine.
   rarity and wear.
 - The account picker of the CS2, Confirmations and Trade offers screens lists accounts under
   their groups and finds them by name, login or group name.
-- **Find items** (the switch in the CS2 header) answers which account holds an item without
-  connecting any of them: **Check inventories** reads each account's CS2 inventory from Steam
-  Community in the background, one account every few seconds, and keeps the list on this PC.
-  Search it for all accounts or one group; each result shows the quantity per account and when
-  that inventory was checked, and **Open** takes you to the account's inventory with the item
-  in the search. Accounts that need a new sign-in or could not be read are marked, and an
-  earlier list stays with its own date. Storage unit contents are not part of it.
+- **Find items on every account** in the CS2 header opens the Inventory screen with CS2 picked.
 - Refresh CS2 data for all accounts from the Accounts screen's Refresh menu, or at launch: one
   account signs in and fetches the other accounts' medals and level by account ID, while
   token-only accounts are checked one by one. Data newer than the cache window you set is
@@ -202,10 +218,13 @@ No installer and no telemetry, and the vaults never leave your machine.
 - Turn the CS2 connection off in Settings > CS2 and the screen leaves the sidebar.
 
 ### Launch
-- One-click sign-in: closes Steam, relaunches, and types the login and Steam Guard code via
-  UI Automation, falling back to the clipboard with auto-clear.
+- One-click sign-in: closes Steam, relaunches it with `-cef-force-accessibility` (Steam's own
+  switch that turns on the accessibility of its pages), and types the login and Steam Guard code
+  via UI Automation, falling back to the clipboard with auto-clear.
 - Or sign in without the login window by injecting a client-scoped JWT into Steam's
-  ConnectCache. NFA accounts always use this, with no password or code typing.
+  ConnectCache. Accounts without a password (NFA) always use this. For an account with a
+  password, the app stands by while Steam starts and types the password and code if Steam
+  shows its login window instead of taking the token.
 - The default sign-in method is set in Settings > Sign-in and launch. The arrow next to
   **Sign in to Steam** overrides it for one account until the app restarts, and sets what
   happens after sign-in for that account: stay in Steam, launch CS2, or launch CS2 with an

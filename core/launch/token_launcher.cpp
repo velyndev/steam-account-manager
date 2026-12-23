@@ -10,6 +10,7 @@
 #include "core/launch/first_login_reapply.hpp"
 #include "core/launch/hwid_inject.hpp"
 #include "core/launch/launch_gen.hpp"
+#include "core/launch/login_driver.hpp"
 #include "core/launch/steam_launcher.hpp"
 #include "core/log.hpp"
 #include "core/strings.hpp"
@@ -91,7 +92,11 @@ LaunchResult launch_account_with_token(const core::Account& a, const LaunchOptio
     if (!steam_local::disable_account_chooser())
         SAM_LOG_WARN("token-launch: could not clear AlwaysShowUserChooser in config.vdf");
 
-    auto pid = platform::process::launch(*steam_exe, L"");
+    // An account with a password can fall back to its sign-in form if Steam does not take the
+    // token, which login_driver reads through UI Automation, so Steam starts with
+    // -cef-force-accessibility as on the password path (see steam_launcher.cpp).
+    const bool fallback = !a.password.empty();
+    auto pid = platform::process::launch(*steam_exe, fallback ? L"-cef-force-accessibility" : L"");
     if (!pid) {
         out.status = LaunchStatus::SpawnFailed;
         out.message = "CreateProcess for steam.exe failed";
@@ -105,6 +110,17 @@ LaunchResult launch_account_with_token(const core::Account& a, const LaunchOptio
     }
 
     SAM_LOG_INFO("token-launch: started steam.exe pid={} as login={}", *pid, login);
+
+    if (fallback) {
+        login_driver::Credentials creds;
+        creds.login = sam::crypto::make_secure(a.login);
+        creds.password = a.password;
+        if (a.sda) creds.shared_secret = a.sda->shared_secret;
+        creds.remember_password = true;  // the token path needs a remembered session anyway
+        creds.expected_account_id = static_cast<std::uint32_t>(a.steam_id_64 & 0xFFFFFFFFull);
+        creds.fallback_for_token = true;
+        out.guard_code_was_typed = login_driver::run_async(*pid, std::move(creds), gen);
+    }
 
     if (deferred.any()) {
         out.first_login_deferred = true;
