@@ -300,9 +300,11 @@ void AppState::save_global_settings() {
 }
 
 void AppState::save_vault_settings() {
-
     if (platform::active_vault_id().empty()) return;
+    write_json_atomic(vault_settings_path(), nlohmann::json::parse(vault_settings_text()));
+}
 
+std::string AppState::vault_settings_text() const {
     nlohmann::json j;
     j["clipboard_clear_seconds"] = settings.clipboard_clear_seconds;
     j["auto_lock_minutes"]       = settings.auto_lock_minutes;
@@ -451,7 +453,7 @@ void AppState::save_vault_settings() {
     clj["run_on_exit"]         = settings.cleaner.run_on_exit;
     clj["preserved_steam_ids"] = settings.cleaner.preserved_steam_ids;
 
-    write_json_atomic(vault_settings_path(), j);
+    return j.dump();
 }
 
 void AppState::load_settings() {
@@ -514,6 +516,14 @@ void AppState::load_vault_settings() {
     if (!j.is_object() && !seeding) j = read_json_file(settings_path());
 
     if (!j.is_object()) j = nlohmann::json::object();
+
+    apply_vault_settings_text(j.dump());
+    if (seeding) save_vault_settings();
+}
+
+void AppState::apply_vault_settings_text(const std::string& text) {
+    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return;
 
     auto get = [&](const char* key, auto& dst) {
         if (j.contains(key)) {
@@ -793,8 +803,34 @@ void AppState::load_vault_settings() {
     }
 
     apply_vault_settings_side_effects();
+}
 
-    if (seeding) save_vault_settings();
+std::string AppState::backup_settings_text() const {
+    nlohmann::json j = nlohmann::json::parse(vault_settings_text());
+    j["appearance"] = {{"theme_mode", static_cast<int>(settings.theme_mode)},
+                       {"ui_accent", settings.ui_accent},
+                       {"ui_scale", settings.ui_scale}};
+    return j.dump();
+}
+
+bool AppState::apply_backup_settings(const std::string& text) {
+    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (!j.is_object()) return false;
+    if (j.contains("appearance") && j["appearance"].is_object()) {
+        const auto& a = j["appearance"];
+        if (a.contains("theme_mode") && a["theme_mode"].is_number_integer()) {
+            const int v = a["theme_mode"].get<int>();
+            if (v >= 0 && v <= 2) settings.theme_mode = static_cast<ThemeMode>(v);
+        }
+        if (a.contains("ui_accent") && a["ui_accent"].is_string()) settings.ui_accent = a["ui_accent"].get<std::string>();
+        if (a.contains("ui_scale") && a["ui_scale"].is_number()) {
+            settings.ui_scale = std::clamp(a["ui_scale"].get<float>(), kUiScaleMin, kUiScaleMax);
+        }
+        j.erase("appearance");
+    }
+    apply_vault_settings_text(j.dump());
+    save_settings();
+    return true;
 }
 
 void AppState::apply_vault_settings_side_effects() {

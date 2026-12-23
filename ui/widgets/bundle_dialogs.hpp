@@ -35,6 +35,12 @@ struct ImportBundleState {
     std::uint64_t generation = 0;  // bumped by every unlock and reset; an older unlock's result is dropped
     // One row per account of the bundle (payload: index in preview_vault.accounts).
     std::vector<screens::add_account_detail::BulkRow> rows;
+    // A bundle from Export everything also carries settings and a mailbox: take them over with
+    // the accounts (both on by default; the review shows them only when the bundle has them).
+    bool take_settings = true;
+    bool take_mailbox = true;
+    // What the import took over besides the accounts, for the done step ("settings, mailbox").
+    std::vector<std::string> taken;
 };
 
 void request_import_bundle(ImportBundleState& state,

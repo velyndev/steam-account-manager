@@ -4,6 +4,8 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cwctype>
+#include <mutex>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -107,6 +109,19 @@ struct CardState {
     bool folder_valid = false;
     std::string folder_error;     // set_custom_data_dir failed
     float folder_actions_width = 0.0F;
+
+    // "Import a vault or an export" on the first-run card: a vault.bin becomes this vault, an
+    // export (.samvault) is imported once the vault is created. Both share one file format, so
+    // the extension tells them apart.
+    bool import_open = false;
+    std::string import_path;
+    std::string import_checked;   // the path import_problem was computed for
+    const char* import_problem = nullptr;
+    int import_kind = 0;          // 0 not usable, 1 a vault file, 2 an export
+    std::filesystem::path import_file;  // the file that kind refers to (inside a dropped folder)
+    std::string import_error;
+    float import_actions_width = 0.0F;
+    std::filesystem::path pending_export;  // imported after the vault is created
 };
 
 CardState g;
@@ -197,6 +212,19 @@ void finish_open() {
     g.cache_note.clear();
 }
 
+// The export picked on the first-run card goes to Add account once the vault exists, the way a
+// dropped bundle does: the import asks for the export's passphrase and shows what it holds.
+void queue_pending_export(app::AppState& state) {
+    if (g.pending_export.empty()) return;
+    {
+        std::lock_guard lk(state.drop_mutex);
+        state.pending_bundle_drop = to_utf8(g.pending_export.wstring());
+    }
+    g.pending_export.clear();
+    state.selected_account_id.clear();
+    state.current_screen = app::Screen::AddAccount;
+}
+
 // Starts the slow half of g.work on a thread of its own (the pool's workers can be busy with a
 // long refresh). The thread gets the paths and its own copy of the typed password, which it
 // wipes when it is done.
@@ -243,7 +271,10 @@ void finish_task(app::AppState& state) {
             switch (work) {
                 case Work::Unlock:
                 case Work::Remembered: adopt_opened_vault(state, std::move(r)); break;
-                case Work::CreateFirst: adopt_first_vault(state, trimmed(g.name), std::move(r)); break;
+                case Work::CreateFirst:
+                    adopt_first_vault(state, trimmed(g.name), std::move(r));
+                    queue_pending_export(state);
+                    break;
                 case Work::CreateNew:
                     adopt_new_vault(state, task->new_vault, trimmed(g.name), kNewVaultColor, std::move(r));
                     break;
@@ -543,6 +574,16 @@ void draw_create_form(app::AppState& state) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
     facet::InlineAlert("##no-recovery", nullptr, "A forgotten master password cannot be recovered.",
                        {.tone = facet::Tone::Warning});
+    if (first && !g.pending_export.empty()) {
+        ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
+        const std::string text = "Once the vault is created, " + to_utf8(g.pending_export.filename().wstring()) +
+                                 " is imported. Have the passphrase it was exported with ready.";
+        if (facet::InlineAlert("##pending-export", nullptr, text.c_str(),
+                               {.tone = facet::Tone::Accent, .actionLabel = "Don't import"}) ==
+            facet::InlineAlertAction::Action) {
+            g.pending_export.clear();
+        }
+    }
     draw_alert();
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
@@ -564,37 +605,47 @@ void open_folder_dialog() {
     g.folder_error.clear();
 }
 
-// The quiet paths under the card: links, so they never compete with the primary button.
+void open_import_dialog() {
+    g.import_open = true;
+    g.import_path.clear();
+    g.import_checked = "\x01";  // never a real path: forces a check
+    g.import_error.clear();
+}
+
+// The quiet paths under the card: links, so they never compete with the primary button. A
+// first run also offers a vault file or an export from another PC.
 void draw_links(app::AppState& state, float width_units) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
     ImGui::BeginDisabled(busy());
+    std::vector<const char*> links;
+    if (g.mode == Mode::Unlock) links.push_back("Create a new vault");
+    if (g.mode == Mode::CreateNew) links.push_back("Back to unlock");
+    if (g.mode == Mode::CreateFirst) links.push_back("Import a vault or an export");
+    if (g.mode != Mode::CreateNew) links.push_back("Use an existing data folder");
     // Centred by measuring: a horizontal Facet stack put each Link on its own line here.
-    const char* first = g.mode == Mode::Unlock      ? "Create a new vault"
-                        : g.mode == Mode::CreateNew ? "Back to unlock"
-                                                    : nullptr;
-    const char* second = g.mode != Mode::CreateNew ? "Use an existing data folder" : nullptr;
     const float gap = facet::Px(facet::T().spacing.lg);
     float total = 0.0F;
-    if (first != nullptr) total += facet::MeasureText(facet::TextStyle::Footnote, first).x;
-    if (second != nullptr) total += facet::MeasureText(facet::TextStyle::Footnote, second).x;
-    if (first != nullptr && second != nullptr) total += gap;
-    const float start_x = ImGui::GetCursorPosX() + std::max(0.0F, (facet::Px(width_units) - total) * 0.5F);
-    ImGui::SetCursorPosX(start_x);
-    if (g.mode == Mode::Unlock) {
-        if (facet::Link("Create a new vault", {.size = facet::ControlSize::Small})) {
+    for (const char* l : links) total += facet::MeasureText(facet::TextStyle::Footnote, l).x;
+    total += gap * static_cast<float>(links.size() > 0 ? links.size() - 1 : 0);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, (facet::Px(width_units) - total) * 0.5F));
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        if (i > 0) ImGui::SameLine(0.0F, gap);
+        const std::string label = links[i];
+        if (!facet::Link(links[i], {.size = facet::ControlSize::Small})) continue;
+        if (label == "Create a new vault") {
             g.mode = Mode::CreateNew;
             clear_secrets();
             g.name = "New vault";
             g.field_error.clear();
             g.alert.clear();
             g.focus_pending = true;
+        } else if (label == "Back to unlock") {
+            reset_for_vault(state);
+        } else if (label == "Import a vault or an export") {
+            open_import_dialog();
+        } else {
+            open_folder_dialog();
         }
-    } else if (g.mode == Mode::CreateNew) {
-        if (facet::Link("Back to unlock", {.size = facet::ControlSize::Small})) reset_for_vault(state);
-    }
-    if (second != nullptr) {
-        if (first != nullptr) ImGui::SameLine(0.0F, gap);
-        if (facet::Link(second, {.size = facet::ControlSize::Small})) open_folder_dialog();
     }
     ImGui::EndDisabled();
 }
@@ -686,6 +737,125 @@ void draw_folder_dialog(app::AppState& state) {
     facet::EndModal();
 }
 
+void check_import() {
+    if (g.import_checked == g.import_path) return;
+    g.import_checked = g.import_path;
+    g.import_problem = nullptr;
+    g.import_kind = 0;
+    g.import_file.clear();
+    if (trimmed(g.import_path).empty()) return;
+    std::filesystem::path file = folder_from_text(g.import_path);
+    std::error_code ec;
+    // A folder: the one Export everything wrote (its bundle), or a vault's folder (its vault.bin).
+    if (file.is_absolute() && std::filesystem::is_directory(file, ec)) {
+        const std::filesystem::path bundle = core::store::bundle_in(file);
+        if (!bundle.empty()) {
+            file = bundle;
+        } else if (core::store::vault_exists(file / L"vault.bin")) {
+            file /= L"vault.bin";
+        } else {
+            g.import_problem = "This folder holds no vault.bin and no .samvault file.";
+            return;
+        }
+    }
+    if (!file.is_absolute()) {
+        g.import_problem = "Enter the full path of the file, starting with its drive.";
+    } else if (!std::filesystem::is_regular_file(file, ec)) {
+        g.import_problem = "That file does not exist.";
+    } else if (!core::store::vault_exists(file)) {
+        g.import_problem = "This is not a vault or an export of Steam Account Manager.";
+    } else {
+        std::wstring ext = file.extension().wstring();
+        for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
+        g.import_kind = ext == L".samvault" ? 2 : 1;
+        g.import_file = file;
+    }
+}
+
+// Takes a vault file over as this vault: the file and, when it lies beside it, the vault's
+// settings.json. The card then asks for that vault's master password.
+bool use_vault_file(app::AppState& state, const std::filesystem::path& file) {
+    std::error_code ec;
+    const std::filesystem::path target = app::vault_path();
+    std::filesystem::create_directories(target.parent_path(), ec);
+    std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec) {
+        g.import_error = "The vault could not be copied: " + to_utf8(std::filesystem::path(ec.message()).wstring());
+        return false;
+    }
+    const std::filesystem::path settings = file.parent_path() / L"settings.json";
+    if (std::filesystem::is_regular_file(settings, ec)) {
+        std::filesystem::copy_file(settings, app::vault_settings_path(), std::filesystem::copy_options::overwrite_existing,
+                                   ec);
+    }
+    reset_for_vault(state);
+    return true;
+}
+
+// Why a dialog: the file needs a check and the two kinds lead to different next steps, which it
+// states before the one button.
+void draw_import_dialog(app::AppState& state) {
+    if (!facet::BeginModal("Import a vault or an export", &g.import_open, {.width = kFolderDialogUnits})) return;
+    facet::StyledText("Use the vault.bin of a vault from another PC, or an export made with Export everything or "
+                      "Export accounts (its folder or the .samvault). You can also drop it on the window.",
+                      {.wrap = true});
+    ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
+
+    field_label("File");
+    check_import();
+    if (facet::PathField("##import-file", &g.import_path,
+                         {.placeholder = "Choose a vault.bin or a .samvault file", .error = g.import_problem})) {
+        g.import_error.clear();
+    }
+    if (facet::PathFieldBrowsePressed()) {
+        platform::file_dialog::Options opts;
+        opts.parent = state.main_hwnd;
+        opts.title = L"Choose a vault or an export";
+        opts.filters = {{L"Vaults and exports (*.bin, *.samvault)", L"*.bin;*.samvault"}, {L"All files", L"*.*"}};
+        const auto res = platform::file_dialog::open_file(opts);
+        if (res.ok) {
+            g.import_path = to_utf8(res.path.wstring());
+            g.import_error.clear();
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
+    const char* next = g.import_kind == 1
+                           ? "This file becomes the vault. Unlock it with the master password it had on the other PC; "
+                             "its settings come along when settings.json lies next to it."
+                       : g.import_kind == 2
+                           ? "Create the vault with a master password next. The export is imported right after, with "
+                             "the passphrase it was exported with."
+                           : "A vault keeps its master password; an export is imported into the vault you create.";
+    facet::StyledText(next, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+    if (!g.import_error.empty()) {
+        facet::InlineAlert("##import-error", nullptr, g.import_error.c_str(), {.tone = facet::Tone::Destructive});
+    }
+
+    ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.md)));
+    // Trailing buttons, right-aligned with last frame's measured width, as in the folder dialog.
+    const float avail_w = ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, avail_w - g.import_actions_width));
+    ImGui::BeginGroup();
+    if (facet::Button("Cancel")) g.import_open = false;
+    ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.sm));
+    ImGui::BeginDisabled(g.import_kind == 0);
+    const char* action = g.import_kind == 2 ? "Continue" : "Use this vault";
+    if (facet::Button(action, {.variant = facet::ButtonVariant::Primary})) {
+        const std::filesystem::path file = g.import_file;
+        if (g.import_kind == 2) {
+            g.pending_export = file;
+            g.import_open = false;
+            g.focus_pending = true;
+        } else if (use_vault_file(state, file)) {
+            g.import_open = false;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+    g.import_actions_width = ImGui::GetItemRectSize().x;
+    facet::EndModal();
+}
+
 // A custom data folder that went missing (an unplugged drive) makes the app fall back to the
 // default folder, which can look like a first run: say so on the card.
 void draw_data_folder_warning(float width_units) {
@@ -712,6 +882,20 @@ void draw_locked_card(app::AppState& state) {
     const bool arrived = frame - g.last_frame > 1;
     g.last_frame = frame;
     if (!g.initialized || g.shown_for_vault != platform::active_vault_id()) reset_for_vault(state);
+    // A file or folder dropped on the window while locked (win_main): a first run imports it.
+    std::string dropped;
+    {
+        std::lock_guard lk(state.drop_mutex);
+        dropped.swap(state.pending_unlock_drop);
+    }
+    if (!dropped.empty() && !busy()) {
+        if (g.mode == Mode::CreateFirst) {
+            open_import_dialog();
+            g.import_path = dropped;
+        } else {
+            g.alert = "Unlock the vault first, then drop the file again to import it.";
+        }
+    }
     if (arrived) {
         g.focus_pending = true;
         g.scroll_top_frames = kScrollTopFrames;
@@ -753,6 +937,7 @@ void draw_locked_card(app::AppState& state) {
         facet::EndScrollArea();
     }
     draw_folder_dialog(state);
+    draw_import_dialog(state);
 }
 
 void preselect_vault(app::AppState& state) {
@@ -844,6 +1029,17 @@ void remembered_fallback(const app::AppState& state, const char* reason) {
     fresh(state);
     g.remembered = false;
     g.cache_note = reason;
+}
+
+void import_file(const app::AppState& state, const char* typed_path) {
+    fresh(state);
+    open_import_dialog();
+    g.import_path = typed_path;
+}
+
+void pending_export(const app::AppState& state, const char* path) {
+    fresh(state);
+    g.pending_export = to_wide(path);
 }
 
 }  // namespace capture

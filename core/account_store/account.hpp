@@ -280,6 +280,9 @@ struct Vault {
     std::vector<Group> groups;
     std::vector<Account> accounts;
     MailboxConfig mailbox;
+    // The settings an Export everything carries along (AppState::backup_settings_text, JSON
+    // text); empty in a vault and in an ordinary bundle. Older versions ignore it.
+    std::string settings;
 };
 
 }  // namespace sam::core

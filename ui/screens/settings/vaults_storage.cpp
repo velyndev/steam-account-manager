@@ -269,21 +269,34 @@ void draw_vaults(Page& p) {
     }
 
     // Why here as well as on the accounts: a backup or a move to another PC is about the vault,
-    // and this is where people look for it.
-    if (begin_row(p, "Accounts of this vault",
-                  {.description = "Export them to an encrypted bundle or as maFiles, to move them to another PC, share "
-                                  "some or keep a backup. Add account reads a bundle back in.",
-                   .keywords = "export import backup bundle samvault mafile share copy move transfer"})) {
-        facet::BeginFlow("##vault-accounts-actions");
+    // and this is where people look for it. Moving everything is two buttons: one file out, the
+    // same file in; the export dialog still lets each part be unticked.
+    if (begin_row(p, "Move to another PC",
+                  {.description = "Export everything saves one folder: every account with all its parts, the groups, "
+                                  "the settings and the mailbox, plus the maFiles, under one passphrase. Import "
+                                  "everything reads that folder on the other PC (or drop it on the window).",
+                   .keywords = "export import everything backup restore move transfer copy pc computer bundle "
+                               "samvault settings mailbox"})) {
+        facet::BeginFlow("##vault-move-actions");
         ImGui::BeginDisabled(state.vault.accounts.empty());
-        if (facet::FlowNext() && fit_button("Export accounts", {.icon = facet::Icon("upload")})) {
-            widgets::request_export_accounts({});
+        if (facet::FlowNext() && fit_button("Export everything", {.icon = facet::Icon("upload")})) {
+            widgets::request_export_everything();
         }
         ImGui::EndDisabled();
-        if (facet::FlowNext() && fit_button("Import a bundle", {.icon = facet::Icon("download")})) {
+        if (facet::FlowNext() && fit_button("Import everything", {.icon = facet::Icon("download")})) {
             open_bundle_import(state);
         }
         facet::EndFlow();
+        end_row();
+    }
+
+    if (begin_row(p, "Accounts of this vault",
+                  {.description = "Export some of them to share, as a bundle for this app or as maFiles for SDA. "
+                                  "Import everything reads a bundle as well.",
+                   .keywords = "export bundle samvault mafile share copy"})) {
+        ImGui::BeginDisabled(state.vault.accounts.empty());
+        if (fit_button("Export accounts", {.icon = facet::Icon("upload")})) widgets::request_export_accounts({});
+        ImGui::EndDisabled();
         end_row();
     }
 

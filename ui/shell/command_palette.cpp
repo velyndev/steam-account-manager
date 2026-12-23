@@ -24,6 +24,7 @@ enum class Kind {
     Screen,
     AddAccount,
     ExportAccounts,
+    ExportEverything,
     ImportAccounts,
     RefreshAll,
     Privacy,
@@ -88,8 +89,14 @@ std::vector<Command> build(const app::AppState& app) {
                  .icon = facet::Icon("upload"),
                  .group = "Actions",
                  .disabled = !has_accounts});
+    c.push_back({.kind = Kind::ExportEverything,
+                 .label = "Export everything",
+                 .detail = has_accounts ? std::string("Move to another PC") : std::string("The vault has no accounts"),
+                 .icon = facet::Icon("upload"),
+                 .group = "Actions",
+                 .disabled = !has_accounts});
     c.push_back({.kind = Kind::ImportAccounts,
-                 .label = "Import accounts from a bundle",
+                 .label = "Import everything or a bundle",
                  .icon = facet::Icon("download"),
                  .group = "Actions"});
     const bool can_refresh = can_refresh_all(app);
@@ -144,6 +151,7 @@ void run(app::AppState& app, const Command& cmd) {
         case Kind::Screen: kit::go_to(app, cmd.screen); break;
         case Kind::AddAccount: kit::go_to(app, app::Screen::AddAccount); break;
         case Kind::ExportAccounts: widgets::request_export_accounts({}); break;
+        case Kind::ExportEverything: widgets::request_export_everything(); break;
         case Kind::ImportAccounts: screens::open_bundle_import(app); break;
         case Kind::RefreshAll: refresh_all(app); break;
         case Kind::Privacy: toggle_privacy(app); break;

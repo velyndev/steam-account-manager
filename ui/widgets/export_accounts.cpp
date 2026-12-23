@@ -60,6 +60,11 @@ struct State {
     ExportFormat format = ExportFormat::Bundle;
     std::unordered_set<std::string> ticked;
     core::store::ExportParts parts;
+    // What a bundle carries besides the accounts: the vault's settings and its mailbox, for
+    // moving to another PC (Export everything ticks both).
+    bool settings = false;
+    bool mailbox = false;
+    bool everything = false;  // opened as Export everything: the title says so
     std::string passphrase;
     std::string confirm;
     Phase phase = Phase::Edit;
@@ -68,6 +73,7 @@ struct State {
     std::uint64_t generation = 0;
     std::filesystem::path saved;  // the bundle file, or the folder of the maFiles
     int written = 0;              // accounts in the bundle, or maFiles written
+    int mafiles_written = 0;      // Everything: the maFiles written beside the bundle
     int failed = 0;               // maFiles that could not be written
     std::vector<std::string> problems;
     std::string error;            // why nothing was saved; empty when the last start succeeded
@@ -100,10 +106,14 @@ void reset(State& s) {
     wipe(s.confirm);
     s.ticked.clear();
     s.parts = {};
+    s.settings = false;
+    s.mailbox = false;
+    s.everything = false;
     s.phase = Phase::Edit;
     ++s.generation;
     s.saved.clear();
     s.written = 0;
+    s.mafiles_written = 0;
     s.failed = 0;
     s.problems.clear();
     s.error.clear();
@@ -120,14 +130,17 @@ void close_export(app::AppState&) {
     reset(s);
 }
 
-// "steam-accounts-2026-12-16.samvault" or "steam-maFiles-2026-12-16", from today's date.
+// "steam-accounts-2026-12-16.samvault", "steam-maFiles-2026-12-16" or, for Everything, the
+// folder "steam-account-manager-2026-12-16", from today's date.
 std::wstring dated_name(ExportFormat format) {
     const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm tm{};
     localtime_s(&tm, &now);
     wchar_t buf[64];
-    std::wcsftime(buf, std::size(buf),
-                  format == ExportFormat::Bundle ? L"steam-accounts-%Y-%m-%d.samvault" : L"steam-maFiles-%Y-%m-%d", &tm);
+    const wchar_t* pattern = format == ExportFormat::Bundle     ? L"steam-accounts-%Y-%m-%d.samvault"
+                             : format == ExportFormat::MaFiles  ? L"steam-maFiles-%Y-%m-%d"
+                                                                : L"steam-account-manager-%Y-%m-%d";
+    std::wcsftime(buf, std::size(buf), pattern, &tm);
     return buf;
 }
 
@@ -187,7 +200,7 @@ Rows rows_for(const app::AppState& app, ExportFormat format) {
         if (format == ExportFormat::MaFiles && !a.sda.has_value()) continue;
         rows.accounts.push_back(&a);
         rows.labels.push_back(kit::display_name(app, a));
-        if (format == ExportFormat::Bundle) {
+        if (format != ExportFormat::MaFiles) {
             rows.details.emplace_back(kind_text(a));
         } else {
             rows.details.push_back(a.web.persona_name.empty() || kit::login_hidden(app, a) ? std::string() : a.login);
@@ -220,14 +233,14 @@ std::vector<std::string> ticked_ids(const Rows& rows, const State& s) {
 int visible_rows(ExportFormat format) {
     const facet::Theme& t = facet::T();
     const float display = ImGui::GetMainViewport()->Size.y / facet::Px(1.0F);
-    const float rest = format == ExportFormat::Bundle ? 560.0F : 450.0F;
+    const float rest = format != ExportFormat::MaFiles ? 560.0F : 450.0F;
     return std::clamp(static_cast<int>((display - rest) / t.list.rowHeight), 3, 6);
 }
 
 // Runs on the UI thread once the worker is done; drops the result of an export the dialog no
 // longer shows.
 void finish(std::uint64_t generation, std::filesystem::path saved, int written, int failed,
-            std::vector<std::string> problems, std::string error) {
+            std::vector<std::string> problems, std::string error, int mafiles = 0) {
     State& s = st();
     if (!s.open || generation != s.generation) return;
     if (written == 0 && !error.empty()) {
@@ -238,6 +251,7 @@ void finish(std::uint64_t generation, std::filesystem::path saved, int written, 
     s.phase = Phase::Done;
     s.saved = std::move(saved);
     s.written = written;
+    s.mafiles_written = mafiles;
     s.failed = failed;
     s.problems = std::move(problems);
     s.error.clear();
@@ -245,7 +259,82 @@ void finish(std::uint64_t generation, std::filesystem::path saved, int written, 
     wipe(s.confirm);
 }
 
+// The maFiles of `accounts` into `folder`, each encrypted with `passphrase`; counts what was
+// written and keeps the first problems. Runs on a worker.
+struct MaFileResult {
+    int written = 0;
+    int failed = 0;
+    std::vector<std::string> problems;
+    std::string last_error;
+};
+
+MaFileResult write_mafiles(const std::vector<core::Account>& accounts, const std::filesystem::path& folder,
+                           const crypto::SecureString& passphrase) {
+    MaFileResult r;
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    for (const core::Account& a : accounts) {
+        const auto path = folder / (sanitize_filename(a.login) + ".maFile");
+        std::string err;
+        if (sda::encrypt_and_write_mafile(path, a, passphrase, &err)) {
+            ++r.written;
+        } else {
+            ++r.failed;
+            r.last_error = err;
+            if (r.problems.size() < 3) r.problems.push_back(a.login + ": " + err);
+        }
+    }
+    return r;
+}
+
+// Everything: the bundle and the maFiles in one folder, one worker, one passphrase. The maFiles
+// follow the Authenticator choice, since they are the authenticators.
+void start_everything(app::AppState& app, State& s, const std::vector<std::string>& ids,
+                      const std::filesystem::path& folder, std::uint64_t generation,
+                      std::shared_ptr<crypto::SecureString> passphrase) {
+    const core::store::ExportParts& p = s.parts;
+    const bool with_mailbox = s.mailbox && app.vault.mailbox.configured();
+    auto bundle = std::make_shared<core::Vault>(core::store::export_vault(app.vault, ids, p));
+    if (s.settings) bundle->settings = app.backup_settings_text();
+    if (with_mailbox) bundle->mailbox = app.vault.mailbox;
+    auto mafiles = std::make_shared<std::vector<core::Account>>();
+    if (p.authenticator) {
+        for (const std::string& id : ids) {
+            if (const core::Account* a = app.find_account(id); a != nullptr && a->sda.has_value()) mafiles->push_back(*a);
+        }
+    }
+    SAM_LOG_INFO("export: everything, {} account(s) and {} maFile(s) (settings {}, mailbox {})", ids.size(),
+                 mafiles->size(), s.settings, with_mailbox);
+    const std::filesystem::path file = folder / dated_name(ExportFormat::Bundle);
+    app::AppState* state = &app;
+    app::job_pump::submit_urgent([state, generation, folder, file, bundle, mafiles, passphrase] {
+        const auto t0 = std::chrono::steady_clock::now();
+        std::string error;
+        try {
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            core::store::save_bundle(file, *bundle, *passphrase);
+        } catch (const std::exception& ex) {
+            error = ex.what();
+        }
+        MaFileResult r;
+        if (error.empty() && !mafiles->empty()) r = write_mafiles(*mafiles, folder / L"maFiles", *passphrase);
+        const auto ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+        const int count = error.empty() ? static_cast<int>(bundle->accounts.size()) : 0;
+        if (error.empty()) {
+            SAM_LOG_INFO("export: everything written in {} ms ({} maFile(s), {} failed)", ms, r.written, r.failed);
+        } else {
+            SAM_LOG_WARN("export: bundle not written after {} ms: {}", ms, error);
+        }
+        state->post_ui_callback([generation, folder, count, r, error] {
+            finish(generation, folder, count, r.failed, r.problems, error, r.written);
+        });
+    });
+}
+
 void start(app::AppState& app, State& s, const std::filesystem::path& target) {
+
     const Rows rows = rows_for(app, s.format);
     const std::vector<std::string> ids = ticked_ids(rows, s);
     if (ids.empty()) return;
@@ -258,12 +347,20 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
     auto passphrase = std::make_shared<crypto::SecureString>(crypto::make_secure(s.passphrase));
     app::AppState* state = &app;
 
+    if (s.format == ExportFormat::Everything) {
+        start_everything(app, s, ids, target, generation, passphrase);
+        return;
+    }
     if (s.format == ExportFormat::Bundle) {
         const core::store::ExportParts& p = s.parts;
+        const bool with_mailbox = s.mailbox && app.vault.mailbox.configured();
         SAM_LOG_INFO("export: bundle of {} account(s) (password {}, authenticator {}, recovery code {}, tokens {}, "
-                     "proxy {})",
-                     ids.size(), p.password, p.authenticator, p.recovery_code, p.tokens, p.proxy);
+                     "proxy {}, settings {}, mailbox {})",
+                     ids.size(), p.password, p.authenticator, p.recovery_code, p.tokens, p.proxy, s.settings,
+                     with_mailbox);
         auto bundle = std::make_shared<core::Vault>(core::store::export_vault(app.vault, ids, s.parts));
+        if (s.settings) bundle->settings = app.backup_settings_text();
+        if (with_mailbox) bundle->mailbox = app.vault.mailbox;
         app::job_pump::submit_urgent([state, generation, target, bundle, passphrase] {
             const auto t0 = std::chrono::steady_clock::now();
             std::string error;
@@ -296,23 +393,11 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
     }
     app::job_pump::submit_urgent([state, generation, target, accounts, passphrase] {
         const auto t0 = std::chrono::steady_clock::now();
-        std::error_code ec;
-        std::filesystem::create_directories(target, ec);
-        int written = 0;
-        int failed = 0;
-        std::vector<std::string> problems;
-        std::string last_error;
-        for (const core::Account& a : *accounts) {
-            const auto path = target / (sanitize_filename(a.login) + ".maFile");
-            std::string err;
-            if (sda::encrypt_and_write_mafile(path, a, *passphrase, &err)) {
-                ++written;
-            } else {
-                ++failed;
-                last_error = err;
-                if (problems.size() < 3) problems.push_back(a.login + ": " + err);
-            }
-        }
+        const MaFileResult r = write_mafiles(*accounts, target, *passphrase);
+        const int written = r.written;
+        const int failed = r.failed;
+        const std::vector<std::string> problems = r.problems;
+        const std::string last_error = r.last_error;
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
         SAM_LOG_INFO("export: {} maFile(s) written, {} failed, in {} ms", written, failed, ms);
@@ -346,27 +431,32 @@ void choose_target(app::AppState& app, State& s) {
     platform::file_dialog::Options opts;
     opts.parent = app.main_hwnd;
     const bool bundle = s.format == ExportFormat::Bundle;
+    const ExportFormat format = s.format;
     if (bundle) {
         opts.title = L"Save the bundle";
         opts.default_filename = current_target(s).filename().wstring();
         opts.filters = {{L"Steam Account Manager bundle (*.samvault)", L"*.samvault"}, {L"All files (*.*)", L"*.*"}};
         opts.default_extension = L"samvault";
+    } else if (format == ExportFormat::Everything) {
+        opts.title = L"Choose a folder for the export";
     } else {
         opts.title = L"Choose a folder for the maFiles";
     }
     SAM_LOG_INFO("export: opening the Windows dialog to choose the {}", bundle ? "file" : "folder");
     app::AppState* state = &app;
-    std::thread([state, generation, opts, bundle] {
+    std::thread([state, generation, opts, bundle, format] {
         const platform::file_dialog::Result picked =
             bundle ? platform::file_dialog::save_file(opts) : platform::file_dialog::pick_folder(opts);
         SAM_LOG_INFO("export: the Windows dialog closed, {}", picked.ok ? "a place was chosen" : "nothing chosen");
-        state->post_ui_callback([generation, picked, bundle] {
+        state->post_ui_callback([generation, picked, format] {
             State& s = st();
             if (!s.open || generation != s.choose_generation) return;
             s.choosing = false;
             if (!picked.ok) return;
-            s.target = picked.path;
-            s.target_format = bundle ? ExportFormat::Bundle : ExportFormat::MaFiles;
+            // A folder picked for Everything gets its dated folder inside, so the export never
+            // spills its files into a folder that holds other things.
+            s.target = format == ExportFormat::Everything ? picked.path / dated_name(format) : picked.path;
+            s.target_format = format;
             s.target_chosen = true;
             s.error.clear();
         });
@@ -394,16 +484,20 @@ void save_to_row(app::AppState& app, State& s) {
 }
 
 // What a bundle carries besides the accounts' names and Steam data; the recovery code only
-// with the authenticator.
+// with the authenticator. Settings and Mailbox belong to the vault, for moving to another PC.
 void include_boxes(app::AppState& app, State& s, const std::vector<std::string>& ids) {
     core::store::ExportParts& p = s.parts;
-    bool flags[] = {p.password, p.authenticator, p.authenticator && p.recovery_code, p.tokens, p.proxy};
+    const bool has_mailbox = app.vault.mailbox.configured();
+    bool flags[] = {p.password, p.authenticator, p.authenticator && p.recovery_code, p.tokens, p.proxy,
+                    s.settings,  s.mailbox && has_mailbox};
     const facet::ChoiceItem items[] = {
         {.label = "Password"},
         {.label = "Authenticator"},
         {.label = "Recovery code", .disabled = !p.authenticator},
         {.label = "Sign-in tokens"},
         {.label = "Proxy"},
+        {.label = "Settings"},
+        {.label = "Mailbox", .detail = has_mailbox ? nullptr : "none set up", .disabled = !has_mailbox},
     };
     bool nfa_without_tokens = false;
     if (!p.tokens) {
@@ -414,6 +508,8 @@ void include_boxes(app::AppState& app, State& s, const std::vector<std::string>&
     }
     const char* help = nfa_without_tokens
                            ? "Token-only accounts cannot sign in without their sign-in tokens."
+                       : s.settings || (s.mailbox && has_mailbox)
+                           ? "Settings and the mailbox are for your own other PC: the mailbox holds its app password."
                            : "Sharing accounts? Leave out the recovery code, which can remove the authenticator, and "
                              "your proxy login.";
     if (facet::CheckboxGroup("Include", std::span<bool>(flags), std::span<const facet::ChoiceItem>(items),
@@ -423,13 +519,18 @@ void include_boxes(app::AppState& app, State& s, const std::vector<std::string>&
         if (p.authenticator) p.recovery_code = flags[2];
         p.tokens = flags[3];
         p.proxy = flags[4];
+        s.settings = flags[5];
+        if (has_mailbox) s.mailbox = flags[6];
     }
 }
 
 void footer(app::AppState& app, State& s, int picked) {
     const bool working = s.phase == Phase::Working;
     char label[64];
-    if (s.format == ExportFormat::Bundle) {
+    if (s.format == ExportFormat::Everything) {
+        std::snprintf(label, sizeof(label), picked == 1 ? "Save everything (1 account)" : "Save everything (%s accounts)",
+                      kit::format_count(picked).c_str());
+    } else if (s.format == ExportFormat::Bundle) {
         std::snprintf(label, sizeof(label), picked == 1 ? "Save 1 account to a file" : "Save %s accounts to a file",
                       kit::format_count(picked).c_str());
     } else {
@@ -459,14 +560,21 @@ void draw_edit(app::AppState& app, State& s) {
     const facet::Theme& t = facet::T();
     const bool working = s.phase == Phase::Working;
     ImGui::BeginDisabled(working);
-    static const char* const kFormats[] = {"Bundle for this app", "maFiles for SDA"};
-    int format = static_cast<int>(s.format);
-    if (facet::SegmentedControl("##format", &format, kFormats, {.width = facet::kFill})) {
-        s.format = static_cast<ExportFormat>(format);
-        s.error.clear();
+    // Export everything has one form, so it shows no choice of form.
+    if (s.format != ExportFormat::Everything) {
+        static const char* const kFormats[] = {"Bundle for this app", "maFiles for SDA"};
+        int format = static_cast<int>(s.format);
+        if (facet::SegmentedControl("##format", &format, kFormats, {.width = facet::kFill})) {
+            s.format = static_cast<ExportFormat>(format);
+            s.error.clear();
+        }
+        gap(t.spacing.sm);
     }
-    gap(t.spacing.sm);
-    facet::StyledText(s.format == ExportFormat::Bundle
+    facet::StyledText(s.format == ExportFormat::Everything
+                          ? "One folder for moving to another PC: the bundle with the accounts, the settings and the "
+                            "mailbox, and the maFiles for SDA, all under one passphrase. On the other PC, Import "
+                            "everything reads it."
+                      : s.format == ExportFormat::Bundle
                           ? "One encrypted file for Steam Account Manager on another PC, where Add account, Import "
                             "a bundle reads it. Anyone with the file and its passphrase gets what you include."
                           : "One encrypted .maFile per account, for Steam Desktop Authenticator and the tools that "
@@ -483,7 +591,7 @@ void draw_edit(app::AppState& app, State& s) {
                                    {.placeholder = "Filter accounts",
                                     .checkedFirst = true,
                                     .visibleRows = visible_rows(s.format),
-                                    .emptyText = s.format == ExportFormat::Bundle
+                                    .emptyText = s.format != ExportFormat::MaFiles
                                                      ? "The vault has no accounts to export."
                                                      : "No account in this vault has an authenticator."})) {
         for (std::size_t i = 0; i < n; ++i) {
@@ -495,7 +603,7 @@ void draw_edit(app::AppState& app, State& s) {
         }
     }
     const std::vector<std::string> ids = ticked_ids(rows, s);
-    if (s.format == ExportFormat::Bundle) {
+    if (s.format != ExportFormat::MaFiles) {
         gap(t.spacing.md);
         include_boxes(app, s, ids);
     }
@@ -517,7 +625,10 @@ void draw_edit(app::AppState& app, State& s) {
         gap(t.spacing.md);
         const bool bundle = s.format == ExportFormat::Bundle;
         if (screens::add_account_detail::flow_error(
-                "export-error", bundle ? "The bundle was not saved" : "No maFile was saved",
+                "export-error",
+                bundle ? "The bundle was not saved"
+                : s.format == ExportFormat::Everything ? "Nothing was saved"
+                                                       : "No maFile was saved",
                 bundle ? "The file could not be written there. Choose another place."
                        : "The folder could not be written to. Choose another one.",
                 s.error, "Choose another place")) {
@@ -532,7 +643,24 @@ void draw_edit(app::AppState& app, State& s) {
 void draw_done(State& s, bool* close) {
     const facet::Theme& t = facet::T();
     const std::string where = to_utf8(s.saved.wstring());
-    if (s.format == ExportFormat::Bundle) {
+    if (s.format == ExportFormat::Everything) {
+        std::string title = "Exported " + kit::format_count(s.written) + (s.written == 1 ? " account" : " accounts");
+        if (s.mafiles_written > 0) {
+            title += " and " + kit::format_count(s.mafiles_written) + (s.mafiles_written == 1 ? " maFile" : " maFiles");
+        }
+        std::string message = where;
+        if (s.failed > 0) {
+            message += "\n" + kit::format_count(s.failed) + (s.failed == 1 ? " maFile failed:" : " maFiles failed:");
+            for (const std::string& p : s.problems) message += "\n" + p;
+        }
+        (void)facet::InlineAlert(title.c_str(), nullptr, message.c_str(),
+                                 {.tone = s.failed > 0 ? facet::Tone::Warning : facet::Tone::Success});
+        gap(t.spacing.sm);
+        facet::StyledText("On the other PC: Settings, Vaults and storage, Import everything, then choose this folder "
+                          "(or drop it on the window), with the passphrase. Keep the folder and the passphrase apart.",
+                          {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+    } else if (s.format == ExportFormat::Bundle) {
+
         char title[96];
         std::snprintf(title, sizeof(title), s.written == 1 ? "Exported 1 account" : "Exported %s accounts",
                       kit::format_count(s.written).c_str());
@@ -581,6 +709,14 @@ void request_export_accounts(std::vector<std::string> ids, ExportFormat format) 
     s.open = true;
 }
 
+void request_export_everything() {
+    request_export_accounts({}, ExportFormat::Everything);
+    State& s = st();
+    s.settings = true;
+    s.mailbox = true;
+    s.everything = true;
+}
+
 namespace {
 
 void apply_tick_all(const app::AppState& state, State& s) {
@@ -596,7 +732,7 @@ void draw_export_accounts(app::AppState& state) {
     if (!s.open) return;
     apply_tick_all(state, s);
     const bool working = s.phase == Phase::Working;
-    if (!facet::BeginModal("Export accounts###export-accounts", &s.open,
+    if (!facet::BeginModal(s.everything ? "Export everything###export-accounts" : "Export accounts###export-accounts", &s.open,
                            {.dismissible = !working, .closeButton = !working, .width = kDialogWidth})) {
         if (!s.open) reset(s);
         return;

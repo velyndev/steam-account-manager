@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <facet/core/icons.h>
+#include <facet/widgets/selection.h>
 #include <facet/core/scale.h>
 #include <facet/core/text.h>
 #include <facet/core/theme.h>
@@ -53,8 +54,14 @@ BundleFlow& flow() {
 
 void open_bundle(BundleFlow& f) {
     f.path_error.clear();
-    const std::filesystem::path p(to_wide(trim_path(f.path)));
+    // The folder Export everything wrote counts as its bundle.
+    const std::filesystem::path given(to_wide(trim_path(f.path)));
+    const std::filesystem::path p = core::store::bundle_in(given);
     std::error_code ec;
+    if (p.empty()) {
+        f.path_error = "This folder holds no .samvault file.";
+        return;
+    }
     if (!std::filesystem::is_regular_file(p, ec)) {
         f.path_error = "No file at this path.";
         return;
@@ -156,6 +163,21 @@ void draw_review(app::AppState& state, BundleFlow& f) {
              "keeps its place in the vault.");
         gap(t.spacing.sm);
     }
+    // A bundle from Export everything carries the settings and the mailbox of the PC it came from.
+    const bool has_settings = !d.preview_vault.settings.empty();
+    const bool has_mailbox = d.preview_vault.mailbox.configured();
+    if (has_settings || has_mailbox) {
+        facet::StyledText("Also in this bundle", {.style = facet::TextStyle::Headline});
+        gap(t.spacing.xs);
+        if (has_settings) {
+            facet::Checkbox("Take over its settings (they replace the settings of this vault)", &d.take_settings);
+        }
+        if (has_mailbox) {
+            facet::Checkbox("Take over its mailbox for email codes (it replaces the one set up here)",
+                            &d.take_mailbox);
+        }
+        gap(t.spacing.md);
+    }
     select_all_box("##select", d.rows);
     gap(t.spacing.sm);
     bulk_table("##bundle-rows", d.rows, {.hide_names = state.settings.privacy_mode, .source_header = "Login"});
@@ -188,6 +210,12 @@ void draw_done(app::AppState& state, BundleFlow& f) {
     bulk_header("Bundle imported", d.rows, true);
     bulk_table("##bundle-results", d.rows,
                {.selectable = false, .hide_names = state.settings.privacy_mode, .source_header = "Login"});
+    if (!d.taken.empty()) {
+        gap(t.spacing.sm);
+        std::string taken;
+        for (std::size_t i = 0; i < d.taken.size(); ++i) taken += (i == 0 ? "" : " and the ") + d.taken[i];
+        hint(("Also took over the " + taken + " of the bundle.").c_str());
+    }
     end_step_card();
     begin_commit_bar();
     if (facet::Button("Import another bundle")) {
@@ -283,12 +311,24 @@ void setup_bundle_unlock(app::AppState& state) {
 }
 
 void setup_bundle_preview(app::AppState& state) { seed_preview(state, false); }
+
+// A bundle from Export everything: the settings and a mailbox come along.
+void setup_bundle_everything(app::AppState& state) {
+    seed_preview(state, false);
+    BundleFlow& f = flow();
+    f.dialog.preview_vault.settings = state.backup_settings_text();
+    f.dialog.preview_vault.mailbox.enabled = true;
+    f.dialog.preview_vault.mailbox.host = "imap.example.test";
+    f.dialog.preview_vault.mailbox.username = "codes@example.test";
+    f.dialog.preview_vault.mailbox.password = crypto::make_secure("placeholder");
+}
 void setup_bundle_result(app::AppState& state) { seed_preview(state, true); }
 
 }  // namespace
 SAM_UI_CAPTURE_SCENE(add_bundle, "add-bundle", &setup_bundle, 30)
 SAM_UI_CAPTURE_SCENE(add_bundle_unlock, "add-bundle-unlock", &setup_bundle_unlock, 30)
 SAM_UI_CAPTURE_SCENE(add_bundle_preview, "add-bundle-preview", &setup_bundle_preview, 30)
+SAM_UI_CAPTURE_SCENE(add_bundle_everything, "add-bundle-everything", &setup_bundle_everything, 30)
 SAM_UI_CAPTURE_SCENE(add_bundle_result, "add-bundle-result", &setup_bundle_result, 30)
 #endif
 

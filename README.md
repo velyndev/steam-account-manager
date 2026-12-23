@@ -106,6 +106,13 @@ No installer and no telemetry, and the vaults never leave your machine.
   a selection, the Authenticator, the command palette or Settings > Vaults and storage; a
   bundle is imported through Add account. An import over accounts you already have keeps
   their own password, authenticator, tokens and proxy where the bundle has none.
+- **Move to another PC** in Settings > Vaults and storage: **Export everything** saves one
+  folder with a bundle of every account and all its parts, the groups, the settings and the
+  mailbox, plus the maFiles for SDA, under one passphrase (untick what should stay). **Import
+  everything** reads that folder on the other PC, also when it is dropped on the window, and
+  offers to take over the settings and the mailbox. On a first run, **Import a vault or an
+  export** under the card (or a drop on the window) takes a `vault.bin` from another PC, unlocked
+  with its own master password, or imports an export right after you create the vault.
 
 ### Authenticator
 - Steam Guard codes for every account with an authenticator, with the next code. Filter the

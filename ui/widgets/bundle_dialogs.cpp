@@ -25,6 +25,7 @@
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/secrets.hpp"
+#include "ui/theme.hpp"
 #include "ui/util.hpp"
 
 namespace sam::ui::widgets {
@@ -53,6 +54,9 @@ void reset_import_bundle(ImportBundleState& s) {
     s.unlocking = false;
     ++s.generation;
     s.rows.clear();
+    s.take_settings = true;
+    s.take_mailbox = true;
+    s.taken.clear();
 }
 
 // Why a worker: the key derivation takes a second or more, and the window keeps drawing while it
@@ -112,14 +116,28 @@ void bundle_import(app::AppState& app, ImportBundleState& s) {
     for (const auto& r : s.rows) {
         if (r.checked) ids.push_back(s.preview_vault.accounts[r.payload].id);
     }
+    // Read before the merge, which takes the bundle apart.
+    const std::string settings = s.take_settings ? s.preview_vault.settings : std::string();
+    const bool mailbox = s.take_mailbox && s.preview_vault.mailbox.configured();
+    core::MailboxConfig incoming_mailbox = mailbox ? s.preview_vault.mailbox : core::MailboxConfig{};
+    s.taken.clear();
     try {
         if (ids.size() == s.preview_vault.accounts.size()) {
             core::store::merge_into(app.vault, std::move(s.preview_vault));
         } else {
             core::store::merge_into(app.vault, core::store::subset_vault(s.preview_vault, ids));
         }
+        if (mailbox) {
+            app.vault.mailbox = std::move(incoming_mailbox);
+            app.sync_mailbox();
+            s.taken.push_back("mailbox");
+        }
         app.vault_dirty = true;
         app.flush_pending_save();
+        if (!settings.empty() && app.apply_backup_settings(settings)) {
+            theme::apply_appearance(app.settings, false);
+            s.taken.insert(s.taken.begin(), "settings");
+        }
         for (auto& r : s.rows) {
             if (!r.checked) continue;
             r.note = r.status == RowStatus::Update ? "Replaced the account in the vault." : r.note;

@@ -614,6 +614,18 @@ void setup_edit_notes(app::AppState& state) {
     state.notes_edit_requested = true;
 }
 
+// Export everything from Settings, Vaults and storage, with a mailbox set up so its box can be
+// ticked.
+void setup_export_everything(app::AppState& state) {
+    app::ui_capture::open_demo_vault(state);
+    state.current_screen = app::Screen::Settings;
+    state.vault.mailbox.enabled = true;
+    state.vault.mailbox.host = "imap.example.test";
+    state.vault.mailbox.username = "codes@example.test";
+    state.vault.mailbox.password = crypto::make_secure("placeholder");
+    widgets::request_export_everything();
+}
+
 void setup_bundle_export(app::AppState& state) {
     app::ui_capture::open_demo_vault(state);
     state.current_screen = app::Screen::Accounts;
@@ -629,6 +641,7 @@ SAM_UI_CAPTURE_SCENE(edit_account_mint, "edit-account-mint", &setup_edit_mint, 3
 SAM_UI_CAPTURE_SCENE(edit_account_nfa, "edit-account-nfa", &setup_edit_nfa, 30)
 SAM_UI_CAPTURE_SCENE(edit_notes, "edit-notes", &setup_edit_notes, 30)
 SAM_UI_CAPTURE_SCENE(bundle_export, "bundle-export", &setup_bundle_export, 30)
+SAM_UI_CAPTURE_SCENE(export_everything, "export-everything", &setup_export_everything, 30)
 #endif
 
 }  // namespace sam::ui::screens

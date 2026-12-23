@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <cwctype>
 #include <fstream>
 #include <string>
 #include <unordered_set>
@@ -413,6 +414,10 @@ void to_json(json& j, const Vault& v) {
     j["groups"]         = v.groups;
     j["accounts"]       = v.accounts;
     if (v.mailbox.configured() || v.mailbox.enabled) j["mailbox"] = v.mailbox;
+    if (!v.settings.empty()) {
+        json settings = json::parse(v.settings, nullptr, false);
+        if (settings.is_object()) j["settings"] = std::move(settings);
+    }
 }
 
 void from_json(const json& j, Vault& v) {
@@ -431,6 +436,7 @@ void from_json(const json& j, Vault& v) {
     if (j.contains("mailbox") && j["mailbox"].is_object()) {
         v.mailbox = j.at("mailbox").get<MailboxConfig>();
     }
+    if (j.contains("settings") && j["settings"].is_object()) v.settings = j["settings"].dump();
 }
 
 }  // namespace sam::core
@@ -566,6 +572,25 @@ Vault decrypt_vault(const std::vector<std::uint8_t>& file,
 }
 
 }  // namespace
+
+std::filesystem::path bundle_in(const std::filesystem::path& path) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(path, ec)) return path;
+    std::filesystem::path best;
+    std::filesystem::file_time_type best_time{};
+    for (const auto& e : std::filesystem::directory_iterator(path, ec)) {
+        if (!e.is_regular_file(ec)) continue;
+        std::wstring ext = e.path().extension().wstring();
+        for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
+        if (ext != L".samvault") continue;
+        const auto t = e.last_write_time(ec);
+        if (best.empty() || t > best_time) {
+            best = e.path();
+            best_time = t;
+        }
+    }
+    return best;
+}
 
 bool vault_exists(const std::filesystem::path& path) {
     std::error_code ec;

@@ -120,7 +120,7 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
 // set_switch_hook: what --probe switch does for the scene being captured.
 void (*g_switch_hook)(AppState& state) = nullptr;
 
-enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, Inventory };
+enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, ExportEverything, Inventory };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -261,11 +261,13 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::Export;
             } else if (p == L"export-mafiles") {
                 opt.probe = Probe::ExportMaFiles;
+            } else if (p == L"export-everything") {
+                opt.probe = Probe::ExportEverything;
             } else if (p == L"inventory") {
                 opt.probe = Probe::Inventory;
             } else {
                 error = "--probe takes resize, select, switch, tab, tab-back, unlock, unlock-wrong, cursor, "
-                        "export, export-mafiles or inventory";
+                        "export, export-mafiles, export-everything or inventory";
                 return false;
             }
         } else {
@@ -276,7 +278,7 @@ bool parse_options(Options& opt, std::string& error) {
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
                 "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
-                "export|export-mafiles|inventory]";
+                "export|export-mafiles|export-everything|inventory]";
         return false;
     }
     return true;
@@ -585,6 +587,69 @@ void run_export_probe(AppState& state, Gpu& gpu, const Options& opt, bool mafile
     std::fflush(stdout);
 }
 
+// --probe export-everything: Export everything writes for real into the output folder (every
+// account, every part, the settings and the mailbox). The bundle is read back, and its settings
+// are taken over by a state whose settings were changed, as Import everything does.
+void run_export_everything_probe(AppState& state, Gpu& gpu, const Options& opt) {
+    namespace exp = ui::widgets::export_capture;
+    constexpr const char* kPassphrase = "probe passphrase";
+    state.vault.mailbox.enabled = true;
+    state.vault.mailbox.host = "imap.example.test";
+    state.vault.mailbox.username = "codes@example.test";
+    state.vault.mailbox.password = crypto::make_secure("placeholder");
+    state.settings.sign_in_method = SignInMethod::Driver;
+    state.settings.web_api_key = "PROBEKEY";
+    state.settings.ui_scale = 1.25F;
+    ui::widgets::request_export_everything();
+    exp::set_passphrase(kPassphrase, kPassphrase);
+    render_frame(gpu, state);
+    const std::filesystem::path target = opt.out_dir / L"probe-everything";
+    exp::start(state, target);
+    const ULONGLONG began = GetTickCount64();
+    while (!exp::finished() && GetTickCount64() - began < 60000) render_frame(gpu, state);
+    std::error_code ec;
+    std::filesystem::path file;
+    int mafiles = 0;
+    for (const auto& e : std::filesystem::directory_iterator(target, ec)) {
+        if (e.path().extension() == L".samvault") file = e.path();
+    }
+    for (const auto& e : std::filesystem::directory_iterator(target / L"maFiles", ec)) {
+        mafiles += e.path().extension() == L".maFile" ? 1 : 0;
+    }
+    std::printf("ui-capture: export-everything: folder holds %s and %d maFile(s) in maFiles\n",
+                file.empty() ? "no bundle" : path_utf8(file.filename()).c_str(), mafiles);
+    std::printf("ui-capture: export-everything: the folder resolves to its bundle (as a dropped folder does): %s\n",
+                !file.empty() && core::store::bundle_in(target) == file ? "yes" : "no");
+    try {
+        core::Vault bundle = core::store::load_bundle(file, crypto::make_secure(kPassphrase));
+        int sda = 0, codes = 0, passwords = 0, tokens = 0;
+        for (const core::Account& a : bundle.accounts) {
+            sda += a.sda.has_value() ? 1 : 0;
+            codes += a.sda.has_value() && !a.sda->revocation_code.empty() ? 1 : 0;
+            passwords += a.password.empty() ? 0 : 1;
+            tokens += a.refresh_token.empty() ? 0 : 1;
+        }
+        std::printf("ui-capture: export-everything: bundle holds %zu of %zu account(s): %d password(s), %d "
+                    "authenticator(s), %d recovery code(s), %d with tokens; %zu group(s), %zu tag(s); mailbox %s; "
+                    "settings %zu bytes\n",
+                    bundle.accounts.size(), state.vault.accounts.size(), passwords, sda, codes, tokens,
+                    bundle.groups.size(), bundle.tags.size(), bundle.mailbox.configured() ? "included" : "left out",
+                    bundle.settings.size());
+        state.settings.sign_in_method = SignInMethod::TokenInject;
+        state.settings.web_api_key.clear();
+        state.settings.ui_scale = 1.0F;
+        const bool applied = state.apply_backup_settings(bundle.settings);
+        std::printf("ui-capture: export-everything: settings taken over: %s; sign-in method %s, API key %s, "
+                    "interface size %.2f\n",
+                    applied ? "yes" : "no",
+                    state.settings.sign_in_method == SignInMethod::Driver ? "Driver again" : "still Token",
+                    state.settings.web_api_key == "PROBEKEY" ? "back" : "missing", state.settings.ui_scale);
+    } catch (const std::exception& ex) {
+        std::printf("ui-capture: export-everything: reading the bundle back failed: %s\n", ex.what());
+    }
+    std::fflush(stdout);
+}
+
 void apply_capture_look(const Settings& settings, bool dark) {
     Settings look = settings;
     look.theme_mode = dark ? ThemeMode::Dark : ThemeMode::Light;
@@ -766,6 +831,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                             state.unlocked ? "open" : "still locked");
                 std::fflush(stdout);
             }
+            if (opt.probe == Probe::ExportEverything) run_export_everything_probe(state, gpu, opt);
             if (opt.probe == Probe::Export || opt.probe == Probe::ExportMaFiles) {
                 run_export_probe(state, gpu, opt, opt.probe == Probe::ExportMaFiles);
             }

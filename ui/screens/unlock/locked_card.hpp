@@ -33,6 +33,8 @@ void release();   // lets the work `unlocking` holds run, as a click on the butt
 bool working();   // the card is in its loading state
 void new_vault(const app::AppState& state);
 void data_folder(const app::AppState& state, const char* typed_path);  // the dialog open with a path typed in
+void import_file(const app::AppState& state, const char* typed_path);  // the import dialog with a path typed in
+void pending_export(const app::AppState& state, const char* path);     // an export waits for the vault
 void remembered_fallback(const app::AppState& state, const char* reason);
 }  // namespace capture
 #endif

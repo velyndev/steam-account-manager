@@ -308,6 +308,9 @@ struct AppState {
     std::vector<std::string> pending_info_dat_drops;
     bool pending_info_dat_focus = false;
     std::string pending_bundle_drop;  // the first dropped bundle; empty when none
+    // A vault file, an export or an export folder dropped while the vault is locked: the locked
+    // card's import dialog takes it on a first run. Empty when none.
+    std::string pending_unlock_drop;
 
     // Set by a worker when a refresh_token is exhausted; next frame pops the Add
     // Account wizard on "Full login" with this login prefilled, then clears it.
@@ -339,6 +342,16 @@ struct AppState {
     // Halves of save_settings(); prefer save_settings() unless you know why not.
     void save_global_settings();
     void save_vault_settings();
+    // The vault half of the settings as JSON text, as save_vault_settings writes it, and taking
+    // such text over, as load_vault_settings reads it.
+    std::string vault_settings_text() const;
+    void apply_vault_settings_text(const std::string& text);
+    // The settings an Export everything carries: the vault half and the appearance (theme,
+    // accent, interface size), but nothing tied to this PC (start with Windows, run as
+    // administrator, the remembered master password, the data folder). apply_backup_settings
+    // takes them over and saves them; false when the text is no settings object.
+    std::string backup_settings_text() const;
+    bool apply_backup_settings(const std::string& text);
     // Re-pushes the vault settings that are applied once, not read per-frame.
     void apply_vault_settings_side_effects();
 

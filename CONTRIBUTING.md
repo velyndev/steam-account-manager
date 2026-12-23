@@ -128,6 +128,7 @@ the user sees flicker.
 | `tab-back` | As `tab`, then back to the scene's own category after it settled |
 | `unlock`, `unlock-wrong` | The locked card unlocks the demo vault with the right or a wrong password; the run prints how many frames were drawn while it worked |
 | `cursor` | The mouse rests on the minimize, maximize and close buttons in turn; the run prints the cursor the UI asks for over each |
+| `export-everything` | Export everything writes a real bundle (every account and part, settings, mailbox) into the output folder, reads it back, and takes its settings over into changed settings, as Import everything does; the run prints what the bundle holds and what came back |
 | `inventory` | The Inventory screen's data without Steam: folds made-up assets of three games, keeps the items of a game a later check could not read, writes the catalog and reads it back (also a 2.0.3 file), drops a removed account, parses an inventory page's list of games and market price texts, and marks an account without a saved sign-in; the run prints each result |
 | `export`, `export-mafiles` | Export accounts writes every account of the demo vault into the output folder, leaving out the recovery code and the proxy; the run prints the frames drawn while it worked, then reads the bundle back and imports it over the vault, and prints what each holds |
 

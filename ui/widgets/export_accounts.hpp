@@ -15,10 +15,16 @@
 
 namespace sam::ui::widgets {
 
-enum class ExportFormat { Bundle = 0, MaFiles = 1 };
+// Everything: one dated folder with the bundle (accounts, their parts, settings, mailbox) and a
+// maFiles folder for SDA in it, written in one go under one passphrase (Export everything).
+enum class ExportFormat { Bundle = 0, MaFiles = 1, Everything = 2 };
 
 // Opens the dialog in `format` with the accounts of `ids` ticked; empty ticks every account.
 void request_export_accounts(std::vector<std::string> ids, ExportFormat format = ExportFormat::Bundle);
+// Opens it as Export everything, for moving to another PC: every account with every part, the
+// vault's settings and its mailbox ticked (each can still be unticked), saved as one folder with
+// the bundle and the maFiles.
+void request_export_everything();
 
 // Draws the dialog while it is open. The shell calls it every frame while a vault is unlocked;
 // locking and switching vaults close it.

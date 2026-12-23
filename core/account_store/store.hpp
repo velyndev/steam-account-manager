@@ -50,6 +50,10 @@ void save_bundle(const std::filesystem::path& path,
 Vault load_bundle(const std::filesystem::path& path,
                   const crypto::SecureString& passphrase);
 
+// The bundle an Export everything folder holds (a .samvault at its top level, the newest when
+// there are several); `path` itself when it is a file, empty when the folder has none.
+std::filesystem::path bundle_in(const std::filesystem::path& path);
+
 // A new Vault with only the accounts whose id is in `ids`, plus the Tag entries
 // they reference, so the bundle is self-contained on the receiving side.
 Vault subset_vault(const Vault& source, std::span<const std::string> ids);

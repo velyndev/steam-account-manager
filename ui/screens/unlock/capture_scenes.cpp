@@ -48,6 +48,18 @@ void setup_first_run(AppState& state) {
     card::reset(state);
 }
 
+// The import dialog with an export typed in: the path does not exist in the capture, so the
+// dialog shows its check.
+void setup_first_run_import(AppState& state) {
+    setup_first_run(state);
+    card::import_file(state, "C:\\Users\\Demo\\Documents\\steam-accounts-2026-12-23.samvault");
+}
+
+void setup_first_run_export(AppState& state) {
+    setup_first_run(state);
+    card::pending_export(state, "C:\\Users\\Demo\\Documents\\steam-accounts-2026-12-23.samvault");
+}
+
 void setup_new_vault(AppState& state) {
     sam::app::ui_capture::select_demo_vault(state);
     card::new_vault(state);
@@ -71,6 +83,8 @@ SAM_UI_CAPTURE_SCENE(unlock_single, "unlock-single", &setup_single, 30)
 SAM_UI_CAPTURE_SCENE(unlock_wrong_password, "unlock-wrong-password", &setup_wrong_password, 30)
 SAM_UI_CAPTURE_SCENE(unlock_unlocking, "unlock-unlocking", &setup_unlocking, 30)
 SAM_UI_CAPTURE_SCENE(unlock_first_run, "unlock-first-run", &setup_first_run, 30)
+SAM_UI_CAPTURE_SCENE(unlock_first_run_import, "unlock-first-run-import", &setup_first_run_import, 30)
+SAM_UI_CAPTURE_SCENE(unlock_first_run_export, "unlock-first-run-export", &setup_first_run_export, 30)
 SAM_UI_CAPTURE_SCENE(unlock_new_vault, "unlock-new-vault", &setup_new_vault, 30)
 SAM_UI_CAPTURE_SCENE(unlock_data_folder, "unlock-data-folder", &setup_data_folder, 30)
 SAM_UI_CAPTURE_SCENE(unlock_remembered_fallback, "unlock-remembered-fallback", &setup_remembered_fallback, 30)

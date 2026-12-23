@@ -199,8 +199,35 @@ void scan_directory(const std::wstring& dir_w,
     }
 }
 
+// A dropped path the locked first-run card can import: an export (.samvault), a vault file
+// (vault.bin), or a folder holding either.
+bool importable_while_locked(const std::wstring& path) {
+    std::error_code ec;
+    if (std::filesystem::is_directory(path, ec)) {
+        return !sam::core::store::bundle_in(path).empty() ||
+               sam::core::store::vault_exists(std::filesystem::path(path) / L"vault.bin");
+    }
+    return has_extension(path, L".samvault") || sam::core::store::vault_exists(path);
+}
+
 void handle_dropped_files(HDROP hdrop) {
     if (!g_state) { DragFinish(hdrop); return; }
+
+    if (!g_state->unlocked) {
+        std::wstring picked;
+        const UINT n = DragQueryFileW(hdrop, 0xFFFFFFFFu, nullptr, 0);
+        for (UINT i = 0; i < n && picked.empty(); ++i) {
+            const UINT len = DragQueryFileW(hdrop, i, nullptr, 0);
+            std::wstring path(len, L'\0');
+            DragQueryFileW(hdrop, i, path.data(), len + 1);
+            if (importable_while_locked(path)) picked = std::move(path);
+        }
+        DragFinish(hdrop);
+        if (picked.empty()) return;
+        std::lock_guard lk(g_state->drop_mutex);
+        g_state->pending_unlock_drop = sam::ui::to_utf8(picked);
+        return;
+    }
 
     std::vector<std::string> mafiles;
     std::vector<std::string> info_dat;
@@ -214,6 +241,12 @@ void handle_dropped_files(HDROP hdrop) {
 
         std::error_code ec;
         if (std::filesystem::is_directory(path, ec)) {
+            // The folder Export everything wrote: its bundle carries the authenticators of its
+            // maFiles folder too, so the bundle is what gets imported.
+            if (const auto inside = sam::core::store::bundle_in(path); !inside.empty()) {
+                if (bundle.empty()) bundle = sam::ui::to_utf8(inside.wstring());
+                continue;
+            }
             scan_directory(path, mafiles, info_dat);
             continue;
         }
