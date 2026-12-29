@@ -143,12 +143,19 @@ std::optional<std::string> extract_cookie(const std::string& set_cookie_value,
     return set_cookie_value.substr(value_start, semi - value_start);
 }
 
-}  // namespace
+// One per-domain token-transfer endpoint from `jwt/finalizelogin`. `auth`/`nonce`
+// are single-use and short-lived.
+struct TransferTarget {
+    std::string url;
+    std::string nonce;
+    std::string auth;
+};
 
+// The `nonce` posted is the refresh_token, not the access_token (latter returns
+// "Access is denied").
 bool finalize_login_targets(std::uint64_t steam_id_64,
                             const crypto::SecureString& refresh_token,
                             const std::string& session_id,
-                            const std::string& redir,
                             std::vector<TransferTarget>& out_targets) {
     out_targets.clear();
     if (steam_id_64 == 0 || refresh_token.empty() || session_id.empty()) {
@@ -169,7 +176,7 @@ bool finalize_login_targets(std::uint64_t steam_id_64,
                             "login.steampowered.com", "/", true, false});
     fin.body = "nonce=" + http::url_encode(rt) +
                "&sessionid=" + http::url_encode(session_id) +
-               "&redir=" + http::url_encode(redir);
+               "&redir=" + http::url_encode("https://steamcommunity.com/login/home/?goto=");
 
     SAM_LOG_INFO("finalize_login_targets: POST finalizelogin");
     const auto fin_resp = http::request(fin);
@@ -208,47 +215,79 @@ bool finalize_login_targets(std::uint64_t steam_id_64,
     return !out_targets.empty();
 }
 
+// Empty when the site refuses.
+std::string request_login_cookie(const TransferTarget& t, std::uint64_t steam_id_64) {
+    http::Request st;
+    st.method = http::Method::Post;
+    st.url = t.url;
+    st.headers["Content-Type"] = "application/x-www-form-urlencoded";
+    st.follow_redirects = false;
+    st.body = "nonce=" + http::url_encode(t.nonce) +
+              "&auth="  + http::url_encode(t.auth)  +
+              "&steamID=" + std::to_string(steam_id_64);
+
+    SAM_LOG_INFO("transfer_login: POST {}", t.url);
+    const auto st_resp = http::request(st);
+    SAM_LOG_INFO("transfer_login: settoken status={} cookies={}",
+                 st_resp.status, st_resp.set_cookies.size());
+
+    for (const auto& sc : st_resp.set_cookies) {
+        if (auto v = extract_cookie(sc, "steamLoginSecure")) {
+            if (!v->empty()) {
+                SAM_LOG_INFO("transfer_login: got steamLoginSecure ({} chars)", v->size());
+                return *v;
+            }
+        }
+    }
+    return {};
+}
+
+}  // namespace
+
 bool transfer_login(std::uint64_t steam_id_64,
                     const crypto::SecureString& refresh_token,
                     const std::string& session_id,
                     std::string& out_cookie) {
     std::vector<TransferTarget> targets;
-    if (!finalize_login_targets(steam_id_64, refresh_token, session_id,
-                                "https://steamcommunity.com/login/home/?goto=", targets)) {
-        return false;
-    }
+    if (!finalize_login_targets(steam_id_64, refresh_token, session_id, targets)) return false;
 
     for (const auto& t : targets) {
         if (t.url.find("steamcommunity.com") == std::string::npos) continue;
-
-        http::Request st;
-        st.method = http::Method::Post;
-        st.url = t.url;
-        st.headers["Content-Type"] = "application/x-www-form-urlencoded";
-        st.follow_redirects = false;
-        st.body = "nonce=" + http::url_encode(t.nonce) +
-                  "&auth="  + http::url_encode(t.auth)  +
-                  "&steamID=" + std::to_string(steam_id_64);
-
-        SAM_LOG_INFO("transfer_login: POST {}", t.url);
-        const auto st_resp = http::request(st);
-        SAM_LOG_INFO("transfer_login: settoken status={} cookies={}",
-                     st_resp.status, st_resp.set_cookies.size());
-
-        for (const auto& sc : st_resp.set_cookies) {
-            if (auto v = extract_cookie(sc, "steamLoginSecure")) {
-                if (!v->empty()) {
-                    out_cookie = *v;
-                    SAM_LOG_INFO("transfer_login: got steamLoginSecure ({} chars)",
-                                 out_cookie.size());
-                    return true;
-                }
-            }
+        if (auto cookie = request_login_cookie(t, steam_id_64); !cookie.empty()) {
+            out_cookie = std::move(cookie);
+            return true;
         }
     }
 
     SAM_LOG_WARN("transfer_login: no steamLoginSecure cookie found in settoken responses");
     return false;
+}
+
+std::vector<SiteLogin> site_logins(std::uint64_t steam_id_64,
+                                   const crypto::SecureString& refresh_token,
+                                   const std::string& session_id) {
+    std::vector<SiteLogin> out;
+    std::vector<TransferTarget> targets;
+    if (!finalize_login_targets(steam_id_64, refresh_token, session_id, targets)) return out;
+
+    constexpr std::string_view kScheme = "https://";
+    for (const auto& t : targets) {
+        if (!t.url.starts_with(kScheme)) continue;
+        SiteLogin site;
+        site.host = t.url.substr(kScheme.size(), t.url.find('/', kScheme.size()) - kScheme.size());
+        site.cookie = request_login_cookie(t, steam_id_64);
+        if (site.cookie.empty()) {
+            SAM_LOG_WARN("site_logins: {} gave no login cookie", site.host);
+            continue;
+        }
+        // "<steamid>%7C%7C<jwt>"
+        const auto jwt = site.cookie.rfind("%7C");
+        if (jwt != std::string::npos) {
+            site.expires = jwt_expiry(crypto::make_secure(site.cookie.substr(jwt + 3)));
+        }
+        out.push_back(std::move(site));
+    }
+    return out;
 }
 
 bool refresh_access_token(core::Account& a) {

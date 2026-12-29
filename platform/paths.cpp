@@ -5,6 +5,7 @@
 #include <cwctype>
 #include <span>
 #include <string>
+#include <vector>
 #include <system_error>
 
 #include <windows.h>
@@ -351,7 +352,23 @@ void migrate_data_layout() {
 
 void sweep_browser_cache() {
     std::error_code ec;
-    std::filesystem::remove_all(browser_cache_dir(), ec);
+    std::vector<std::filesystem::path> found;
+    for (const auto& entry : std::filesystem::directory_iterator(browser_cache_dir(), ec)) {
+        found.push_back(entry.path());
+    }
+    for (const auto& path : found) {
+        // Windows does not rename a folder with open files in it, so this finds the open windows.
+        auto closed = path;
+        if (path.extension() != L".old") {
+            closed += L".old";
+            std::filesystem::rename(path, closed, ec);
+            if (ec) continue;
+        }
+        // Browsers nest files deeper than the 260 characters an ordinary path may have, and one
+        // of those would stop the deletion.
+        const std::wstring whole = std::filesystem::path(closed).make_preferred().wstring();
+        std::filesystem::remove_all(whole.starts_with(L"\\\\") ? whole : L"\\\\?\\" + whole, ec);
+    }
 }
 
 void set_active_vault_id(const std::string& id) { g_active_vault_id = id; }

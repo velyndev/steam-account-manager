@@ -9262,8 +9262,13 @@ msgstr "{account} 계정을 격리된 브라우저 창에서 열었습니다"
 
 #. message
 #: app/app_state_login.cpp
-msgid "Opened {account} in the default browser, because an isolated window could not be started."
-msgstr "격리된 창을 시작할 수 없어 {account} 계정을 기본 브라우저에서 열었습니다."
+msgid "No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, Vivaldi or Opera."
+msgstr "{account} 계정을 열 수 있는 브라우저를 찾을 수 없습니다. Edge, Chrome, Brave, Vivaldi 또는 Opera를 설치하세요."
+
+#. message
+#: app/app_state_login.cpp
+msgid "The browser did not accept the sign-in of {account}. Close its window and try again."
+msgstr "브라우저가 {account} 계정의 로그인을 받아들이지 않았습니다. 해당 창을 닫고 다시 시도하세요."
 
 #. message
 #: app/app_state_refresh.cpp
@@ -9744,7 +9749,6 @@ msgstr "보관함이 가득 찼습니다."
 
 #. message
 #: core/cs2_gc/cs2_gc_client.cpp
-#: core/steam_login/browser_login.cpp
 msgid "Signing in to Steam"
 msgstr "Steam에 로그인하는 중"
 

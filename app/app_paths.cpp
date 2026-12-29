@@ -57,12 +57,6 @@ std::filesystem::path cs2_730_template_dir() {
 std::filesystem::path userdata_template_dir() {
     return platform::resources_dir() / "userdata_template";
 }
-std::filesystem::path browser_login_html_path() {
-    return platform::browser_cache_dir() / "login.html";
-}
-std::filesystem::path browser_profile_dir() {
-    return platform::browser_cache_dir() / "profile";
-}
 std::filesystem::path log_dir()       { return platform::log_dir(); }
 
 bool run_as_admin_hint() {

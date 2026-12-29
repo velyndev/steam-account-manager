@@ -26,10 +26,6 @@ std::filesystem::path cs2_video_template_path();
 std::filesystem::path cs2_730_template_dir();
 // Snapshot of a picked userdata/<id> folder, holding its appid folders only.
 std::filesystem::path userdata_template_dir();
-// Scratch sign-in page, overwritten per use.
-std::filesystem::path browser_login_html_path();
-// Isolated profile dir for the "open in browser" feature.
-std::filesystem::path browser_profile_dir();
 std::filesystem::path log_dir();
 
 // Settings::run_as_admin, read straight off disk. wWinMain decides whether to self-elevate

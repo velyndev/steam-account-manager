@@ -1,20 +1,35 @@
 #include "platform/browser.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cwctype>
+#include <filesystem>
+#include <iterator>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <system_error>
 
 #include <windows.h>
-#include <shellapi.h>
+#include <shlwapi.h>
 
-#include "platform/registry.hpp"
+#include <nlohmann/json.hpp>
+
+#include "platform/devtools.hpp"
+#include "platform/paths.hpp"
 
 namespace sam::platform {
 
 namespace {
 
-enum class BrowserKind { Unknown, Chromium, Firefox };
+using json = nlohmann::json;
+
+// Chromium browsers, which all take the same switches. Edge first: it comes with Windows.
+constexpr const wchar_t* kBrowsers[] = {L"msedge.exe", L"chrome.exe",  L"brave.exe",
+                                        L"vivaldi.exe", L"opera.exe"};
+
+constexpr auto kStartLimit = std::chrono::seconds(20);
 
 std::wstring to_lower(std::wstring s) {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -22,109 +37,120 @@ std::wstring to_lower(std::wstring s) {
     return s;
 }
 
-std::optional<std::wstring> read_reg_sz(HKEY root, const std::wstring& subkey,
-                                        const wchar_t* value_name = nullptr) {
+// Asks Windows instead of reading its registry keys: Windows 11 26H2 moved the choice from
+// UserChoice to UserChoiceLatest and leaves the old key empty.
+std::filesystem::path default_browser() {
     WCHAR buf[2048];
-    DWORD cb = sizeof(buf);
-    const LSTATUS st = RegGetValueW(root, subkey.c_str(), value_name,
-                                    RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr, buf, &cb);
-    if (st != ERROR_SUCCESS) return std::nullopt;
-    return std::wstring(buf);
-}
-
-std::optional<std::wstring> default_https_progid() {
-    return registry::read_string_hkcu(
-        L"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice",
-        L"ProgId");
-}
-
-std::optional<std::wstring> progid_open_command(const std::wstring& progid) {
-    return read_reg_sz(HKEY_CLASSES_ROOT, progid + L"\\shell\\open\\command");
-}
-
-std::optional<std::wstring> app_path_exe(const std::wstring& exe) {
-    const std::wstring sub = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe;
-    if (auto p = read_reg_sz(HKEY_LOCAL_MACHINE, sub)) return p;
-    return read_reg_sz(HKEY_CURRENT_USER, sub);
-}
-
-std::wstring exe_from_command(const std::wstring& cmd) {
-    if (cmd.empty()) return {};
-    if (cmd.front() == L'"') {
-        const auto end = cmd.find(L'"', 1);
-        return end == std::wstring::npos ? std::wstring{} : cmd.substr(1, end - 1);
+    DWORD len = static_cast<DWORD>(std::size(buf));
+    if (FAILED(AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, L"https", nullptr, buf, &len))) {
+        return {};
     }
-    const auto sp = cmd.find(L' ');
-    return sp == std::wstring::npos ? cmd : cmd.substr(0, sp);
+    return buf;
 }
 
-struct DefaultBrowser {
-    std::wstring exe;
-    BrowserKind kind = BrowserKind::Unknown;
-};
-
-DefaultBrowser resolve_default_browser() {
-    DefaultBrowser out;
-    const auto progid = default_https_progid();
-    if (!progid) return out;
-    if (auto cmd = progid_open_command(*progid)) out.exe = exe_from_command(*cmd);
-
-    const std::wstring id = to_lower(*progid) + L"|" + to_lower(out.exe);
-    auto has = [&](const wchar_t* s) { return id.find(s) != std::wstring::npos; };
-
-    const wchar_t* exe_name = nullptr;
-    if (has(L"firefox")) {
-        out.kind = BrowserKind::Firefox;
-        exe_name = L"firefox.exe";
-    } else if (has(L"msedge") || has(L"edge")) {
-        out.kind = BrowserKind::Chromium;
-        exe_name = L"msedge.exe";
-    } else if (has(L"chrome")) {
-        out.kind = BrowserKind::Chromium;
-        exe_name = L"chrome.exe";
-    } else if (has(L"brave")) {
-        out.kind = BrowserKind::Chromium;
-        exe_name = L"brave.exe";
-    } else if (has(L"vivaldi")) {
-        out.kind = BrowserKind::Chromium;
-        exe_name = L"vivaldi.exe";
-    } else if (has(L"opera")) {
-        out.kind = BrowserKind::Chromium;
-        exe_name = L"opera.exe";
+std::filesystem::path installed_browser(const std::wstring& exe) {
+    const std::wstring key = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + exe;
+    for (const HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+        WCHAR buf[2048];
+        DWORD size = sizeof(buf);
+        if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, nullptr,
+                         buf, &size) != ERROR_SUCCESS) {
+            continue;
+        }
+        std::wstring path = buf;
+        std::erase(path, L'"');
+        std::error_code ec;
+        if (std::filesystem::exists(path, ec)) return path;
     }
-
-    if (out.exe.empty() && exe_name != nullptr) {
-        if (auto p = app_path_exe(exe_name)) out.exe = *p;
-    }
-    return out;
+    return {};
 }
 
-bool shell_open(const std::wstring& file, const std::wstring& params) {
-    const HINSTANCE rc = ShellExecuteW(nullptr, L"open", file.c_str(),
-                                       params.empty() ? nullptr : params.c_str(),
-                                       nullptr, SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(rc) > 32;
+std::filesystem::path find_browser() {
+    const auto chosen = default_browser();
+    const std::wstring name = to_lower(chosen.filename().wstring());
+    if (std::find(std::begin(kBrowsers), std::end(kBrowsers), name) != std::end(kBrowsers)) return chosen;
+    for (const wchar_t* exe : kBrowsers) {
+        if (auto path = installed_browser(exe); !path.empty()) return path;
+    }
+    return {};
+}
+
+bool start(const std::filesystem::path& exe, const std::filesystem::path& profile, int port) {
+    std::wstring command = L"\"" + exe.wstring() + L"\" --user-data-dir=\"" + profile.wstring() +
+                           L"\" --remote-debugging-port=" + std::to_wstring(port) +
+                           L" --no-first-run --no-default-browser-check about:blank";
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                        exe.parent_path().c_str(), &si, &pi)) {
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
+bool place_cookies(DevTools& browser, const std::vector<LoginCookie>& cookies) {
+    json list = json::array();
+    for (const auto& c : cookies) {
+        // The flags Steam sets itself. An address instead of a domain keeps it to that one host.
+        json entry = {{"url", "https://" + c.host + "/"}, {"name", c.name},    {"value", c.value},
+                      {"path", "/"},                      {"secure", true},    {"httpOnly", true},
+                      {"sameSite", "None"}};
+        if (c.expires_unix != 0) entry["expires"] = c.expires_unix;
+        list.push_back(std::move(entry));
+    }
+    return browser.call("Storage.setCookies", {{"cookies", std::move(list)}}).has_value();
+}
+
+std::string first_tab(DevTools& browser) {
+    const auto targets = browser.call("Target.getTargets", json::object());
+    if (!targets || !targets->contains("targetInfos")) return {};
+    for (const auto& t : (*targets)["targetInfos"]) {
+        if (t.value("type", "") == "page") return t.value("targetId", "");
+    }
+    return {};
+}
+
+bool show(DevTools& browser, const std::string& tab, const std::string& url) {
+    const auto attached = browser.call("Target.attachToTarget", {{"targetId", tab}, {"flatten", true}});
+    if (!attached) return false;
+    const std::string session = attached->value("sessionId", "");
+    if (session.empty() || !browser.call("Page.navigate", {{"url", url}}, session)) return false;
+    browser.call("Page.bringToFront", json::object(), session);
+    return true;
 }
 
 }  // namespace
 
-bool open_isolated_window(const std::wstring& url, const std::wstring& profile_dir) {
-    const DefaultBrowser b = resolve_default_browser();
-    if (!b.exe.empty() && b.kind != BrowserKind::Unknown) {
-        std::wstring params;
-        if (b.kind == BrowserKind::Chromium) {
+SignedInWindow open_signed_in_window(const std::string& url, const std::vector<LoginCookie>& cookies,
+                                     const std::function<bool()>& pause) {
+    const auto exe = find_browser();
+    const int port = free_local_port();
+    if (exe.empty() || port == 0) return SignedInWindow::NoBrowser;
 
-            params = L"--user-data-dir=\"" + profile_dir + L"\""
-                     L" --no-first-run --no-default-browser-check"
-                     L" \"" + url + L"\"";
-        } else {
-            params = L"-profile \"" + profile_dir + L"\" \"" + url + L"\"";
-        }
-        if (shell_open(b.exe, params)) return true;
+    // One at a time: until its browser holds the folder open, the sweep would take a new profile
+    // for a closed one.
+    static std::mutex mutex;
+    const std::scoped_lock lock(mutex);
+    sweep_browser_cache();
+    const auto profile = browser_cache_dir() / std::to_wstring(GetTickCount64());
+    std::error_code ec;
+    std::filesystem::create_directories(profile, ec);
+    if (ec || !start(exe, profile, port)) return SignedInWindow::NoBrowser;
+
+    const auto end = std::chrono::steady_clock::now() + kStartLimit;
+    std::unique_ptr<DevTools> browser;
+    std::string tab;
+    while (std::chrono::steady_clock::now() < end) {
+        if (!browser) browser = DevTools::connect(port);
+        if (browser) tab = first_tab(*browser);
+        if (!tab.empty()) break;
+        if (!pause()) return SignedInWindow::Refused;
     }
-
-    shell_open(url, L"");
-    return false;
+    if (tab.empty() || !place_cookies(*browser, cookies)) return SignedInWindow::Refused;
+    return show(*browser, tab, url) ? SignedInWindow::Opened : SignedInWindow::Refused;
 }
 
 }  // namespace sam::platform

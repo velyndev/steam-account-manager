@@ -448,10 +448,9 @@ struct AppState {
     // toasts the result. The two folder modes copy on a worker; failures toast a warning.
     void apply_cs2_video_config(const core::Account& a);
 
-    // Signs the default browser in to `a` and opens its profile in a private
-    // window. Mints a fresh web session from the stored refresh_token (relogging
-    // in if needed), hands the token-transfer target to the browser via a local
-    // launcher page. No-op for NFA accounts.
+    // Opens the Steam profile of `a` in a browser window of its own, signed in. Mints a
+    // fresh web session from the stored refresh_token (relogging in if needed) and
+    // places its cookies in the new window. No-op for NFA accounts.
     void open_account_in_browser(const core::Account& a);
 
     // Staggered bulk refresh: one outer job walks `ids` and posts

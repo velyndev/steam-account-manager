@@ -9538,8 +9538,13 @@ msgstr "Відкрито в ізольованому вікні браузера
 
 #. message
 #: app/app_state_login.cpp
-msgid "Opened {account} in the default browser, because an isolated window could not be started."
-msgstr "Відкрито в типовому браузері, бо ізольоване вікно не вдалося запустити: {account}."
+msgid "No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, Vivaldi or Opera."
+msgstr "Не знайдено браузера, у якому можна відкрити {account}. Установіть Edge, Chrome, Brave, Vivaldi або Opera."
+
+#. message
+#: app/app_state_login.cpp
+msgid "The browser did not accept the sign-in of {account}. Close its window and try again."
+msgstr "Браузер не прийняв вхід {account}. Закрийте його вікно та спробуйте ще раз."
 
 #. message
 #: app/app_state_refresh.cpp
@@ -10030,7 +10035,6 @@ msgstr "Інвентар заповнений."
 
 #. message
 #: core/cs2_gc/cs2_gc_client.cpp
-#: core/steam_login/browser_login.cpp
 msgid "Signing in to Steam"
 msgstr "Вхід у Steam"
 

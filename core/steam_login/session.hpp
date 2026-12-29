@@ -33,24 +33,6 @@ bool needs_refresh(const core::Account& account, int safety_seconds = 300);
 // Refreshes the access token from the stored refresh token. Caller saves the vault.
 bool refresh_access_token(core::Account& account);
 
-// One per-domain token-transfer endpoint from `jwt/finalizelogin`. `auth`/`nonce`
-// are single-use and short-lived.
-struct TransferTarget {
-    std::string url;
-    std::string nonce;
-    std::string auth;
-};
-
-// Runs only the `jwt/finalizelogin` step, returning every per-domain transfer
-// target. `redir` is where Steam sends the browser after the transfer. The
-// `nonce` posted is the refresh_token, not the access_token (latter returns
-// "Access is denied").
-bool finalize_login_targets(std::uint64_t steam_id_64,
-                            const crypto::SecureString& refresh_token,
-                            const std::string& session_id,
-                            const std::string& redir,
-                            std::vector<TransferTarget>& out_targets);
-
 // Exchanges a refresh_token for a community-valid steamLoginSecure cookie via
 // `jwt/finalizelogin` + `settoken`. The finalizelogin `nonce` is the
 // refresh_token; the access_token returns "Access is denied (15)".
@@ -58,5 +40,18 @@ bool transfer_login(std::uint64_t steam_id_64,
                     const crypto::SecureString& refresh_token,
                     const std::string& session_id,
                     std::string& out_cookie);
+
+// steamLoginSecure of one Steam site, such as "store.steampowered.com".
+struct SiteLogin {
+    std::string host;
+    std::string cookie;
+    std::int64_t expires = 0;  // 0 if unknown
+};
+
+// The same exchange for every site Steam signs a browser in to: community, store, help, checkout.
+// Sites that refuse are left out.
+std::vector<SiteLogin> site_logins(std::uint64_t steam_id_64,
+                                   const crypto::SecureString& refresh_token,
+                                   const std::string& session_id);
 
 }  // namespace sam::steam_login

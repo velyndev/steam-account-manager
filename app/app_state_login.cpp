@@ -1,9 +1,9 @@
 #include "app/app_state.hpp"
 #include "app/app_state_internal.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,10 +14,8 @@
 #include "core/cs2_config/video_config.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
-#include "core/http/url.hpp"
 #include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
-#include "core/steam_login/browser_login.hpp"
 #include "core/steam_login/mobile_auth.hpp"
 #include "core/steam_login/session.hpp"
 #include "platform/browser.hpp"
@@ -267,60 +265,48 @@ void AppState::open_account_in_browser(const core::Account& a) {
             }
         }
 
-        const std::string profile_url =
-            "https://steamcommunity.com/profiles/" + std::to_string(sid64);
-        const std::string redir = "https://steamcommunity.com/login/home/?goto=" +
-            http::url_encode("profiles/" + std::to_string(sid64));
-
-        auto build_targets = [&](std::vector<steam_login::TransferTarget>& out) {
-            return steam_login::finalize_login_targets(
-                creds.steam_id_64, creds.refresh_token, creds.session_id, redir, out);
+        auto sites = steam_login::site_logins(sid64, creds.refresh_token, creds.session_id);
+        const auto community = [&sites] {
+            return std::find_if(sites.begin(), sites.end(), [](const steam_login::SiteLogin& s) {
+                return s.host == "steamcommunity.com";
+            });
         };
-
-        std::vector<steam_login::TransferTarget> targets;
-        if (!build_targets(targets)) {
-
+        if (community() == sites.end()) {
             std::string err;
-            if (auto_relogin(aid, creds, &err)) build_targets(targets);
-        }
-
-        bool ready = false;
-        if (!targets.empty()) {
-            const std::string html =
-                steam_login::build_login_html(targets, sid64, profile_url);
-            if (!html.empty()) {
-                std::error_code mkec;
-                std::filesystem::create_directories(
-                    browser_login_html_path().parent_path(), mkec);
-                std::ofstream f(browser_login_html_path(), std::ios::binary | std::ios::trunc);
-                if (f) {
-                    f.write(html.data(), static_cast<std::streamsize>(html.size()));
-                    ready = static_cast<bool>(f);
-                }
+            if (auto_relogin(aid, creds, &err)) {
+                sites = steam_login::site_logins(sid64, creds.refresh_token, creds.session_id);
             }
         }
-        if (!ready) {
+
+        const bool ready = community() != sites.end();
+        if (ready) creds.steam_login_secure = crypto::make_secure(community()->cookie);
+
+        post_ui_callback([this, aid, rt = creds.refresh_token, at = creds.access_token,
+                          ls = creds.steam_login_secure, ses = creds.session_id,
+                          exp = creds.access_token_expires]() mutable {
+            auto* acc = find_account(aid);
+            if (acc == nullptr) return;
+            if (!rt.empty()) acc->refresh_token = std::move(rt);
+            if (!at.empty()) { acc->access_token = std::move(at); acc->access_token_expires = exp; }
+            if (!ls.empty()) acc->steam_login_secure = std::move(ls);
+            if (!ses.empty()) acc->session_id = std::move(ses);
+            vault_dirty = true;
+            save_vault_if_dirty();
+        });
+
+        auto window = platform::SignedInWindow::Refused;
+        if (ready) {
+            std::vector<platform::LoginCookie> cookies;
+            for (const auto& s : sites) cookies.push_back({s.host, "steamLoginSecure", s.cookie, s.expires});
+            window = platform::open_signed_in_window(
+                "https://steamcommunity.com/profiles/" + std::to_string(sid64), cookies,
+                [] { return job_pump::interruptible_sleep(std::chrono::milliseconds(100)); });
+            SAM_LOG_INFO("browser-login: {} site(s), window result {}", sites.size(), static_cast<int>(window));
+        } else {
             SAM_LOG_WARN("browser-login: could not mint a web session for '{}'", login_name);
         }
 
-        crypto::SecureString rt = creds.refresh_token;
-        crypto::SecureString at = creds.access_token;
-        crypto::SecureString ls = creds.steam_login_secure;
-        std::string ses = creds.session_id;
-        const std::int64_t exp = creds.access_token_expires;
-
-        post_ui_callback([this, aid, login_name, ready,
-                          rt = std::move(rt), at = std::move(at), ls = std::move(ls),
-                          ses = std::move(ses), exp]() mutable {
-            if (auto* acc = find_account(aid)) {
-                if (!rt.empty()) acc->refresh_token = std::move(rt);
-                if (!at.empty()) { acc->access_token = std::move(at); acc->access_token_expires = exp; }
-                if (!ls.empty()) acc->steam_login_secure = std::move(ls);
-                if (!ses.empty()) acc->session_id = std::move(ses);
-                vault_dirty = true;
-                save_vault_if_dirty();
-            }
-
+        post_ui_callback([this, aid, login_name, ready, window]() {
             const auto now = std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
             ui::widgets::ToastItem t;
@@ -335,16 +321,20 @@ void AppState::open_account_in_browser(const core::Account& a) {
                 return;
             }
 
-            std::error_code ec;
-            std::filesystem::create_directories(browser_profile_dir(), ec);
-            const std::wstring url = L"file:///" + browser_login_html_path().generic_wstring();
-            const bool isolated =
-                platform::open_isolated_window(url, browser_profile_dir().wstring());
-            t.message = isolated
-                ? en("Opened {account} in an isolated browser window", login_name)
-                : en("Opened {account} in the default browser, because an isolated window could not be started.",
-                     login_name);
-            t.is_warning = !isolated;
+            switch (window) {
+            case platform::SignedInWindow::Opened:
+                t.message = en("Opened {account} in an isolated browser window", login_name);
+                break;
+            case platform::SignedInWindow::NoBrowser:
+                t.message = en("No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, "
+                               "Vivaldi or Opera.", login_name);
+                break;
+            case platform::SignedInWindow::Refused:
+                t.message = en("The browser did not accept the sign-in of {account}. Close its window and try "
+                               "again.", login_name);
+                break;
+            }
+            t.is_warning = window != platform::SignedInWindow::Opened;
             toasts.push(std::move(t));
         });
     });

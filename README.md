@@ -251,7 +251,8 @@ No installer and no telemetry, and the vaults never leave your machine.
   for each account you launch. Existing files are backed up first.
 - Optionally block a launched account's subscribed CS2 workshop maps from downloading, so it
   goes straight into the game. Subscriptions are kept.
-- Open any account in your browser, already signed in, from the right-click menu.
+- Open any account in a browser window of its own, already signed in, from the right-click menu.
+  Works with Edge, Chrome, Brave, Vivaldi and Opera.
 
 ### Tracer cleaner
 - Wipes what Steam leaves on the PC, as one of three profiles: **Quick Clean** (caches,

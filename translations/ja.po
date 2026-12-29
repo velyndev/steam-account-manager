@@ -9262,8 +9262,13 @@ msgstr "{account}を分離されたブラウザーウィンドウで開きまし
 
 #. message
 #: app/app_state_login.cpp
-msgid "Opened {account} in the default browser, because an isolated window could not be started."
-msgstr "分離されたウィンドウを起動できなかったため、{account}を既定のブラウザーで開きました。"
+msgid "No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, Vivaldi or Opera."
+msgstr "{account} を開けるブラウザーが見つかりません。Edge、Chrome、Brave、Vivaldi、Opera のいずれかをインストールしてください。"
+
+#. message
+#: app/app_state_login.cpp
+msgid "The browser did not accept the sign-in of {account}. Close its window and try again."
+msgstr "ブラウザーが {account} のサインインを受け付けませんでした。そのウィンドウを閉じてからもう一度お試しください。"
 
 #. message
 #: app/app_state_refresh.cpp
@@ -9744,7 +9749,6 @@ msgstr "インベントリがいっぱいです。"
 
 #. message
 #: core/cs2_gc/cs2_gc_client.cpp
-#: core/steam_login/browser_login.cpp
 msgid "Signing in to Steam"
 msgstr "Steamにサインイン中"
 

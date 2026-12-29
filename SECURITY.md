@@ -109,6 +109,12 @@ credentials must not sit in plain text.
   server's certificate chain and name are checked as for any Windows program, before the
   password is sent), opens the folder read only, and marks nothing read. The connection
   is direct: the account proxies do not apply to it.
+- **Open in browser.** Each window gets a browser profile of its own under `cache\browser` in
+  the data folder. It holds that account's Steam session (not its password or its long-lived
+  login), protected only as the browser protects any profile. The app deletes the profile once
+  the window is closed: at the next such window, when the app closes or when it starts. While
+  the window is open, its browser accepts remote control from programs on this PC (a port on
+  127.0.0.1); the app uses that to place the session.
 - **Exports.** A bundle is encrypted like the vault (AES-256-GCM, PBKDF2-HMAC-SHA256 with
   600,000 iterations) under the passphrase you choose for it; a `.maFile` export uses SDA's
   own format. Anyone with the file and its passphrase gets what you included, so keep them

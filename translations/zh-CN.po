@@ -9262,8 +9262,13 @@ msgstr "已在独立的浏览器窗口中打开 {account}"
 
 #. message
 #: app/app_state_login.cpp
-msgid "Opened {account} in the default browser, because an isolated window could not be started."
-msgstr "无法启动独立窗口，因此已在默认浏览器中打开 {account}。"
+msgid "No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, Vivaldi or Opera."
+msgstr "未找到可以打开 {account} 的浏览器。请安装 Edge、Chrome、Brave、Vivaldi 或 Opera。"
+
+#. message
+#: app/app_state_login.cpp
+msgid "The browser did not accept the sign-in of {account}. Close its window and try again."
+msgstr "浏览器未接受 {account} 的登录。请关闭其窗口后重试。"
 
 #. message
 #: app/app_state_refresh.cpp
@@ -9744,7 +9749,6 @@ msgstr "库存已满。"
 
 #. message
 #: core/cs2_gc/cs2_gc_client.cpp
-#: core/steam_login/browser_login.cpp
 msgid "Signing in to Steam"
 msgstr "正在登录 Steam"
 

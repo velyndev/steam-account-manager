@@ -9400,8 +9400,13 @@ msgstr "{account} ouvert dans une fenêtre de navigateur isolée"
 
 #. message
 #: app/app_state_login.cpp
-msgid "Opened {account} in the default browser, because an isolated window could not be started."
-msgstr "{account} ouvert dans le navigateur par défaut, car aucune fenêtre isolée n'a pu être lancée."
+msgid "No browser was found that {account} can be opened in. Install Edge, Chrome, Brave, Vivaldi or Opera."
+msgstr "Aucun navigateur permettant d'ouvrir {account} n'a été trouvé. Installez Edge, Chrome, Brave, Vivaldi ou Opera."
+
+#. message
+#: app/app_state_login.cpp
+msgid "The browser did not accept the sign-in of {account}. Close its window and try again."
+msgstr "Le navigateur n'a pas accepté la connexion de {account}. Fermez sa fenêtre et réessayez."
 
 #. message
 #: app/app_state_refresh.cpp
@@ -9887,7 +9892,6 @@ msgstr "L'inventaire est plein."
 
 #. message
 #: core/cs2_gc/cs2_gc_client.cpp
-#: core/steam_login/browser_login.cpp
 msgid "Signing in to Steam"
 msgstr "Connexion à Steam"
 

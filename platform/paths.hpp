@@ -51,7 +51,7 @@ void cleanup_relocated_old_dir();
 // ---- Data-folder layout -----------------------------------------------------
 // Grouping subfolders under data_dir(), so the root stays tidy.
 std::filesystem::path cache_dir();          // data_dir()/cache   (regenerable)
-std::filesystem::path browser_cache_dir();  // cache_dir()/browser (wiped on close)
+std::filesystem::path browser_cache_dir();  // cache_dir()/browser (a profile per window, wiped)
 std::filesystem::path resources_dir();      // data_dir()/resources (user templates)
 std::filesystem::path tools_dir();          // data_dir()/tools   (downloaded loaders)
 
@@ -59,9 +59,9 @@ std::filesystem::path tools_dir();          // data_dir()/tools   (downloaded lo
 // above. Idempotent and best-effort; a locked folder is retried next launch.
 void migrate_data_layout();
 
-// Deletes the browser scratch (profile + login page). Best-effort: a still-open
-// external browser locks its --user-data-dir, so a failed wipe is retried by the
-// next-launch sweep. Recreated on demand at the next web login.
+// Deletes the profiles of the "open in browser" windows that are closed. One that is still open
+// is left whole for the next sweep: at the next such window, when the app closes and when it
+// starts.
 void sweep_browser_cache();
 
 // ---- Multiple vaults --------------------------------------------------------
