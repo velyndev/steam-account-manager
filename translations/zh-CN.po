@@ -5857,6 +5857,28 @@ msgid "Read the notices"
 msgstr "阅读声明"
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr "启动时检查已关闭，因此暂停"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr "正在下载 {version}"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr "{version} 已就绪"
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr "立即重新启动"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr "{version} 未安装"
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr "更新"
 
@@ -5867,6 +5889,14 @@ msgstr "启动时检查更新"
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
 msgstr "应用启动时向 GitHub 查询是否有新版本。不会发送任何帐户数据。适用于所有保险库。"
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr "自动安装更新"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
+msgstr "从 GitHub 下载新版本，并在您关闭应用时替换应用的 exe。关闭时：仅向您发出通知。"
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -5893,6 +5923,7 @@ msgid "{version} is available"
 msgstr "有新版本 {version}"
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr "打开发布页面"
 
@@ -6608,10 +6639,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr "正在运行的应用无法获取管理员权限，因此会在下次启动时生效。现在重新启动？"
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr "立即重新启动"
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr "稍后"
 
@@ -8648,24 +8676,66 @@ msgid "Settings: {category}"
 msgstr "设置：{category}"
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
-msgstr "稍后提醒我"
+msgid "Install updates automatically?"
+msgstr "自动安装更新？"
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
-msgstr "跳过此版本"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr "新版本会在后台下载，并在您关闭应用时替换当前版本。您的保险库和设置保持不变。"
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr "在此之前，本应用从未下载过程序"
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr "开启后，应用会从 GitHub 下载新的 exe 并运行，不会每次都询问您。文件会与 GitHub 上的校验和进行比对，但没有数字签名：任何能够发布本项目版本的人，都可以在您的电脑上运行程序。"
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr "关闭时，您只会收到新版本的通知。您可以随时在“设置 > 关于”中更改。"
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr "继续手动更新"
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr "开启"
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
+msgstr "稍后提醒我"
 
 #: ui/shell/overlays.cpp
 msgid "Open releases page"
 msgstr "打开发布页面"
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr "跳过此版本"
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
 msgstr "有可用更新"
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr "{version} 已下载，将在您关闭应用时安装。"
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
+msgstr "正在下载 {version}，将在您关闭应用时安装。"
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
 msgstr "Steam Account Manager {version} 已可用。您当前使用的版本是 {current}。"
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
+msgstr "自动更新未成功"
 
 #: ui/shell/shell.cpp
 msgid "Turn privacy mode on or off"
@@ -9315,6 +9385,27 @@ msgstr "Steam 拒绝了 {account} 的登录 Token，且没有已保存的密码�
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
 msgstr "Steam 拒绝了 {account} 的登录 Token。正在创建新的 Token 并重试。"
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr "无法写入本应用所在的文件夹。请将应用移到您自己的文件夹，或手动更新。"
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr "无法从 GitHub 下载新版本。"
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr "下载的文件与 GitHub 为此版本列出的文件不一致，因此未使用。"
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr "Windows 不允许应用替换其 exe。可能是杀毒软件所致。"
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
+msgstr "已更新到版本 {version}。"
 
 #. message
 #: app/cleaner_runner.cpp

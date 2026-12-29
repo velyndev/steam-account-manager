@@ -297,6 +297,8 @@ void AppState::save_global_settings() {
     j["start_with_windows"]      = (settings.logon_action == LogonAction::BackgroundRefresh);
     j["check_updates_on_launch"]  = settings.check_updates_on_launch;
     j["version_check_skip_until"] = settings.version_check_skip_until;
+    j["auto_update"]              = settings.auto_update;
+    j["auto_update_asked"]        = settings.auto_update_asked;
 
     j["theme_mode"] = static_cast<int>(settings.theme_mode);
     j["ui_accent"]  = settings.ui_accent;
@@ -496,6 +498,10 @@ void AppState::load_settings() {
     get("start_minimized",          settings.start_minimized);
     get("check_updates_on_launch",  settings.check_updates_on_launch);
     get("version_check_skip_until", settings.version_check_skip_until);
+    get("auto_update",              settings.auto_update);
+    // Whoever used the app before this option existed is asked about it once.
+    settings.auto_update_asked = j.contains("auto_update_asked") && j["auto_update_asked"].is_boolean() &&
+                                 j["auto_update_asked"].get<bool>();
 
     if (j.contains("theme_mode") && j["theme_mode"].is_number_integer()) {
         const int v = j["theme_mode"].get<int>();

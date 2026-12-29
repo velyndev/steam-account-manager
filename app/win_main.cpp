@@ -31,6 +31,7 @@
 #include <facet/widgets/containers.h>
 
 #include "app/app_paths.hpp"
+#include "app/auto_update.hpp"
 #include "app/app_state.hpp"
 #include "app/cleaner_runner.hpp"
 #include "app/conf_poller.hpp"
@@ -512,11 +513,12 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             break;
 
         // Signing out of Windows may end the process once this returns, before the exit code
-        // writes the ini file, so it is written here.
+        // writes the ini file and installs an update, so both happen here.
         case WM_ENDSESSION:
             if (wp != FALSE && g_imgui_ready) {
                 save_placement(hwnd);
                 ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+                sam::app::auto_update::install_on_close();
             }
             return 0;
 
@@ -528,25 +530,6 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-void relaunch_self_switch() {
-    wchar_t exe[MAX_PATH];
-    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
-    std::wstring cmd = std::wstring(L"\"") + exe + L"\" --switch";
-    std::vector<wchar_t> cmdbuf(cmd.begin(), cmd.end());
-    cmdbuf.push_back(L'\0');
-
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESHOWWINDOW;
-    si.wShowWindow = SW_SHOWNORMAL;
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(exe, cmdbuf.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                       nullptr, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    }
 }
 
 bool startup_refresh_complete(const sam::app::AppState& state) {
@@ -827,6 +810,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
         state.toasts.push(std::move(t));
     }
 
+    sam::app::auto_update::finish_start(state);
     state.sync_logon_task();
     if (state.settings.streamproof) {
         sam::platform::set_capture_excluded(hwnd, true);
@@ -941,6 +925,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
         }
 
         sam::app::job_pump::drain(state);
+        sam::app::auto_update::tick(state);
 
         if (state.cleaner_unlock_pending) {
             state.cleaner_unlock_pending = false;
@@ -1046,7 +1031,8 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
     DestroyWindow(hwnd);
     UnregisterClassW(kWindowClass, inst);
 
-    if (relaunch_switch) relaunch_self_switch();
+    sam::app::auto_update::install_on_close();
+    if (relaunch_switch) sam::app::auto_update::start_again(L"--switch");
 
     sam::log::shutdown();
     return 0;

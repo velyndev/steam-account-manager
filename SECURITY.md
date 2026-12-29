@@ -34,7 +34,8 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
 - **No telemetry.** The app talks to Steam for what you ask for or turn on (refreshing
   account data, signing in, confirmations, trades, CS2 data, the Steam time sync for
   codes, and the background checks you enable). Besides Steam it contacts GitHub for the
-  release check at launch (off in Settings > About), for the corrected translation file of the
+  release check at launch (off in Settings > About), for the new exe if you turned on
+  [automatic updates](#automatic-updates), for the corrected translation file of the
   language you use (off in Settings > Appearance; English fetches none) and for the CS2 item names on
   `raw.githubusercontent.com` (SteamDatabase GameTracking-CS2 and ByMykel CSGO-API), and
   `api.ipify.org` when you press Test the proxy. Store prices come from the Steam store
@@ -42,6 +43,27 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
   game ids and a region, no account. Find items reads each account's inventory from
   `steamcommunity.com/inventory` with that account's own web session, as the trade offers
   screen does. With a mailbox set up, the app connects to that mailbox's IMAP server.
+
+## Automatic updates
+
+Off unless you turn them on (Settings > About, or the question an update from an older version
+asks once). Without them the app downloads no program: it tells you about a new release and you
+get it yourself. With them:
+
+- The release check at launch finds a newer release. Its `steam-account-manager.exe` is
+  downloaded from this repository's releases over HTTPS and kept, hidden, next to the running
+  exe as `<exe>.update`.
+- It is used only if its SHA-256 is the one GitHub lists for that file and its version is the
+  one of the release. The checksum is checked again right before the file is put in place.
+- When you close the app, press **Restart now** or shut Windows down, the running exe is renamed
+  to `<exe>.previous` and the new one takes its name. The new version deletes the old file once it
+  runs. If a step fails, the old exe stays or comes back and the app tells you at the next start.
+
+**What this does not protect against:** the exe is not signed. The checksum proves that you got
+the file GitHub has, not who put it there. Someone who takes over this project's GitHub account
+could publish a release that every app with automatic updates installs, with the rights the app
+runs with, and that then sees your vault when you unlock it. If that risk is too high for you, leave
+the option off and check each release yourself.
 
 ## What is not encrypted
 

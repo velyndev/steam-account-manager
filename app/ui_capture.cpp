@@ -45,9 +45,11 @@
 #pragma warning(pop)
 
 #include "app/app_state.hpp"
+#include "app/auto_update.hpp"
 #include "app/item_catalog.hpp"
 #include "app/job_pump.hpp"
 #include "app/ui_capture_internal.hpp"
+#include "app/update_probe.hpp"
 #include "app/vault_registry.hpp"
 #include "core/account_store/store.hpp"
 #include "core/crypto/secure_string.hpp"
@@ -219,7 +221,7 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
 // set_switch_hook: what --probe switch does for the scene being captured.
 void (*g_switch_hook)(AppState& state) = nullptr;
 
-enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, ExportEverything, Inventory, Tour };
+enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, ExportEverything, Inventory, Tour, Update, UpdateOld, UpdateNew, UpdateQuestion };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -376,9 +378,17 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::Inventory;
             } else if (p == L"tour") {
                 opt.probe = Probe::Tour;
+            } else if (p == L"update") {
+                opt.probe = Probe::Update;
+            } else if (p == L"update-old") {
+                opt.probe = Probe::UpdateOld;
+            } else if (p == L"update-new") {
+                opt.probe = Probe::UpdateNew;
+            } else if (p == L"update-question") {
+                opt.probe = Probe::UpdateQuestion;
             } else {
                 error = "--probe takes resize, select, switch, tab, tab-back, unlock, unlock-wrong, cursor, "
-                        "export, export-mafiles, export-everything, inventory or tour";
+                        "export, export-mafiles, export-everything, inventory, tour, update or update-question";
                 return false;
             }
         } else {
@@ -389,7 +399,7 @@ bool parse_options(Options& opt, std::string& error) {
     if (!have_dir) {
         error = "usage: --ui-capture <outdir> [--scene <id>[,<id>...]] [--theme light|dark|both] "
                 "[--size 1280x800] [--scale 1.0] [--lang en] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
-                "export|export-mafiles|export-everything|inventory]";
+                "export|export-mafiles|export-everything|inventory|tour|update|update-question]";
         return false;
     }
     return true;
@@ -940,6 +950,114 @@ void run_tour_probe(AppState& state, Gpu& gpu) {
     std::fflush(stdout);
 }
 
+// The one-time question about automatic updates (scene update-question): who is asked, after which
+// dialogs, what each answer saves, and which dialog follows.
+void run_update_question_probe(AppState& state, Gpu& gpu) {
+    ImGuiIO& io = ImGui::GetIO();
+    const auto frames = [&](int n) {
+        for (int i = 0; i < n; ++i) render_frame(gpu, state);
+    };
+    const auto escape = [&] {
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+        frames(2);
+        io.AddKeyEvent(ImGuiKey_Escape, false);
+        frames(40);
+    };
+    const auto report = [&](const char* after) {
+        const ImGuiWindow* top = ImGui::GetTopMostPopupModal();
+        const char* open = top != nullptr ? top->Name : "none";
+        std::printf("ui-capture: question: %-40s open: %-30s asked %-3s automatic %-3s check at launch %s\n", after,
+                    open, state.settings.auto_update_asked ? "yes" : "no",
+                    state.settings.auto_update ? "on" : "off", state.settings.check_updates_on_launch ? "on" : "off");
+    };
+    // The buttons sit at the trailing end of the dialog's last row; `from_right` is where in units.
+    const auto click = [&](float from_right) {
+        const ImGuiWindow* top = ImGui::GetTopMostPopupModal();
+        if (top == nullptr) return;
+        io.AddMousePosEvent(top->Rect().Max.x - facet::Px(from_right), top->Rect().Max.y - facet::Px(34.0F));
+        frames(3);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(40);
+    };
+    constexpr float kTurnOn = 50.0F;
+    constexpr float kByHand = 157.0F;
+    const auto ask_again = [&] {
+        state.settings.auto_update = false;
+        state.settings.auto_update_asked = false;
+        state.update_modal_dismissed_this_session = false;
+        ui::reset_shell_state();
+        frames(40);
+    };
+    const auto know_update = [&](bool known) {
+        std::lock_guard lk(state.update_mutex);
+        state.update_result.reset();
+        if (known) state.update_result = core::update_check::Result{"v9.9.9-demo", true};
+    };
+
+    report("an older version was updated");
+    escape();
+    report("Escape");
+    frames(120);
+    report("two seconds later");
+    ask_again();
+    click(kByHand);
+    report("Keep updating by hand");
+    state.settings.check_updates_on_launch = false;
+    ask_again();
+    click(kTurnOn);
+    report("Turn on");
+    state.settings.auto_update = false;
+    ui::ask_auto_update();
+    frames(40);
+    report("the switch in Settings");
+    escape();
+    report("Escape");
+
+    know_update(true);
+    state.settings.translations_intro_seen = false;
+    ask_again();
+    report("translations not introduced yet");
+    escape();
+    report("Escape");
+    click(kByHand);
+    report("Keep updating by hand, update known");
+    escape();
+    ask_again();
+    click(kTurnOn);
+    report("Turn on, update known");
+
+    know_update(false);
+    ask_again();
+    state.unlocked = false;
+    frames(10);
+    report("the vault locks meanwhile");
+    state.unlocked = true;
+    state.current_screen = Screen::Accounts;
+    frames(40);
+    report("unlocked again");
+
+    const std::filesystem::path file = platform::settings_path();
+    std::error_code ec;
+    const auto loaded = [&](const char* what) {
+        AppState started;
+        started.load_settings();
+        std::printf("ui-capture: question: %-40s will ask: %-3s automatic %s\n", what,
+                    started.settings.auto_update_asked ? "no" : "yes", started.settings.auto_update ? "on" : "off");
+        started.save_global_settings();
+    };
+    std::filesystem::remove(file, ec);
+    loaded("new installation, first start");
+    loaded("new installation, second start");
+    std::ofstream(file) << R"({"theme_mode": 1, "tour_seen": true})";
+    loaded("file of an older version");
+    loaded("closed without an answer");
+    std::ofstream(file) << R"({"auto_update": true, "auto_update_asked": true})";
+    loaded("turned on");
+    std::fflush(stdout);
+}
+
 // The theme goes into the settings too: controls show it, and the UI applies them again.
 void apply_capture_look(Settings& settings, bool dark) {
     settings.theme_mode = dark ? ThemeMode::Dark : ThemeMode::Light;
@@ -977,6 +1095,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
     }
     ui::configure_ini_file();
     ui::reset_shell_state();
+    auto_update::capture_set_status({});
     io.ConfigErrorRecoveryEnableAssert = false;
     io.ConfigErrorRecoveryEnableTooltip = false;
     ImGui::GetCurrentContext()->ErrorCallback = &on_imgui_usage_error;
@@ -1137,6 +1256,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
             }
             if (opt.probe == Probe::Inventory) run_inventory_probe(state, opt);
             if (opt.probe == Probe::Tour) run_tour_probe(state, gpu);
+            if (opt.probe == Probe::UpdateQuestion) run_update_question_probe(state, gpu);
             std::vector<unsigned char> frame;
             for (int f = 0; ok && f < kProbeFrames; ++f) {
                 render_frame(gpu, state);
@@ -1196,7 +1316,11 @@ int run(const wchar_t* cmd_line) {
     std::error_code ec;
     std::filesystem::create_directories(opt.out_dir, ec);
     if (ec) return fail("cannot create " + path_utf8(opt.out_dir) + ": " + ec.message());
-    const std::filesystem::path data_dir = opt.out_dir / L"capture-data";
+    // The new version starts while the old one still uses its data folder.
+    const std::filesystem::path data_dir =
+        opt.out_dir / (opt.probe == Probe::UpdateOld   ? L"update-old-data"
+                       : opt.probe == Probe::UpdateNew ? L"update-new-data"
+                                                       : L"capture-data");
     std::filesystem::remove_all(data_dir, ec);
     if (std::filesystem::exists(data_dir)) return fail("cannot clear " + path_utf8(data_dir));
     std::filesystem::create_directories(data_dir, ec);
@@ -1204,6 +1328,17 @@ int run(const wchar_t* cmd_line) {
 
     sam::log::init(platform::log_dir());
     SAM_LOG_INFO("ui-capture: data dir {}", path_utf8(data_dir));
+
+    if (opt.probe == Probe::Update || opt.probe == Probe::UpdateOld || opt.probe == Probe::UpdateNew) {
+        job_pump::start_workers(2);
+        const int code = run_update_probe(opt.probe == Probe::Update      ? UpdateProbe::All
+                                          : opt.probe == Probe::UpdateOld ? UpdateProbe::OldVersion
+                                                                          : UpdateProbe::NewVersion,
+                                          opt.out_dir);
+        job_pump::stop_workers();
+        sam::log::shutdown();
+        return code;
+    }
 
     http::cancel_all();
     time_aligner::use_fixed_clock(kDemoClockUnix);

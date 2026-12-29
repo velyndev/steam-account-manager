@@ -1,6 +1,7 @@
 // Settings > About: the app, its version and repository, the update check, the license and the
 // third-party notices.
 
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,12 +13,15 @@
 #include <facet/widgets/containers.h>
 #include <facet/widgets/display.h>
 #include <facet/widgets/layout.h>
+#include <facet/widgets/selection.h>
 
+#include "app/auto_update.hpp"
 #include "app/job_pump.hpp"
 #include "core/i18n/i18n.hpp"
 #include "core/update_check.hpp"
 #include "core/version.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/main_window.hpp"
 #include "ui/screens/settings/categories.hpp"
 
 namespace sam::ui::screens::settings {
@@ -45,14 +49,20 @@ std::string owner_repo() {
 }
 
 // Runs the same release query as the check at launch, on the job pump, and keeps the answer for
-// this screen. It does not open the update dialog of the shell.
+// this screen. The shell learns of it for its notice and for automatic updates, but its dialog does
+// not open: the answer shows right here.
 void check_now(app::AppState& state) {
     about_state().check = CheckState::Checking;
     app::AppState* st = &state;
     app::job_pump::submit([st, repo = owner_repo()] {
         const auto r = core::update_check::fetch_latest_release(repo, kVersion);
-        st->post_ui_callback([r] {
+        st->post_ui_callback([st, r] {
             AboutState& a = about_state();
+            if (r && r->newer_than_current) {
+                std::lock_guard lk(st->update_mutex);
+                st->update_result = r;
+                st->update_modal_dismissed_this_session = true;
+            }
             if (!r) {
                 a.check = CheckState::Failed;
             } else if (r->newer_than_current) {
@@ -107,6 +117,39 @@ void draw_app(Page& p) {
     }
 }
 
+// How far the automatic update is, under its switch.
+void draw_update_status(Page& p) {
+    namespace updater = app::auto_update;
+    const updater::Status& u = updater::status();
+    if (!p.s.check_updates_on_launch) {
+        facet::StatusPill(trl("Paused while the check at launch is off"),
+                          {.tone = facet::Tone::Warning, .icon = facet::Icon("warning"),
+                           .size = facet::ControlSize::Small});
+        return;
+    }
+    switch (u.phase) {
+        case updater::Phase::Idle: break;
+        case updater::Phase::Downloading:
+            facet::StatusPill((trf("Downloading {version}", u.version) + "###update-state").c_str(),
+                              {.tone = facet::Tone::Accent, .icon = facet::Icon("download"),
+                               .size = facet::ControlSize::Small});
+            break;
+        case updater::Phase::Ready:
+            facet::StatusPill((trf("{version} is ready", u.version) + "###update-state").c_str(),
+                              {.tone = facet::Tone::Success, .icon = facet::Icon("success"),
+                               .size = facet::ControlSize::Small});
+            if (fit_button(trl("Restart now"))) updater::restart_now(p.state);
+            break;
+        case updater::Phase::Failed:
+            facet::StatusPill((trf("{version} was not installed", u.version) + "###update-state").c_str(),
+                              {.tone = facet::Tone::Destructive, .icon = facet::Icon("error"),
+                               .size = facet::ControlSize::Small});
+            facet::StyledText(tr(updater::problem_text(u.problem)), {.secondary = true, .wrap = true});
+            if (fit_button(trl("Try again"))) updater::try_again();
+            break;
+    }
+}
+
 void draw_updates(Page& p) {
     AboutState& a = about_state();
     section(p, N_("Updates"));
@@ -114,6 +157,20 @@ void draw_updates(Page& p) {
                N_("Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every "
                   "vault."),
                "update version release github new");  // i18n: not shown
+    if (begin_row(p, N_("Install updates automatically"),
+                  {.description = N_("Downloads a new version from GitHub and replaces the app's exe when you close the "
+                                     "app. Off: you are only told about it."),
+                   .keywords = "auto update automatic download install replace exe",
+                   .modified = p.s.auto_update != p.d.auto_update,
+                   .immediate = true})) {
+        bool on = p.s.auto_update;
+        if (facet::Toggle("##value", &on)) {
+            if (on) ask_auto_update();
+            else set_now(p.state, [](app::Settings& s) { s.auto_update = false; });
+        }
+        if (p.s.auto_update) draw_update_status(p);
+        end_row();
+    }
     if (begin_row(p, N_("Check now"), {.description = N_("Asks GitHub for the newest release right away."),
                                    .keywords = "update check version release now"})) {
         if (fit_button(trl("Check for updates"), {.loading = a.check == CheckState::Checking})) check_now(p.state);

@@ -5968,6 +5968,28 @@ msgid "Read the notices"
 msgstr ""
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr ""
 
@@ -5977,6 +5999,14 @@ msgstr ""
 
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr ""
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
 msgstr ""
 
 #: ui/screens/settings/about.cpp
@@ -6004,6 +6034,7 @@ msgid "{version} is available"
 msgstr ""
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr ""
 
@@ -6720,10 +6751,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr ""
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr ""
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr ""
 
@@ -8776,11 +8804,35 @@ msgid "Settings: {category}"
 msgstr ""
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
+msgid "Install updates automatically?"
 msgstr ""
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
 msgstr ""
 
 #: ui/shell/overlays.cpp
@@ -8788,11 +8840,29 @@ msgid "Open releases page"
 msgstr ""
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr ""
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
+msgstr ""
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
 msgstr ""
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
+msgstr ""
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
 msgstr ""
 
 #: ui/shell/shell.cpp
@@ -9454,6 +9524,27 @@ msgstr ""
 #. message
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
+msgstr ""
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr ""
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr ""
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr ""
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr ""
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
 msgstr ""
 
 #. message

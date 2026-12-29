@@ -180,6 +180,7 @@ bool draw(app::AppState& state) {
             draw_locked(state);
         }
         shell::draw_command_palette(state);
+        shell::draw_auto_update_question(state);
         shell::draw_update_dialog(state);
         widgets::draw_translation_dialogs(state);
         shell::tour::draw(state);

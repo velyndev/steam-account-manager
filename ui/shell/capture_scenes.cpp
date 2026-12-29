@@ -16,6 +16,7 @@
 #include <facet/widgets/layout.h>
 
 #include "app/app_state.hpp"
+#include "app/auto_update.hpp"
 #include "app/ui_capture.hpp"
 #include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
@@ -66,6 +67,25 @@ void setup_update(AppState& state) {
     state.current_screen = sam::app::Screen::Accounts;
     std::lock_guard lk(state.update_mutex);
     state.update_result = sam::core::update_check::Result{"v9.9.9-demo", true};
+}
+
+using UpdatePhase = sam::app::auto_update::Phase;
+using UpdateProblem = sam::app::auto_update::Problem;
+
+// The question an update from an older version asks once.
+void setup_auto_update_question(AppState& state) {
+    sam::app::ui_capture::open_demo_vault(state);
+    state.current_screen = sam::app::Screen::Accounts;
+    state.settings.auto_update_asked = false;
+}
+
+// The update dialog as the sidebar's notice opens it with automatic updates on.
+template <UpdatePhase phase, UpdateProblem problem>
+void setup_auto_update(AppState& state) {
+    setup_update(state);
+    state.settings.auto_update = true;
+    sam::app::auto_update::capture_set_status({.phase = phase, .problem = problem, .version = "v9.9.9-demo"});
+    sam::ui::capture_open_update();
 }
 
 void setup_toast(AppState& state) {
@@ -171,6 +191,11 @@ SAM_UI_CAPTURE_SCENE(shell_translations_intro, "shell-translations-intro", &setu
 SAM_UI_CAPTURE_SCENE(shell_corrections, "shell-corrections", &setup_corrections, 30)
 SAM_UI_CAPTURE_SCENE(shell_rail, "shell-rail", &setup_rail, 30)
 SAM_UI_CAPTURE_SCENE(shell_update, "shell-update", &setup_update, 30)
+SAM_UI_CAPTURE_SCENE(update_question, "update-question", &setup_auto_update_question, 30)
+SAM_UI_CAPTURE_SCENE(update_downloading, "update-downloading",
+                     (&setup_auto_update<UpdatePhase::Downloading, UpdateProblem::None>), 30)
+SAM_UI_CAPTURE_SCENE(update_ready, "update-ready", (&setup_auto_update<UpdatePhase::Ready, UpdateProblem::None>), 30)
+SAM_UI_CAPTURE_SCENE(update_failed, "update-failed", (&setup_auto_update<UpdatePhase::Failed, UpdateProblem::Folder>), 30)
 SAM_UI_CAPTURE_SCENE(shell_toast, "shell-toast", &setup_toast, 30)
 SAM_UI_CAPTURE_SCENE(tour_welcome, "tour-welcome", &setup_tour<-1>, 30)
 SAM_UI_CAPTURE_SCENE(tour_accounts, "tour-accounts", &setup_tour<0>, 30)

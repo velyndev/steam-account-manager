@@ -86,6 +86,10 @@
     <ClCompile Include="core\time_aligner.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\log.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\update_check.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\update_install.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\crypto\sha256.cpp"><Filter>core\crypto</Filter></ClCompile>
+    <ClCompile Include="app\auto_update.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="app\update_probe.cpp"><Filter>app</Filter></ClCompile>
     <ClCompile Include="core\i18n\i18n.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\i18n\po.cpp"><Filter>core</Filter></ClCompile>
 
@@ -468,6 +472,10 @@
     <ClInclude Include="core\strings.hpp"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\json_num.hpp"><Filter>core</Filter></ClInclude>
     <ClInclude Include="core\update_check.hpp"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\update_install.hpp"><Filter>core</Filter></ClInclude>
+    <ClInclude Include="core\crypto\sha256.hpp"><Filter>core\crypto</Filter></ClInclude>
+    <ClInclude Include="app\auto_update.hpp"><Filter>app</Filter></ClInclude>
+    <ClInclude Include="app\update_probe.hpp"><Filter>app</Filter></ClInclude>
 
     <ClInclude Include="core\sda\totp.hpp"><Filter>core\sda</Filter></ClInclude>
     <ClInclude Include="core\sda\confirmation.hpp"><Filter>core\sda</Filter></ClInclude>

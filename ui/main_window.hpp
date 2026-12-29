@@ -28,6 +28,10 @@ bool caption_blocked();
 // Opens the tour of the app (ui/shell/tour.hpp); by itself it opens once on a new installation.
 void start_tour(app::AppState& state);
 
+// Asks whether updates should install by themselves, with what that changes, and turns it on.
+// The question also opens by itself once, for users from before the option existed.
+void ask_auto_update();
+
 // Smallest window in design units, passed to the app frame (facet::AppFrameMinSize turns it
 // into pixels at the current DPI and UI scale for WM_GETMINMAXINFO). 720 wide keeps the title
 // bar's search, privacy and lock buttons beside a usable drag area and leaves the content next
@@ -45,6 +49,8 @@ void reset_shell_state();
 void capture_open_palette(const char* query);
 // Capture scenes only: show the sidebar as the icon rail whatever the window width.
 void capture_force_rail();
+// Capture scenes only: open the update dialog as the sidebar's notice does.
+void capture_open_update();
 // Capture scenes only: open the tour at bubble `step`, or its welcome dialog at -1.
 void capture_open_tour(app::AppState& state, int step);
 // The bubble the tour shows, -1 for the welcome dialog, -2 while it is closed.

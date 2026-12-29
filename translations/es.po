@@ -5968,6 +5968,28 @@ msgid "Read the notices"
 msgstr "Leer los avisos"
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr "En pausa mientras la búsqueda al abrir esté desactivada"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr "Descargando {version}"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr "{version} está lista"
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr "Reiniciar ahora"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr "{version} no se instaló"
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr "Actualizaciones"
 
@@ -5978,6 +6000,14 @@ msgstr "Buscar actualizaciones al abrir"
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
 msgstr "Pregunta a GitHub si hay una versión más reciente cuando se abre la app. No se envía ningún dato de tus cuentas. Se aplica a todas las bóvedas."
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr "Instalar actualizaciones automáticamente"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
+msgstr "Descarga la nueva versión de GitHub y reemplaza el exe de la aplicación cuando la cierras. Desactivado: solo se te avisa."
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -6004,6 +6034,7 @@ msgid "{version} is available"
 msgstr "{version} está disponible"
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr "Abrir la página de la versión"
 
@@ -6720,10 +6751,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr "Una app abierta no puede obtener permisos de administrador, así que esto surte efecto la próxima vez que se abra. ¿Reiniciar ahora?"
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr "Reiniciar ahora"
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr "Más tarde"
 
@@ -8776,24 +8804,66 @@ msgid "Settings: {category}"
 msgstr "Ajustes: {category}"
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
-msgstr "Recordármelo más tarde"
+msgid "Install updates automatically?"
+msgstr "¿Instalar actualizaciones automáticamente?"
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
-msgstr "Omitir esta versión"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr "Las versiones nuevas se descargan en segundo plano y reemplazan a esta cuando cierras la aplicación. Tus bóvedas y ajustes se quedan como están."
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr "Hasta ahora, esta aplicación nunca descargaba programas"
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr "Si lo activas, descarga su nuevo exe de GitHub y lo ejecuta sin preguntarte cada vez. El archivo se compara con la suma de comprobación de GitHub, pero no está firmado: quien pueda publicar una versión de este proyecto podrá ejecutar un programa en tu PC."
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr "Si está desactivado, solo se te avisa de las versiones nuevas. Puedes cambiarlo en cualquier momento en Ajustes > Acerca de."
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr "Seguir actualizando a mano"
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr "Activar"
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
+msgstr "Recordármelo más tarde"
 
 #: ui/shell/overlays.cpp
 msgid "Open releases page"
 msgstr "Abrir página de versiones"
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr "Omitir esta versión"
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
 msgstr "Actualización disponible"
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr "{version} está descargada. Se instala cuando cierras la aplicación."
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
+msgstr "{version} se está descargando. Se instala cuando cierras la aplicación."
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
 msgstr "Steam Account Manager {version} está disponible. Tienes la versión {current}."
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
+msgstr "La actualización automática no funcionó"
 
 #: ui/shell/shell.cpp
 msgid "Turn privacy mode on or off"
@@ -9455,6 +9525,27 @@ msgstr "Steam rechazó el token de inicio de sesión de {account} y no hay ningu
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
 msgstr "Steam rechazó el token de inicio de sesión de {account}. Se creará uno nuevo y se intentará otra vez."
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr "No se puede escribir en la carpeta de esta aplicación. Mueve la aplicación a una carpeta tuya o actualízala a mano."
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr "No se pudo descargar la nueva versión de GitHub."
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr "El archivo descargado no es el que GitHub indica para esta versión, así que no se usó."
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr "Windows no dejó que la aplicación reemplazara su exe. La causa puede ser un antivirus."
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
+msgstr "Actualizado a la versión {version}."
 
 #. message
 #: app/cleaner_runner.cpp

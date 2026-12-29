@@ -5968,6 +5968,28 @@ msgid "Read the notices"
 msgstr "Bildirimleri oku"
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr "Açılıştaki denetim kapalıyken duraklatılır"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr "{version} indiriliyor"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr "{version} hazır"
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr "Şimdi yeniden başlat"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr "{version} yüklenmedi"
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr "Güncellemeler"
 
@@ -5978,6 +6000,14 @@ msgstr "Açılışta güncellemeleri denetle"
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
 msgstr "Uygulama başlarken GitHub'da daha yeni bir sürüm olup olmadığını sorar. Hesap verisi gönderilmez. Tüm kasalar için geçerlidir."
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr "Güncellemeleri otomatik yükle"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
+msgstr "Yeni sürümü GitHub'dan indirir ve uygulamayı kapattığınızda exe dosyasını değiştirir. Kapalı: Yalnızca bilgi verilir."
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -6004,6 +6034,7 @@ msgid "{version} is available"
 msgstr "{version} sürümü çıktı"
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr "Sürüm sayfasını aç"
 
@@ -6720,10 +6751,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr "Çalışan bir uygulama yönetici hakları alamaz, bu yüzden değişiklik sonraki açılışta geçerli olur. Şimdi yeniden başlatılsın mı?"
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr "Şimdi yeniden başlat"
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr "Daha sonra"
 
@@ -8776,24 +8804,66 @@ msgid "Settings: {category}"
 msgstr "Ayarlar: {category}"
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
-msgstr "Daha sonra hatırlat"
+msgid "Install updates automatically?"
+msgstr "Güncellemeler otomatik yüklensin mi?"
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
-msgstr "Bu sürümü atla"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr "Yeni sürümler arka planda indirilir ve uygulamayı kapattığınızda bu sürümün yerini alır. Kasalarınız ve ayarlarınız olduğu gibi kalır."
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr "Bu uygulama şimdiye kadar hiç program indirmedi"
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr "Bunu açarsanız uygulama yeni exe dosyasını GitHub'dan indirir ve her seferinde sormadan çalıştırır. Dosya, GitHub'daki sağlama toplamıyla karşılaştırılır ama imzalı değildir: Bu projenin sürümünü yayımlayabilen biri bilgisayarınızda program çalıştırabilir."
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr "Kapalıyken yalnızca yeni sürüm olduğu bildirilir. Bunu istediğiniz zaman Ayarlar > Hakkında bölümünden değiştirebilirsiniz."
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr "Elle güncellemeye devam et"
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr "Aç"
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
+msgstr "Daha sonra hatırlat"
 
 #: ui/shell/overlays.cpp
 msgid "Open releases page"
 msgstr "Sürümler sayfasını aç"
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr "Bu sürümü atla"
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
 msgstr "Güncelleme var"
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr "{version} indirildi. Uygulamayı kapattığınızda yüklenir."
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
+msgstr "{version} indiriliyor. Uygulamayı kapattığınızda yüklenir."
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
 msgstr "Steam Account Manager {version} çıktı. Kullandığınız sürüm: {current}."
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
+msgstr "Otomatik güncelleme başarısız oldu"
 
 #: ui/shell/shell.cpp
 msgid "Turn privacy mode on or off"
@@ -9455,6 +9525,27 @@ msgstr "Steam, {account} hesabının giriş token'ını reddetti ve yenisini olu
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
 msgstr "Steam, {account} hesabının giriş token'ını reddetti. Yenisi oluşturulup tekrar deneniyor."
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr "Uygulamanın bulunduğu klasöre yazılamıyor. Uygulamayı kendi klasörlerinizden birine taşıyın veya elle güncelleyin."
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr "Yeni sürüm GitHub'dan indirilemedi."
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr "İndirilen dosya, GitHub'ın bu sürüm için belirttiği dosya değil, bu yüzden kullanılmadı."
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr "Windows, uygulamanın exe dosyasını değiştirmesine izin vermedi. Nedeni bir virüs tarayıcısı olabilir."
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
+msgstr "{version} sürümüne güncellendi."
 
 #. message
 #: app/cleaner_runner.cpp

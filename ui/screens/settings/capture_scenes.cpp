@@ -7,6 +7,7 @@
 #include <string>
 
 #include "app/app_state.hpp"
+#include "app/auto_update.hpp"
 #include "app/ui_capture.hpp"
 #include "core/cleaner/plan.hpp"
 #include "core/crypto/secure_string.hpp"
@@ -45,6 +46,27 @@ SAM_SETTINGS_SCENE(cleaner, "settings-cleaner", SettingsCategory::Cleaner)
 SAM_SETTINGS_SCENE(hwid, "settings-hwid", SettingsCategory::HwidSpoofer)
 SAM_SETTINGS_SCENE(loaders, "settings-loaders", SettingsCategory::Loaders)
 SAM_SETTINGS_SCENE(about, "settings-about", SettingsCategory::About)
+
+// Settings > About with automatic updates on, one per state of the update.
+template <sam::app::auto_update::Phase phase, bool check_at_launch>
+void setup_about_update(AppState& state) {
+    open_category(state, SettingsCategory::About);
+    state.settings.auto_update = true;
+    state.settings.check_updates_on_launch = check_at_launch;
+    using sam::app::auto_update::Phase;
+    using sam::app::auto_update::Problem;
+    sam::app::auto_update::capture_set_status({.phase = phase,
+                                               .problem = phase == Phase::Failed ? Problem::Install : Problem::None,
+                                               .version = "v9.9.9"});
+}
+SAM_UI_CAPTURE_SCENE(settings_about_loading, "settings-about-downloading",
+                     (&setup_about_update<sam::app::auto_update::Phase::Downloading, true>), 30)
+SAM_UI_CAPTURE_SCENE(settings_about_ready, "settings-about-ready",
+                     (&setup_about_update<sam::app::auto_update::Phase::Ready, true>), 30)
+SAM_UI_CAPTURE_SCENE(settings_about_failed, "settings-about-failed",
+                     (&setup_about_update<sam::app::auto_update::Phase::Failed, true>), 30)
+SAM_UI_CAPTURE_SCENE(settings_about_paused, "settings-about-paused",
+                     (&setup_about_update<sam::app::auto_update::Phase::Idle, false>), 30)
 
 void setup_vault_menu(AppState& state) {
     open_category(state, SettingsCategory::VaultsStorage);

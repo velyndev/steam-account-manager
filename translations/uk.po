@@ -6079,6 +6079,28 @@ msgid "Read the notices"
 msgstr "Прочитати відомості"
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr "Призупинено, поки перевірку під час запуску вимкнено"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr "Завантажується {version}"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr "{version} готова"
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr "Перезапустити зараз"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr "{version} не встановлено"
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr "Оновлення"
 
@@ -6089,6 +6111,14 @@ msgstr "Перевіряти оновлення під час запуску"
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
 msgstr "Під час запуску застосунок запитує в GitHub, чи є новіша версія. Дані акаунтів не надсилаються. Стосується всіх сховищ."
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr "Встановлювати оновлення автоматично"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
+msgstr "Завантажує нову версію з GitHub і замінює exe застосунку, коли ви його закриваєте. Вимкнено: ви лише отримуєте сповіщення."
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -6115,6 +6145,7 @@ msgid "{version} is available"
 msgstr "Доступна версія {version}"
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr "Відкрити сторінку випуску"
 
@@ -6832,10 +6863,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr "Запущений застосунок не може отримати права адміністратора, тому зміна набуде чинності під час наступного запуску. Перезапустити зараз?"
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr "Перезапустити зараз"
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr "Пізніше"
 
@@ -8904,24 +8932,66 @@ msgid "Settings: {category}"
 msgstr "Налаштування: {category}"
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
-msgstr "Нагадати пізніше"
+msgid "Install updates automatically?"
+msgstr "Встановлювати оновлення автоматично?"
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
-msgstr "Пропустити цю версію"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr "Нові версії завантажуватимуться у фоні й замінюватимуть цю, коли ви закриваєте застосунок. Ваші сховища та налаштування залишаться без змін."
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr "Досі цей застосунок ніколи не завантажував програми"
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr "Якщо увімкнути, він завантажує свій новий exe з GitHub і запускає його, не питаючи щоразу. Файл звіряється з контрольною сумою на GitHub, але він не підписаний: той, хто може опублікувати випуск цього проєкту, зможе запустити програму на вашому ПК."
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr "Якщо вимкнено, ви лише дізнаєтеся про нову версію. Це можна змінити будь-коли в розділі Налаштування > Про застосунок."
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr "Оновлювати вручну"
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr "Увімкнути"
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
+msgstr "Нагадати пізніше"
 
 #: ui/shell/overlays.cpp
 msgid "Open releases page"
 msgstr "Відкрити сторінку випусків"
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr "Пропустити цю версію"
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
 msgstr "Доступне оновлення"
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr "{version} завантажено. Її буде встановлено, коли ви закриєте застосунок."
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
+msgstr "{version} завантажується. Її буде встановлено, коли ви закриєте застосунок."
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
 msgstr "Доступна версія Steam Account Manager {version}. У вас версія {current}."
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
+msgstr "Автоматичне оновлення не вдалося"
 
 #: ui/shell/shell.cpp
 msgid "Turn privacy mode on or off"
@@ -9595,6 +9665,27 @@ msgstr "Steam відхилив токен входу акаунта {account}, �
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
 msgstr "Steam відхилив токен входу акаунта {account}. Створюємо новий і пробуємо ще раз."
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr "У теку цього застосунку не можна записувати файли. Перемістіть застосунок у власну теку або оновіть його вручну."
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr "Не вдалося завантажити нову версію з GitHub."
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr "Завантажений файл не збігається з тим, що GitHub вказує для цього випуску, тому його не використано."
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr "Windows не дозволила застосунку замінити свій exe. Причиною може бути антивірус."
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
+msgstr "Оновлено до версії {version}."
 
 #. message
 #: app/cleaner_runner.cpp

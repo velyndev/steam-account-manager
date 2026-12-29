@@ -42,6 +42,7 @@ struct State {
     bool sheet_open = false;
     bool update_open = false;     // the "Update available" dialog
     bool update_offered = false;  // the dialog opened by itself once this session
+    bool auto_update_open = false;  // the question whether updates install by themselves
     bool vault_menu_open = false; // the rail's vault popover
     bool rail = false;            // the sidebar shows as the icon rail this frame
     bool force_rail = false;      // capture scenes: the rail whatever the width
@@ -68,6 +69,7 @@ void draw_title_bar(app::AppState& app);        // the bar and its hairline; han
 void draw_sidebar(app::AppState& app, float height);  // at the cursor, `height` pixels tall
 void draw_command_palette(app::AppState& app);  // the palette and the shortcut sheet
 void draw_update_dialog(app::AppState& app);
+void draw_auto_update_question(app::AppState& app);
 void render_toasts(app::AppState& app);
 
 // The global actions, shared by the title bar, the palette and the shortcuts.

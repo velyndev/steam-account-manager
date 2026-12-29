@@ -5857,6 +5857,28 @@ msgid "Read the notices"
 msgstr "通知を読む"
 
 #: ui/screens/settings/about.cpp
+msgid "Paused while the check at launch is off"
+msgstr "起動時の確認がオフの間は停止します"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloading {version}"
+msgstr "{version}をダウンロード中"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} is ready"
+msgstr "{version}の準備ができました"
+
+#: ui/screens/settings/about.cpp
+#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
+msgid "Restart now"
+msgstr "今すぐ再起動"
+
+#: ui/screens/settings/about.cpp
+msgid "{version} was not installed"
+msgstr "{version}はインストールされませんでした"
+
+#: ui/screens/settings/about.cpp
 msgid "Updates"
 msgstr "アップデート"
 
@@ -5867,6 +5889,14 @@ msgstr "起動時にアップデートを確認"
 #: ui/screens/settings/about.cpp
 msgid "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every vault."
 msgstr "アプリの起動時に、新しいリリースがあるかGitHubに問い合わせます。アカウントのデータは送信されません。すべての保管庫に適用されます。"
+
+#: ui/screens/settings/about.cpp
+msgid "Install updates automatically"
+msgstr "アップデートを自動でインストール"
+
+#: ui/screens/settings/about.cpp
+msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
+msgstr "新しいバージョンをGitHubからダウンロードし、アプリを閉じるときにexeを置き換えます。オフの場合は通知のみです。"
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -5893,6 +5923,7 @@ msgid "{version} is available"
 msgstr "{version}を利用できます"
 
 #: ui/screens/settings/about.cpp
+#: ui/shell/overlays.cpp
 msgid "Open the release page"
 msgstr "リリースページを開く"
 
@@ -6608,10 +6639,7 @@ msgid "A running app cannot gain administrator rights, so this takes effect at t
 msgstr "実行中のアプリは管理者権限を取得できないため、次回の起動時から有効になります。今すぐ再起動しますか？"
 
 #: ui/screens/settings/general.cpp
-msgid "Restart now"
-msgstr "今すぐ再起動"
-
-#: ui/screens/settings/general.cpp
+#: ui/shell/overlays.cpp
 msgid "Later"
 msgstr "後で"
 
@@ -8648,24 +8676,66 @@ msgid "Settings: {category}"
 msgstr "設定：{category}"
 
 #: ui/shell/overlays.cpp
-msgid "Remind me later"
-msgstr "後で通知"
+msgid "Install updates automatically?"
+msgstr "アップデートを自動でインストールしますか？"
 
 #: ui/shell/overlays.cpp
-msgid "Skip this version"
-msgstr "このバージョンをスキップ"
+msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
+msgstr "新しいバージョンはバックグラウンドでダウンロードされ、アプリを閉じるときに現在のバージョンと置き換わります。保管庫と設定はそのままです。"
+
+#: ui/shell/overlays.cpp
+msgid "Until now, this app never downloaded programs"
+msgstr "これまで、このアプリがプログラムをダウンロードすることはありませんでした"
+
+#: ui/shell/overlays.cpp
+msgid "With this on, it downloads its new exe from GitHub and runs it without asking you each time. The file is checked against the checksum on GitHub, but it is not signed: whoever can publish a release of this project can then run a program on your PC."
+msgstr "オンにすると、アプリは新しいexeをGitHubからダウンロードし、毎回確認せずに実行します。ファイルはGitHubのチェックサムと照合されますが、署名はされていません。このプロジェクトのリリースを公開できる人は、あなたのPCでプログラムを実行できることになります。"
+
+#: ui/shell/overlays.cpp
+msgid "With this off, you are only told about a new version. You can change this at any time in Settings > About."
+msgstr "オフの場合は、新しいバージョンのお知らせだけが表示されます。「設定 > バージョン情報」でいつでも変更できます。"
+
+#: ui/shell/overlays.cpp
+msgid "Keep updating by hand"
+msgstr "手動で更新を続ける"
+
+#: ui/shell/overlays.cpp
+msgid "Turn on"
+msgstr "オンにする"
+
+#: ui/shell/overlays.cpp
+msgid "Remind me later"
+msgstr "後で通知"
 
 #: ui/shell/overlays.cpp
 msgid "Open releases page"
 msgstr "リリースページを開く"
 
 #: ui/shell/overlays.cpp
+msgid "Skip this version"
+msgstr "このバージョンをスキップ"
+
+#: ui/shell/overlays.cpp
 msgid "Update available"
 msgstr "アップデートがあります"
+
+#. message
+#: ui/shell/overlays.cpp
+#: app/auto_update.cpp
+msgid "{version} is downloaded. It is installed when you close the app."
+msgstr "{version}をダウンロードしました。アプリを閉じるとインストールされます。"
+
+#: ui/shell/overlays.cpp
+msgid "{version} is being downloaded. It is installed when you close the app."
+msgstr "{version}をダウンロードしています。アプリを閉じるとインストールされます。"
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."
 msgstr "Steam Account Manager {version}を利用できます。現在のバージョンは{current}です。"
+
+#: ui/shell/overlays.cpp
+msgid "The automatic update did not work"
+msgstr "自動アップデートに失敗しました"
 
 #: ui/shell/shell.cpp
 msgid "Turn privacy mode on or off"
@@ -9315,6 +9385,27 @@ msgstr "Steamが{account}のログイントークンを拒否しました。パ�
 #: app/app_state_refresh.cpp
 msgid "Steam rejected the sign-in token of {account}. Creating a new one and trying again."
 msgstr "Steamが{account}のログイントークンを拒否しました。新しいトークンを作成して再試行しています。"
+
+#: app/auto_update.cpp
+msgid "The folder this app is in cannot be written to. Move the app to a folder of your own, or update by hand."
+msgstr "このアプリのフォルダーに書き込めません。アプリを自分のフォルダーに移動するか、手動で更新してください。"
+
+#: app/auto_update.cpp
+msgid "The new version could not be downloaded from GitHub."
+msgstr "新しいバージョンをGitHubからダウンロードできませんでした。"
+
+#: app/auto_update.cpp
+msgid "The downloaded file is not the one GitHub lists for this release, so it was not used."
+msgstr "ダウンロードしたファイルは、GitHubがこのリリースに示しているものと一致しないため、使用しませんでした。"
+
+#: app/auto_update.cpp
+msgid "Windows did not let the app replace its exe. A virus scanner can be the reason."
+msgstr "Windowsがアプリのexeの置き換えを許可しませんでした。ウイルス対策ソフトが原因の可能性があります。"
+
+#. message
+#: app/auto_update.cpp
+msgid "Updated to version {version}."
+msgstr "バージョン{version}に更新しました。"
 
 #. message
 #: app/cleaner_runner.cpp

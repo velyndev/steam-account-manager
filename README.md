@@ -295,6 +295,9 @@ No installer and no telemetry, and the vaults never leave your machine.
 - The logon task can instead just open the app, optionally minimized.
 - Optional update check on launch, against the GitHub releases page. No account data is sent.
   A newer release offers Remind me later, Skip this version, or Open releases page.
+- Optional automatic updates, off by default (Settings > About): a newer release is downloaded
+  from GitHub, checked against its SHA-256 and put in place when you close the app or press
+  Restart now. Read [what that changes](SECURITY.md#automatic-updates) before you turn it on.
 - Optional fetch of corrected translations on launch, for the language you use, also from GitHub.
 
 ### Privacy and security
@@ -327,6 +330,8 @@ It is statically linked, so no Visual C++ redistributable is required.
 - **First run:** the binary is unsigned, so SmartScreen may show "Windows protected
   your PC". Click **More info**, then **Run anyway**.
 - On first launch you set a master password (there is no recovery), then add an account.
+- **Updating:** close the app, replace the exe and start it; vaults and settings carry over. Or
+  let the app do it: turn on **Install updates automatically** in Settings > About.
 
 ## Build from source
 

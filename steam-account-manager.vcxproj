@@ -194,6 +194,10 @@
     <ClCompile Include="core\time_aligner.cpp" />
     <ClCompile Include="core\log.cpp" />
     <ClCompile Include="core\update_check.cpp" />
+    <ClCompile Include="core\update_install.cpp" />
+    <ClCompile Include="core\crypto\sha256.cpp" />
+    <ClCompile Include="app\auto_update.cpp" />
+    <ClCompile Include="app\update_probe.cpp" />
     <ClCompile Include="core\i18n\i18n.cpp" />
     <ClCompile Include="core\i18n\po.cpp" />
     <ClCompile Include="core\sda\totp.cpp" />
@@ -431,6 +435,10 @@
     <ClInclude Include="core\strings.hpp" />
     <ClInclude Include="core\json_num.hpp" />
     <ClInclude Include="core\update_check.hpp" />
+    <ClInclude Include="core\update_install.hpp" />
+    <ClInclude Include="core\crypto\sha256.hpp" />
+    <ClInclude Include="app\auto_update.hpp" />
+    <ClInclude Include="app\update_probe.hpp" />
     <ClInclude Include="core\sda\totp.hpp" />
     <ClInclude Include="core\sda\confirmation.hpp" />
     <ClInclude Include="core\sda\mafile.hpp" />

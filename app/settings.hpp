@@ -157,6 +157,12 @@ struct Settings {
     // version_check_skip_until holds the tag the user chose to skip.
     bool check_updates_on_launch = true;
     std::string version_check_skip_until;
+    // GLOBAL. Download a newer release and replace the exe with it (app/auto_update.hpp). Only the
+    // user turns it on, after reading what it changes.
+    bool auto_update = false;
+    // GLOBAL. The one-time question about auto_update was answered. A new installation is not asked;
+    // one that existed before the option is.
+    bool auto_update_asked = true;
 
     // GLOBAL appearance: applied before the first frame, so the picker and the unlock
     // screen already show it. Pushed into Facet by ui::theme::apply_appearance.
