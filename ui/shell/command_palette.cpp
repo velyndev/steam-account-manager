@@ -14,6 +14,7 @@
 #include "ui/kit/navigation.hpp"
 #include "ui/screens/add_account_screen.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/shell/tour.hpp"
 #include "ui/widgets/export_accounts.hpp"
 #include "ui/widgets/translations.hpp"
 
@@ -32,6 +33,7 @@ enum class Kind {
     Privacy,
     Lock,
     Shortcuts,
+    Tour,
     Repository,
     Settings,
     Account,
@@ -127,6 +129,11 @@ std::vector<Command> build(const app::AppState& app) {
                  .detail = chord_text(s.shortcut_sheet),
                  .icon = facet::Icon("keyboard"),
                  .group = tr("Actions")});
+    c.push_back({.kind = Kind::Tour,
+                 .label = trl("Start the tour"),
+                 .detail = tr("Shows the main screens"),
+                 .icon = facet::Icon("info"),
+                 .group = tr("Actions")});
     c.push_back({.kind = Kind::Repository,
                  .label = trl("Open the project page on GitHub"),
                  .detail = trf("Version {version}", sam::kVersion),
@@ -167,6 +174,7 @@ void run(app::AppState& app, const Command& cmd) {
         case Kind::Privacy: toggle_privacy(app); break;
         case Kind::Lock: lock_vault(app); break;
         case Kind::Shortcuts: state().sheet_open = true; break;
+        case Kind::Tour: tour::start(app); break;
         case Kind::Repository: open_repository(); break;
         case Kind::Settings: kit::open_settings(app, cmd.category); break;
         case Kind::Account: kit::open_account(app, cmd.account_id); break;

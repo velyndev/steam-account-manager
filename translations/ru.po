@@ -187,6 +187,7 @@ msgstr "Очистить"
 
 #: ui/language.cpp
 #: ui/shell/title_bar.cpp
+#: ui/shell/tour.cpp
 msgid "Search"
 msgstr "Поиск"
 
@@ -228,11 +229,13 @@ msgstr "Сбросить"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Back"
 msgstr "Назад"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Next"
 msgstr "Далее"
 
@@ -534,6 +537,7 @@ msgstr "Вход и запуск"
 
 #: ui/kit/navigation.cpp
 #: ui/screens/accounts/account_detail.cpp
+#: ui/shell/tour.cpp
 msgid "CS2"
 msgstr "CS2"
 
@@ -6877,6 +6881,24 @@ msgstr "Блокировать хранилище через"
 msgid "Locks the vault after this long without input. 0 never locks it."
 msgstr "Блокирует хранилище, если столько времени не было ввода. При 0 не блокирует никогда."
 
+#: ui/screens/settings/general.cpp
+msgid "Help"
+msgstr "Справка"
+
+#: ui/screens/settings/general.cpp
+msgid "Tour of the app"
+msgstr "Обзор приложения"
+
+#: ui/screens/settings/general.cpp
+msgid "Shows the main screens and what they are for."
+msgstr "Показывает основные экраны и для чего они нужны."
+
+#: ui/screens/settings/general.cpp
+#: ui/shell/command_palette.cpp
+#: ui/shell/tour.cpp
+msgid "Start the tour"
+msgstr "Начать обзор"
+
 #: ui/screens/settings/hwid_spoofer.cpp
 msgid "Machine GUID"
 msgstr "GUID компьютера"
@@ -8866,6 +8888,10 @@ msgid "Keyboard shortcuts"
 msgstr "Сочетания клавиш"
 
 #: ui/shell/command_palette.cpp
+msgid "Shows the main screens"
+msgstr "Показывает основные экраны"
+
+#: ui/shell/command_palette.cpp
 msgid "Open the project page on GitHub"
 msgstr "Открыть страницу проекта на GitHub"
 
@@ -8935,6 +8961,70 @@ msgstr "Streamproof"
 #: ui/shell/title_bar.cpp
 msgid "Screen recordings and streams show a blank window instead of this app."
 msgstr "На записях экрана и стримах вместо этого приложения видно пустое окно."
+
+#: ui/shell/tour.cpp
+msgid "Codes and confirmations"
+msgstr "Коды и подтверждения"
+
+#: ui/shell/tour.cpp
+msgid "Trades and inventories"
+msgstr "Обмены и инвентари"
+
+#: ui/shell/tour.cpp
+msgid "Privacy and lock"
+msgstr "Приватность и блокировка"
+
+#: ui/shell/tour.cpp
+msgid "Add your first account"
+msgstr "Добавьте первый аккаунт"
+
+#: ui/shell/tour.cpp
+msgid "All your Steam accounts in one list, with their bans, cooldowns and CS2 ranks. Choose one to see its details and to sign in to Steam with it."
+msgstr "Все ваши аккаунты Steam в одном списке, с банами, кулдаунами и званиями CS2. Выберите аккаунт, чтобы посмотреть подробности и войти с ним в Steam."
+
+#: ui/shell/tour.cpp
+msgid "Authenticator shows the Steam Guard codes of your accounts. In Confirmations you approve trades and market listings without your phone."
+msgstr "«Аутентификатор» показывает коды Steam Guard ваших аккаунтов. В «Подтверждениях» вы одобряете обмены и лоты на площадке без телефона."
+
+#: ui/shell/tour.cpp
+msgid "Answer the trade offers of all accounts in one place, send items between accounts and see what every inventory is worth."
+msgstr "Отвечайте на предложения обмена всех аккаунтов в одном месте, отправляйте предметы между аккаунтами и смотрите, сколько стоит каждый инвентарь."
+
+#: ui/shell/tour.cpp
+msgid "Connect an account to claim its weekly drop, look through its CS2 items and move them in and out of storage units."
+msgstr "Подключите аккаунт, чтобы забрать недельный дроп, просмотреть его предметы CS2 и перекладывать их в модули хранения и обратно."
+
+#: ui/shell/tour.cpp
+msgid "Finds every account, screen and action. {shortcut} opens it from anywhere."
+msgstr "Находит любой аккаунт, экран и действие. {shortcut} открывает поиск откуда угодно."
+
+#: ui/shell/tour.cpp
+msgid "The eye hides the login names, for example while you stream. The lock closes the vault until you enter the master password again."
+msgstr "Глаз скрывает логины, например во время стрима. Замок закрывает хранилище, пока вы снова не введёте мастер-пароль."
+
+#: ui/shell/tour.cpp
+msgid "Start with a Steam Web API key: without it, levels, games and bans stay empty. Backups, notifications and sign-in options are here too."
+msgstr "Начните с ключа Steam Web API: без него уровни, игры и баны останутся пустыми. Здесь же резервные копии, уведомления и параметры входа."
+
+#: ui/shell/tour.cpp
+msgid "Sign in with login and password, import maFiles or a bundle, paste a token, or take over the accounts Steam knows on this PC."
+msgstr "Войдите по логину и паролю, импортируйте файлы maFile или архив, вставьте токен или возьмите аккаунты, которые Steam знает на этом ПК."
+
+#: ui/shell/tour.cpp
+msgid "Skip tour"
+msgstr "Пропустить обзор"
+
+#: ui/shell/tour.cpp
+msgid "Welcome to Steam Account Manager"
+msgstr "Добро пожаловать в Steam Account Manager"
+
+#: ui/shell/tour.cpp
+msgid "A short tour shows you the main screens and what they are for. You can leave it at any time and start it again in Settings, under General."
+msgstr "Короткий обзор покажет основные экраны и для чего они нужны. Его можно закрыть в любой момент и запустить снова в настройках, в разделе «Общие»."
+
+#: ui/shell/tour.cpp
+msgid "{step} of {total}"
+msgstr "{step} из {total}"
 
 #: ui/widgets/bundle_dialogs.cpp
 msgid "The bundle is damaged and cannot be opened. Export it again on the other PC."

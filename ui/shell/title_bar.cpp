@@ -23,6 +23,7 @@
 #include "ui/icons.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/shell/tour.hpp"
 #include "ui/widgets/translations.hpp"
 
 namespace sam::ui::shell {
@@ -56,6 +57,7 @@ void search_pill(float width_units) {
                        {.placeholder = fits ? tr(kSearchEverything) : tr("Search"), .width = width_units, .readOnly = true});
     if (ImGui::IsItemActivated() || ImGui::IsItemClicked()) st.palette_open = true;
     if (!fits) facet::ItemTooltip("%s", tr(kSearchEverything));
+    tour::mark(tour::Mark::Search);
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     facet::ShortcutInfo info;
@@ -78,6 +80,7 @@ void mode_indicator(app::AppState& app, const char* label, facet::Icon icon, con
     if (facet::Button(label, {.variant = facet::ButtonVariant::Plain, .icon = icon, .size = facet::ControlSize::Small})) {
         kit::open_settings(app, category);
     }
+    tour::mark(tour::Mark::TitleItems);
     facet::ItemTooltip("%s", tip);
 }
 
@@ -94,6 +97,7 @@ void right_items(app::AppState& app, bool search_button) {
     if (search_button) {
         next();
         if (facet::IconButton(trl(kSearchEverything), facet::Icon("search"))) st.palette_open = true;
+        tour::mark(tour::Mark::Search);
     }
     const float lift =
         (facet::ControlHeight(facet::ControlSize::Inherit) - facet::ControlHeight(facet::ControlSize::Small)) * 0.5F;
@@ -117,10 +121,14 @@ void right_items(app::AppState& app, bool search_button) {
                           facet::Icon("eye-off"), {.selected = privacy})) {
         toggle_privacy(app);
     }
+    tour::mark(tour::Mark::Privacy);
+    tour::mark(tour::Mark::TitleItems);
     next();
     if (facet::IconButton(trl("Lock vault"), facet::Icon("lock"))) lock_vault(app);
+    tour::mark(tour::Mark::Privacy);
     next();
     widgets::draw_appearance_menu(app);
+    tour::mark(tour::Mark::TitleItems);
 }
 
 void handle_window_buttons(HWND hwnd, bool maximized) {

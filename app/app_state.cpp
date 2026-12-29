@@ -304,6 +304,7 @@ void AppState::save_global_settings() {
     j["language"]   = settings.language;
     j["update_translations"]     = settings.update_translations;
     j["translations_intro_seen"] = settings.translations_intro_seen;
+    j["tour_seen"]               = settings.tour_seen;
 
     j["streamproof_hint"]  = settings.streamproof;
     j["proxy_mode_hint"]   = static_cast<int>(settings.proxy_mode);
@@ -511,6 +512,8 @@ void AppState::load_settings() {
     settings.language = j.contains("language") && j["language"].is_string() ? j["language"].get<std::string>() : "en";
     get("update_translations",     settings.update_translations);
     get("translations_intro_seen", settings.translations_intro_seen);
+    // Nor does whoever used the app before the tour existed need one.
+    settings.tour_seen = j.contains("tour_seen") && j["tour_seen"].is_boolean() ? j["tour_seen"].get<bool>() : true;
 
     get("streamproof",      settings.streamproof);
     get("streamproof_hint", settings.streamproof);

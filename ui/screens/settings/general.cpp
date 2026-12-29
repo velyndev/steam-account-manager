@@ -16,6 +16,7 @@
 #include "core/log.hpp"
 #include "platform/paths.hpp"
 #include "ui/kit/feedback.hpp"
+#include "ui/main_window.hpp"
 #include "ui/screens/settings/categories.hpp"
 #include "ui/screens/settings_sections.hpp"
 
@@ -178,14 +179,26 @@ void draw_clipboard_lock(Page& p) {
                "auto lock idle timeout minutes inactivity");  // i18n: not shown
 }
 
+void draw_help(Page& p) {
+    section(p, N_("Help"));
+    if (begin_row(p, N_("Tour of the app"),
+                  {.description = N_("Shows the main screens and what they are for."),
+                   .keywords = "tour guide help introduction tutorial welcome first steps"})) {
+        if (fit_button(trl("Start the tour"))) start_tour(p.state);
+        end_row();
+    }
+}
+
 }  // namespace
 
 // Why this order: logon behaviour is the decision people come here for; elevation follows
-// because the logon task needs it; the clipboard and auto-lock are set once and forgotten.
+// because the logon task needs it; the clipboard and auto-lock are set once and forgotten. The
+// tour is needed once, if ever.
 void draw_general(Page& p) {
     draw_startup(p);
     draw_administrator(p);
     draw_clipboard_lock(p);
+    draw_help(p);
 }
 
 }  // namespace sam::ui::screens::settings

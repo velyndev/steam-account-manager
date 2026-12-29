@@ -22,7 +22,8 @@
 // selected, then its account is selected), tab and tab-back (Settings switches between Trading
 // and Notifications), unlock and unlock-wrong (the locked card opens the demo vault for real;
 // the run prints how many frames were drawn while it worked), cursor (the cursor the UI asks
-// for over each window button).
+// for over each window button), tour (walks through the tour with the keyboard and the mouse, opens
+// it as a new installation does, and prints where it stands after each input).
 //
 // Items that share an id in a scene's last frame count as usage errors (through Dear ImGui's
 // item hooks, IMGUI_ENABLE_TEST_ENGINE in Debug); display items, which have no id of their own,

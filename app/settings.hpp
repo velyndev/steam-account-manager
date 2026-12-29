@@ -172,6 +172,8 @@ struct Settings {
     bool update_translations = true;
     // GLOBAL. The one-time introduction to the translations was closed.
     bool translations_intro_seen = false;
+    // GLOBAL. The tour of the app was finished or skipped. Only a new installation starts without.
+    bool tour_seen = false;
 
     struct InfoToggles {
         bool show_vac = true;

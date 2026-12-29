@@ -187,6 +187,7 @@ msgstr "クリア"
 
 #: ui/language.cpp
 #: ui/shell/title_bar.cpp
+#: ui/shell/tour.cpp
 msgid "Search"
 msgstr "検索"
 
@@ -228,11 +229,13 @@ msgstr "リセット"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Back"
 msgstr "戻る"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Next"
 msgstr "次へ"
 
@@ -526,6 +529,7 @@ msgstr "サインインと起動"
 
 #: ui/kit/navigation.cpp
 #: ui/screens/accounts/account_detail.cpp
+#: ui/shell/tour.cpp
 msgid "CS2"
 msgstr "CS2"
 
@@ -6653,6 +6657,24 @@ msgstr "保管庫のロックまで"
 msgid "Locks the vault after this long without input. 0 never locks it."
 msgstr "この時間入力がないと、保管庫をロックします。0にするとロックしません。"
 
+#: ui/screens/settings/general.cpp
+msgid "Help"
+msgstr "ヘルプ"
+
+#: ui/screens/settings/general.cpp
+msgid "Tour of the app"
+msgstr "アプリのツアー"
+
+#: ui/screens/settings/general.cpp
+msgid "Shows the main screens and what they are for."
+msgstr "主な画面とその用途を紹介します。"
+
+#: ui/screens/settings/general.cpp
+#: ui/shell/command_palette.cpp
+#: ui/shell/tour.cpp
+msgid "Start the tour"
+msgstr "ツアーを開始"
+
 #: ui/screens/settings/hwid_spoofer.cpp
 msgid "Machine GUID"
 msgstr "マシンGUID"
@@ -8610,6 +8632,10 @@ msgid "Keyboard shortcuts"
 msgstr "キーボードショートカット"
 
 #: ui/shell/command_palette.cpp
+msgid "Shows the main screens"
+msgstr "主な画面を紹介します"
+
+#: ui/shell/command_palette.cpp
 msgid "Open the project page on GitHub"
 msgstr "GitHubのプロジェクトページを開く"
 
@@ -8677,6 +8703,70 @@ msgstr "配信対策"
 #: ui/shell/title_bar.cpp
 msgid "Screen recordings and streams show a blank window instead of this app."
 msgstr "画面の録画や配信では、このアプリの代わりに空白のウィンドウが表示されます。"
+
+#: ui/shell/tour.cpp
+msgid "Codes and confirmations"
+msgstr "コードと確認"
+
+#: ui/shell/tour.cpp
+msgid "Trades and inventories"
+msgstr "トレードとインベントリ"
+
+#: ui/shell/tour.cpp
+msgid "Privacy and lock"
+msgstr "プライバシーとロック"
+
+#: ui/shell/tour.cpp
+msgid "Add your first account"
+msgstr "最初のアカウントを追加"
+
+#: ui/shell/tour.cpp
+msgid "All your Steam accounts in one list, with their bans, cooldowns and CS2 ranks. Choose one to see its details and to sign in to Steam with it."
+msgstr "すべてのSteamアカウントを、BAN、クールダウン、CS2のランクとともに一覧で表示します。アカウントを選ぶと、詳細の表示とSteamへのサインインができます。"
+
+#: ui/shell/tour.cpp
+msgid "Authenticator shows the Steam Guard codes of your accounts. In Confirmations you approve trades and market listings without your phone."
+msgstr "「認証機能」には、アカウントのSteam Guardコードが表示されます。「確認」では、トレードやマーケット出品をスマートフォンなしで承認できます。"
+
+#: ui/shell/tour.cpp
+msgid "Answer the trade offers of all accounts in one place, send items between accounts and see what every inventory is worth."
+msgstr "全アカウントのトレードオファーに一か所で返答し、アカウント間でアイテムを送り、各インベントリの価値を確認できます。"
+
+#: ui/shell/tour.cpp
+msgid "Connect an account to claim its weekly drop, look through its CS2 items and move them in and out of storage units."
+msgstr "アカウントを接続すると、週間ドロップの受け取り、CS2アイテムの閲覧、ストレージユニットへの出し入れができます。"
+
+#: ui/shell/tour.cpp
+msgid "Finds every account, screen and action. {shortcut} opens it from anywhere."
+msgstr "アカウント、画面、操作をすべて検索できます。{shortcut} でどこからでも開けます。"
+
+#: ui/shell/tour.cpp
+msgid "The eye hides the login names, for example while you stream. The lock closes the vault until you enter the master password again."
+msgstr "目のアイコンは、配信中などにログイン名を隠します。錠のアイコンは保管庫をロックします。開くにはマスターパスワードが必要です。"
+
+#: ui/shell/tour.cpp
+msgid "Start with a Steam Web API key: without it, levels, games and bans stay empty. Backups, notifications and sign-in options are here too."
+msgstr "まずSteam Web APIキーを設定してください。キーがないと、レベル、ゲーム、BANは空のままです。バックアップ、通知、サインインの設定もここにあります。"
+
+#: ui/shell/tour.cpp
+msgid "Sign in with login and password, import maFiles or a bundle, paste a token, or take over the accounts Steam knows on this PC."
+msgstr "ログイン名とパスワードでのサインイン、maFileやバンドルのインポート、トークンの貼り付け、このPCのSteamにあるアカウントの取り込みができます。"
+
+#: ui/shell/tour.cpp
+msgid "Skip tour"
+msgstr "ツアーをスキップ"
+
+#: ui/shell/tour.cpp
+msgid "Welcome to Steam Account Manager"
+msgstr "Steam Account Managerへようこそ"
+
+#: ui/shell/tour.cpp
+msgid "A short tour shows you the main screens and what they are for. You can leave it at any time and start it again in Settings, under General."
+msgstr "主な画面とその用途を短いツアーで紹介します。いつでも終了でき、「設定」の「全般」からもう一度開始できます。"
+
+#: ui/shell/tour.cpp
+msgid "{step} of {total}"
+msgstr "{step} / {total}"
 
 #: ui/widgets/bundle_dialogs.cpp
 msgid "The bundle is damaged and cannot be opened. Export it again on the other PC."

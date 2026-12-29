@@ -318,6 +318,7 @@
     <ClCompile Include="ui\shell\shell.cpp" />
     <ClCompile Include="ui\shell\sidebar.cpp" />
     <ClCompile Include="ui\shell\title_bar.cpp" />
+    <ClCompile Include="ui\shell\tour.cpp" />
     <ClCompile Include="ui\screens\accounts_screen.cpp" />
     <ClCompile Include="ui\screens\add_account_cached.cpp" />
     <ClCompile Include="ui\screens\add_account_full_login.cpp" />
@@ -554,6 +555,7 @@
     <ClInclude Include="ui\kit\table.hpp" />
     <ClInclude Include="ui\kit\transient.hpp" />
     <ClInclude Include="ui\shell\shell.hpp" />
+    <ClInclude Include="ui\shell\tour.hpp" />
     <ClInclude Include="ui\screens\accounts_screen.hpp" />
     <ClInclude Include="ui\screens\add_account_detail.hpp" />
     <ClInclude Include="ui\screens\add_account_screen.hpp" />

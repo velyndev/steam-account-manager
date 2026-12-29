@@ -187,6 +187,7 @@ msgstr "清除"
 
 #: ui/language.cpp
 #: ui/shell/title_bar.cpp
+#: ui/shell/tour.cpp
 msgid "Search"
 msgstr "搜索"
 
@@ -228,11 +229,13 @@ msgstr "重置"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Back"
 msgstr "返回"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Next"
 msgstr "下一步"
 
@@ -526,6 +529,7 @@ msgstr "登录与启动"
 
 #: ui/kit/navigation.cpp
 #: ui/screens/accounts/account_detail.cpp
+#: ui/shell/tour.cpp
 msgid "CS2"
 msgstr "CS2"
 
@@ -6653,6 +6657,24 @@ msgstr "自动锁定保险库的时间"
 msgid "Locks the vault after this long without input. 0 never locks it."
 msgstr "无操作达到此时间后锁定保险库。0 表示从不锁定。"
 
+#: ui/screens/settings/general.cpp
+msgid "Help"
+msgstr "帮助"
+
+#: ui/screens/settings/general.cpp
+msgid "Tour of the app"
+msgstr "应用导览"
+
+#: ui/screens/settings/general.cpp
+msgid "Shows the main screens and what they are for."
+msgstr "介绍主要页面及其用途。"
+
+#: ui/screens/settings/general.cpp
+#: ui/shell/command_palette.cpp
+#: ui/shell/tour.cpp
+msgid "Start the tour"
+msgstr "开始导览"
+
 #: ui/screens/settings/hwid_spoofer.cpp
 msgid "Machine GUID"
 msgstr "计算机 GUID"
@@ -8610,6 +8632,10 @@ msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
 
 #: ui/shell/command_palette.cpp
+msgid "Shows the main screens"
+msgstr "介绍主要页面"
+
+#: ui/shell/command_palette.cpp
 msgid "Open the project page on GitHub"
 msgstr "在 GitHub 上打开项目页面"
 
@@ -8677,6 +8703,70 @@ msgstr "防录屏"
 #: ui/shell/title_bar.cpp
 msgid "Screen recordings and streams show a blank window instead of this app."
 msgstr "屏幕录制和直播中只会显示空白窗口，而不会显示本应用。"
+
+#: ui/shell/tour.cpp
+msgid "Codes and confirmations"
+msgstr "验证码与确认"
+
+#: ui/shell/tour.cpp
+msgid "Trades and inventories"
+msgstr "交易与库存"
+
+#: ui/shell/tour.cpp
+msgid "Privacy and lock"
+msgstr "隐私与锁定"
+
+#: ui/shell/tour.cpp
+msgid "Add your first account"
+msgstr "添加您的第一个帐户"
+
+#: ui/shell/tour.cpp
+msgid "All your Steam accounts in one list, with their bans, cooldowns and CS2 ranks. Choose one to see its details and to sign in to Steam with it."
+msgstr "您的所有 Steam 帐户都在一个列表中，并显示封禁、冷却和 CS2 段位。选择一个帐户即可查看详情并用它登录 Steam。"
+
+#: ui/shell/tour.cpp
+msgid "Authenticator shows the Steam Guard codes of your accounts. In Confirmations you approve trades and market listings without your phone."
+msgstr "“验证器”显示您帐户的 Steam Guard 验证码。在“确认”中，无需手机即可批准交易和市场上架。"
+
+#: ui/shell/tour.cpp
+msgid "Answer the trade offers of all accounts in one place, send items between accounts and see what every inventory is worth."
+msgstr "在一处处理所有帐户的交易报价，在帐户之间发送物品，并查看每个库存的价值。"
+
+#: ui/shell/tour.cpp
+msgid "Connect an account to claim its weekly drop, look through its CS2 items and move them in and out of storage units."
+msgstr "连接一个帐户，即可领取每周掉落、浏览其 CS2 物品，并将物品存入或取出储存装置。"
+
+#: ui/shell/tour.cpp
+msgid "Finds every account, screen and action. {shortcut} opens it from anywhere."
+msgstr "可找到任何帐户、页面和操作。随时按 {shortcut} 即可打开。"
+
+#: ui/shell/tour.cpp
+msgid "The eye hides the login names, for example while you stream. The lock closes the vault until you enter the master password again."
+msgstr "眼睛图标会隐藏登录名，例如在您直播时。锁图标会关闭保险库，直到您再次输入主密码。"
+
+#: ui/shell/tour.cpp
+msgid "Start with a Steam Web API key: without it, levels, games and bans stay empty. Backups, notifications and sign-in options are here too."
+msgstr "请先设置 Steam Web API 密钥：没有它，等级、游戏和封禁信息将为空。备份、通知和登录选项也在这里。"
+
+#: ui/shell/tour.cpp
+msgid "Sign in with login and password, import maFiles or a bundle, paste a token, or take over the accounts Steam knows on this PC."
+msgstr "使用登录名和密码登录，导入 maFile 或帐户包，粘贴令牌，或获取 Steam 在此电脑上已知的帐户。"
+
+#: ui/shell/tour.cpp
+msgid "Skip tour"
+msgstr "跳过导览"
+
+#: ui/shell/tour.cpp
+msgid "Welcome to Steam Account Manager"
+msgstr "欢迎使用 Steam Account Manager"
+
+#: ui/shell/tour.cpp
+msgid "A short tour shows you the main screens and what they are for. You can leave it at any time and start it again in Settings, under General."
+msgstr "简短的导览将介绍主要页面及其用途。您可以随时退出，并在“设置”的“常规”中重新开始。"
+
+#: ui/shell/tour.cpp
+msgid "{step} of {total}"
+msgstr "第 {step} 步，共 {total} 步"
 
 #: ui/widgets/bundle_dialogs.cpp
 msgid "The bundle is damaged and cannot be opened. Export it again on the other PC."

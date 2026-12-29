@@ -24,6 +24,7 @@
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/standing.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/shell/tour.hpp"
 #include "ui/util.hpp"
 #include "ui/widgets/avatar_cache.hpp"
 
@@ -151,15 +152,23 @@ void draw_sidebar(app::AppState& app, float height) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.md)));
 
     nav_item(app, app::Screen::Accounts);
+    tour::mark(tour::Mark::Accounts);
     if (facet::BeginSidebarSection(trl("Steam Guard"))) {
         nav_item(app, app::Screen::Authenticator);
+        tour::mark(tour::Mark::SteamGuard);
         nav_item(app, app::Screen::Confirmations, app.pending_confirmations_count.load(std::memory_order_relaxed));
+        tour::mark(tour::Mark::SteamGuard);
         facet::EndSidebarSection();
     }
     if (facet::BeginSidebarSection(trl("Trading"))) {
         nav_item(app, app::Screen::TradeOffers, app.pending_trade_offers_count.load(std::memory_order_relaxed));
+        tour::mark(tour::Mark::Trading);
         nav_item(app, app::Screen::Inventory);
-        if (kit::screen_available(app, app::Screen::Cs2)) nav_item(app, app::Screen::Cs2);
+        tour::mark(tour::Mark::Trading);
+        if (kit::screen_available(app, app::Screen::Cs2)) {
+            nav_item(app, app::Screen::Cs2);
+            tour::mark(tour::Mark::Cs2);
+        }
         facet::EndSidebarSection();
     }
 
@@ -181,10 +190,12 @@ void draw_sidebar(app::AppState& app, float height) {
     } else if (facet::Button(trl("Add account"), {.icon = facet::Icon("plus"), .width = facet::kFill})) {
         kit::go_to(app, app::Screen::AddAccount);
     }
+    tour::mark(tour::Mark::AddAccount);
     // A button and a list row are different kinds of control: without a gap the row's hover
     // fill touches the button's edge.
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
     nav_item(app, app::Screen::Settings);
+    tour::mark(tour::Mark::Settings);
     st.pinned_height = ImGui::GetCursorPosY() - top + facet::Px(t.spacing.xs);
     facet::EndSidebar();
 }

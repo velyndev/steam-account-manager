@@ -46,6 +46,8 @@ No installer and no telemetry, and the vaults never leave your machine.
 - **Ctrl+1** to **Ctrl+6** open Accounts, Authenticator, Confirmations, Trade offers, Inventory and CS2,
   **Ctrl+N** opens Add account, **Ctrl+,** opens Settings, and **Ctrl+/** lists every shortcut.
 - Toasts report results. A toast about an account or a setting opens it when clicked.
+- A new installation starts with a short tour: a bubble with an arrow at each main screen, with Next,
+  Back and Skip tour. It comes once; Settings, General starts it again.
 - 13 languages: English, Deutsch, Español, Français, Italiano, Polski, Português (Brasil), Türkçe,
   Русский, Українська, 简体中文, 日本語 and 한국어. The flag at the top right switches the language and the
   theme. The translations are AI generated: a wrong text can be corrected in the app and sent to the

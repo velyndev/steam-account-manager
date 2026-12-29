@@ -28,6 +28,7 @@
 #include "ui/kit/transient.hpp"
 #include "ui/language.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/shell/tour.hpp"
 #include "ui/util.hpp"
 #include "ui/widgets/export_accounts.hpp"
 #include "ui/widgets/translations.hpp"
@@ -181,6 +182,7 @@ bool draw(app::AppState& state) {
         shell::draw_command_palette(state);
         shell::draw_update_dialog(state);
         widgets::draw_translation_dialogs(state);
+        shell::tour::draw(state);
         st.caption_blocked = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
         facet::EndAppFrame();
     }

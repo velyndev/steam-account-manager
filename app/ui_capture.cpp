@@ -12,6 +12,7 @@
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <string>
 #include <system_error>
@@ -218,7 +219,7 @@ void report_shared_ids(std::vector<std::string>& usage_errors) {
 // set_switch_hook: what --probe switch does for the scene being captured.
 void (*g_switch_hook)(AppState& state) = nullptr;
 
-enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, ExportEverything, Inventory };
+enum class Probe { None, Resize, Select, Switch, Tab, TabBack, Unlock, UnlockWrong, Cursor, Export, ExportMaFiles, ExportEverything, Inventory, Tour };
 
 struct Options {
     std::filesystem::path out_dir;
@@ -373,9 +374,11 @@ bool parse_options(Options& opt, std::string& error) {
                 opt.probe = Probe::ExportEverything;
             } else if (p == L"inventory") {
                 opt.probe = Probe::Inventory;
+            } else if (p == L"tour") {
+                opt.probe = Probe::Tour;
             } else {
                 error = "--probe takes resize, select, switch, tab, tab-back, unlock, unlock-wrong, cursor, "
-                        "export, export-mafiles, export-everything or inventory";
+                        "export, export-mafiles, export-everything, inventory or tour";
                 return false;
             }
         } else {
@@ -759,6 +762,184 @@ void run_export_everything_probe(AppState& state, Gpu& gpu, const Options& opt) 
     std::fflush(stdout);
 }
 
+// The tour under the keyboard and the mouse: every step forward and back, the ways out of it, what
+// stays blocked and what keeps working meanwhile, and how a new installation gets it.
+void run_tour_probe(AppState& state, Gpu& gpu) {
+    ImGuiIO& io = ImGui::GetIO();
+    const auto frames = [&](int n) {
+        for (int i = 0; i < n; ++i) render_frame(gpu, state);
+    };
+    const auto key = [&](ImGuiKey k) {
+        io.AddKeyEvent(k, true);
+        frames(2);
+        io.AddKeyEvent(k, false);
+        frames(12);
+    };
+    const auto click = [&](ImVec2 at) {
+        io.AddMousePosEvent(at.x, at.y);
+        frames(3);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        frames(2);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        frames(12);
+    };
+    const auto report = [&](const char* after) {
+        std::printf("ui-capture: tour: %-34s step %2d, screen %d, seen %s\n", after, ui::capture_tour_step(),
+                    static_cast<int>(state.current_screen), state.settings.tour_seen ? "yes" : "no");
+    };
+    const float y = facet::Px(20.0F);
+    const auto window_buttons = [&] {
+        int minimize = 0;
+        int maximize = 0;
+        int close = 0;
+        int caption = 0;
+        for (float x = 0.0F; x < io.DisplaySize.x; x += 1.0F) {
+            const facet::FrameHit hit = facet::AppFrameHitTest(ImVec2(x, y));
+            minimize += hit == facet::FrameHit::MinimizeButton ? 1 : 0;
+            maximize += hit == facet::FrameHit::MaximizeButton ? 1 : 0;
+            close += hit == facet::FrameHit::CloseButton ? 1 : 0;
+            caption += hit == facet::FrameHit::Caption ? 1 : 0;
+        }
+        std::printf("ui-capture: tour: title bar pixels: minimize %d, maximize %d, close %d, drag area %d\n", minimize,
+                    maximize, close, caption);
+    };
+
+    state.settings.tour_seen = false;
+    window_buttons();
+    report("welcome dialog");
+    key(ImGuiKey_Enter);
+    report("Enter");
+    window_buttons();
+    click(ImVec2(io.DisplaySize.x - facet::Px(40.0F), io.DisplaySize.y - facet::Px(40.0F)));
+    report("click beside the bubble");
+    click(ImVec2(facet::Px(40.0F), io.DisplaySize.y - facet::Px(24.0F)));
+    report("click on Settings under the dimming");
+    click(ImVec2(io.DisplaySize.x * 0.5F, y));
+    report("click on the search field");
+    std::printf("ui-capture: tour: a popup is open: %s\n",
+                ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) ? "yes" : "no");
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    key(ImGuiKey_Comma);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    frames(2);
+    report("Ctrl+comma");
+    for (int i = 0; i < 3; ++i) {
+        key(ImGuiKey_Enter);
+        report("Enter");
+    }
+    io.AddKeyEvent(ImGuiMod_Shift, true);
+    key(ImGuiKey_Tab);
+    io.AddKeyEvent(ImGuiMod_Shift, false);
+    key(ImGuiKey_Enter);
+    report("Shift+Tab, Enter (Back)");
+    for (int i = 0; i < 12 && ui::capture_tour_step() >= 0; ++i) key(ImGuiKey_Enter);
+    report("Enter to the end");
+
+    state.settings.tour_seen = false;
+    state.current_screen = Screen::Settings;
+    ui::start_tour(state);
+    frames(12);
+    key(ImGuiKey_Enter);
+    key(ImGuiKey_Enter);
+    report("started on Settings, two steps");
+    key(ImGuiKey_Escape);
+    report("Escape");
+
+    state.settings.tour_seen = false;
+    ui::start_tour(state);
+    frames(12);
+    report("welcome dialog again");
+    click(ImVec2(facet::Px(40.0F), io.DisplaySize.y * 0.5F));
+    report("click beside the welcome dialog");
+    key(ImGuiKey_Escape);
+    report("Escape in the welcome dialog");
+
+    // A new installation: the introduction to the translations first, then the tour, then an update.
+    state.settings.tour_seen = false;
+    state.settings.translations_intro_seen = false;
+    state.current_screen = Screen::AddAccount;
+    frames(12);
+    key(ImGuiKey_Escape);
+    frames(120);
+    report("new installation, on Add account");
+    state.current_screen = Screen::Accounts;
+    int waited = 0;
+    while (ui::capture_tour_step() == -2 && waited < 300) {
+        frames(1);
+        ++waited;
+    }
+    std::printf("ui-capture: tour: opened by itself on Accounts after %d frame(s)\n", waited);
+    report("new installation, on Accounts");
+    frames(12);
+    key(ImGuiKey_Escape);
+    frames(120);
+    report("skipped, two seconds later");
+
+    // The vault locks itself while the dialog is up: the tour comes back with the vault.
+    state.settings.tour_seen = false;
+    ui::start_tour(state);
+    frames(12);
+    state.unlocked = false;
+    frames(4);
+    report("locked in the welcome dialog");
+    state.unlocked = true;
+    state.current_screen = Screen::Accounts;
+    frames(60);
+    report("unlocked, one second later");
+    key(ImGuiKey_Enter);
+    report("Enter");
+    const auto back_to = [&](const char* after) {
+        report(after);
+        state.settings.tour_seen = false;
+        ui::start_tour(state);
+        frames(12);
+        key(ImGuiKey_Enter);
+        frames(30);
+    };
+    // The pointer on the buttons, found where the bubble puts them on the first step.
+    frames(30);
+    const ImGuiWindow* card = ImGui::FindWindowByName("##tour-bubble-0");
+    if (card != nullptr) {
+        const float in = facet::Px(16.0F + 12.0F);
+        const ImRect r = card->Rect();
+        click(ImVec2(r.Max.x - in, r.Max.y - in));
+        report("click on Next");
+        back_to("started again");
+        click(ImVec2(r.Max.x - in, r.Min.y + in));
+        report("click on the X");
+        back_to("started again");
+        click(ImVec2(r.Min.x + in + facet::Px(8.0F), r.Max.y - in));
+        report("click on Skip tour");
+    }
+
+    // Who gets it by itself, read from a settings file in the capture's own data folder.
+    const std::filesystem::path file = platform::settings_path();
+    std::error_code ec;
+    const auto loaded = [&](const char* what) {
+        AppState started;
+        started.load_settings();
+        std::printf("ui-capture: tour: %-34s seen %s\n", what, started.settings.tour_seen ? "yes" : "no");
+    };
+    std::filesystem::remove(file, ec);
+    loaded("no settings file");
+    {
+        AppState started;
+        started.load_settings();
+        started.save_global_settings();
+    }
+    loaded("saved, closed before the tour");
+    {
+        AppState started;
+        started.load_settings();
+        started.settings.tour_seen = true;
+        started.save_global_settings();
+    }
+    loaded("saved after the tour");
+    std::ofstream(file) << R"({"theme_mode": 1, "translations_intro_seen": true})";
+    loaded("file of an older version");
+    std::fflush(stdout);
+}
+
 // The theme goes into the settings too: controls show it, and the UI applies them again.
 void apply_capture_look(Settings& settings, bool dark) {
     settings.theme_mode = dark ? ThemeMode::Dark : ThemeMode::Light;
@@ -780,6 +961,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
     state.settings.language = opt.language;
     state.settings.update_translations = false;
     state.settings.translations_intro_seen = true;
+    state.settings.tour_seen = true;
     state.vault_registry = load_registry();
     state.needs_vault_pick = false;
     platform::set_active_vault_id("");
@@ -954,6 +1136,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                 run_export_probe(state, gpu, opt, opt.probe == Probe::ExportMaFiles);
             }
             if (opt.probe == Probe::Inventory) run_inventory_probe(state, opt);
+            if (opt.probe == Probe::Tour) run_tour_probe(state, gpu);
             std::vector<unsigned char> frame;
             for (int f = 0; ok && f < kProbeFrames; ++f) {
                 render_frame(gpu, state);

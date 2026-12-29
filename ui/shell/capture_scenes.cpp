@@ -110,6 +110,15 @@ void setup_activity_rail(AppState& state) {
     sam::ui::capture_force_rail();
 }
 
+// The tour the way a new installation shows it: over a vault without accounts.
+template <int Step>
+void setup_tour(AppState& state) {
+    sam::app::ui_capture::open_demo_vault(state);
+    state.vault.accounts.clear();
+    state.current_screen = sam::app::Screen::Accounts;
+    sam::ui::capture_open_tour(state, Step);
+}
+
 void setup_locked(AppState& state) {
     sam::app::ui_capture::select_demo_vault(state);
 }
@@ -163,6 +172,15 @@ SAM_UI_CAPTURE_SCENE(shell_corrections, "shell-corrections", &setup_corrections,
 SAM_UI_CAPTURE_SCENE(shell_rail, "shell-rail", &setup_rail, 30)
 SAM_UI_CAPTURE_SCENE(shell_update, "shell-update", &setup_update, 30)
 SAM_UI_CAPTURE_SCENE(shell_toast, "shell-toast", &setup_toast, 30)
+SAM_UI_CAPTURE_SCENE(tour_welcome, "tour-welcome", &setup_tour<-1>, 30)
+SAM_UI_CAPTURE_SCENE(tour_accounts, "tour-accounts", &setup_tour<0>, 30)
+SAM_UI_CAPTURE_SCENE(tour_steam_guard, "tour-steam-guard", &setup_tour<1>, 30)
+SAM_UI_CAPTURE_SCENE(tour_trading, "tour-trading", &setup_tour<2>, 30)
+SAM_UI_CAPTURE_SCENE(tour_cs2, "tour-cs2", &setup_tour<3>, 30)
+SAM_UI_CAPTURE_SCENE(tour_search, "tour-search", &setup_tour<4>, 30)
+SAM_UI_CAPTURE_SCENE(tour_privacy, "tour-privacy", &setup_tour<5>, 30)
+SAM_UI_CAPTURE_SCENE(tour_settings, "tour-settings", &setup_tour<6>, 30)
+SAM_UI_CAPTURE_SCENE(tour_add_account, "tour-add-account", &setup_tour<7>, 30)
 SAM_UI_CAPTURE_SCENE(shell_locked, "shell-locked", &setup_locked, 30)
 SAM_UI_CAPTURE_SCENE(shell_icons, "shell-icons", &setup_icons, 30)
 SAM_UI_CAPTURE_SCENE(shell_activity, "shell-activity", &setup_activity, 30)

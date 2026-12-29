@@ -241,6 +241,7 @@
     <ClCompile Include="ui\shell\shell.cpp"><Filter>ui\shell</Filter></ClCompile>
     <ClCompile Include="ui\shell\sidebar.cpp"><Filter>ui\shell</Filter></ClCompile>
     <ClCompile Include="ui\shell\title_bar.cpp"><Filter>ui\shell</Filter></ClCompile>
+    <ClCompile Include="ui\shell\tour.cpp"><Filter>ui\shell</Filter></ClCompile>
     <ClCompile Include="ui\screens\accounts_screen.cpp"><Filter>ui\screens</Filter></ClCompile>
     <ClCompile Include="ui\screens\add_account_cached.cpp"><Filter>ui\screens</Filter></ClCompile>
     <ClCompile Include="ui\screens\add_account_full_login.cpp"><Filter>ui\screens</Filter></ClCompile>
@@ -627,6 +628,7 @@
     <ClInclude Include="ui\kit\table.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\kit\transient.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\shell\shell.hpp"><Filter>ui\shell</Filter></ClInclude>
+    <ClInclude Include="ui\shell\tour.hpp"><Filter>ui\shell</Filter></ClInclude>
     <ClInclude Include="ui\screens\accounts_screen.hpp"><Filter>ui\screens</Filter></ClInclude>
     <ClInclude Include="ui\screens\add_account_detail.hpp"><Filter>ui\screens</Filter></ClInclude>
     <ClInclude Include="ui\screens\add_account_screen.hpp"><Filter>ui\screens</Filter></ClInclude>

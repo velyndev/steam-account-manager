@@ -25,6 +25,9 @@ void configure_ini_file();
 // HTCLIENT, so a click there closes the popup instead of starting a window drag.
 bool caption_blocked();
 
+// Opens the tour of the app (ui/shell/tour.hpp); by itself it opens once on a new installation.
+void start_tour(app::AppState& state);
+
 // Smallest window in design units, passed to the app frame (facet::AppFrameMinSize turns it
 // into pixels at the current DPI and UI scale for WM_GETMINMAXINFO). 720 wide keeps the title
 // bar's search, privacy and lock buttons beside a usable drag area and leaves the content next
@@ -42,6 +45,10 @@ void reset_shell_state();
 void capture_open_palette(const char* query);
 // Capture scenes only: show the sidebar as the icon rail whatever the window width.
 void capture_force_rail();
+// Capture scenes only: open the tour at bubble `step`, or its welcome dialog at -1.
+void capture_open_tour(app::AppState& state, int step);
+// The bubble the tour shows, -1 for the welcome dialog, -2 while it is closed.
+int capture_tour_step();
 // Capture scenes only: draw `content` in the content region instead of the current screen.
 void capture_override_content(void (*content)(app::AppState& state));
 #endif

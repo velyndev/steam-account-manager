@@ -16,6 +16,7 @@
 #include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/shell/tour.hpp"
 #include "ui/util.hpp"
 #include "ui/widgets/translations.hpp"
 
@@ -36,7 +37,7 @@ void draw_update_dialog(app::AppState& app) {
         return;
     }
     if (!st.update_offered && !app.update_modal_dismissed_this_session && !widgets::translations_intro_pending(app) &&
-        latest != app.settings.version_check_skip_until) {
+        !tour::pending(app) && latest != app.settings.version_check_skip_until) {
         st.update_offered = true;
         st.update_open = true;
     }

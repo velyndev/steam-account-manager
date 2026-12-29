@@ -7,6 +7,7 @@
 #include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "ui/kit/navigation.hpp"
+#include "ui/shell/tour.hpp"
 
 namespace sam::ui::shell {
 
@@ -73,7 +74,7 @@ void reset_state() {
 // after it was asked for, so a shortcut skipped in one frame would miss its key in the next.
 void handle_shortcuts(app::AppState& app) {
     const Shortcuts& s = shortcuts();
-    const bool on = app.unlocked;
+    const bool on = app.unlocked && !tour::active();
     facet::SetShortcutEnabled(s.palette, on);
     facet::SetShortcutEnabled(s.shortcut_sheet, on);
     facet::SetShortcutEnabled(s.lock, on);

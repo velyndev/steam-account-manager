@@ -187,6 +187,7 @@ msgstr "Leeren"
 
 #: ui/language.cpp
 #: ui/shell/title_bar.cpp
+#: ui/shell/tour.cpp
 msgid "Search"
 msgstr "Suchen"
 
@@ -228,11 +229,13 @@ msgstr "Zurücksetzen"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Back"
 msgstr "Zurück"
 
 #: ui/language.cpp
 #: ui/screens/trade_offers/send_flow.cpp
+#: ui/shell/tour.cpp
 msgid "Next"
 msgstr "Weiter"
 
@@ -530,6 +533,7 @@ msgstr "Anmeldung und Start"
 
 #: ui/kit/navigation.cpp
 #: ui/screens/accounts/account_detail.cpp
+#: ui/shell/tour.cpp
 msgid "CS2"
 msgstr "CS2"
 
@@ -6765,6 +6769,24 @@ msgstr "Tresor sperren nach"
 msgid "Locks the vault after this long without input. 0 never locks it."
 msgstr "Sperrt den Tresor nach dieser Zeit ohne Eingabe. Bei 0 wird er nie gesperrt."
 
+#: ui/screens/settings/general.cpp
+msgid "Help"
+msgstr "Hilfe"
+
+#: ui/screens/settings/general.cpp
+msgid "Tour of the app"
+msgstr "Rundgang durch die App"
+
+#: ui/screens/settings/general.cpp
+msgid "Shows the main screens and what they are for."
+msgstr "Zeigt die wichtigsten Seiten und wofür sie da sind."
+
+#: ui/screens/settings/general.cpp
+#: ui/shell/command_palette.cpp
+#: ui/shell/tour.cpp
+msgid "Start the tour"
+msgstr "Rundgang starten"
+
 #: ui/screens/settings/hwid_spoofer.cpp
 msgid "Machine GUID"
 msgstr "Machine GUID"
@@ -8738,6 +8760,10 @@ msgid "Keyboard shortcuts"
 msgstr "Tastenkürzel"
 
 #: ui/shell/command_palette.cpp
+msgid "Shows the main screens"
+msgstr "Zeigt die wichtigsten Seiten"
+
+#: ui/shell/command_palette.cpp
 msgid "Open the project page on GitHub"
 msgstr "Projektseite auf GitHub öffnen"
 
@@ -8806,6 +8832,70 @@ msgstr "Streamproof"
 #: ui/shell/title_bar.cpp
 msgid "Screen recordings and streams show a blank window instead of this app."
 msgstr "Bildschirmaufnahmen und Streams zeigen statt dieser App ein leeres Fenster."
+
+#: ui/shell/tour.cpp
+msgid "Codes and confirmations"
+msgstr "Codes und Bestätigungen"
+
+#: ui/shell/tour.cpp
+msgid "Trades and inventories"
+msgstr "Handel und Inventare"
+
+#: ui/shell/tour.cpp
+msgid "Privacy and lock"
+msgstr "Datenschutz und Sperre"
+
+#: ui/shell/tour.cpp
+msgid "Add your first account"
+msgstr "Füge dein erstes Konto hinzu"
+
+#: ui/shell/tour.cpp
+msgid "All your Steam accounts in one list, with their bans, cooldowns and CS2 ranks. Choose one to see its details and to sign in to Steam with it."
+msgstr "Alle deine Steam-Konten in einer Liste, mit Bans, Cooldowns und CS2-Rängen. Wähle eins aus, um seine Details zu sehen und dich damit bei Steam anzumelden."
+
+#: ui/shell/tour.cpp
+msgid "Authenticator shows the Steam Guard codes of your accounts. In Confirmations you approve trades and market listings without your phone."
+msgstr "Der Authentifikator zeigt die Steam-Guard-Codes deiner Konten. Unter Bestätigungen gibst du Handel und Marktangebote ohne dein Handy frei."
+
+#: ui/shell/tour.cpp
+msgid "Answer the trade offers of all accounts in one place, send items between accounts and see what every inventory is worth."
+msgstr "Beantworte die Handelsangebote aller Konten an einem Ort, verschicke Items zwischen Konten und sieh, was jedes Inventar wert ist."
+
+#: ui/shell/tour.cpp
+msgid "Connect an account to claim its weekly drop, look through its CS2 items and move them in and out of storage units."
+msgstr "Verbinde ein Konto, um seinen Wochendrop abzuholen, seine CS2-Items anzusehen und sie in Lagereinheiten zu legen oder herauszunehmen."
+
+#: ui/shell/tour.cpp
+msgid "Finds every account, screen and action. {shortcut} opens it from anywhere."
+msgstr "Findet jedes Konto, jede Seite und jede Aktion. {shortcut} öffnet die Suche von überall."
+
+#: ui/shell/tour.cpp
+msgid "The eye hides the login names, for example while you stream. The lock closes the vault until you enter the master password again."
+msgstr "Das Auge verbirgt die Anmeldenamen, zum Beispiel beim Streamen. Das Schloss schließt den Tresor, bis du das Master-Passwort wieder eingibst."
+
+#: ui/shell/tour.cpp
+msgid "Start with a Steam Web API key: without it, levels, games and bans stay empty. Backups, notifications and sign-in options are here too."
+msgstr "Beginne mit einem Steam-Web-API-Schlüssel: Ohne ihn bleiben Level, Spiele und Bans leer. Auch Backups, Benachrichtigungen und Anmeldeoptionen findest du hier."
+
+#: ui/shell/tour.cpp
+msgid "Sign in with login and password, import maFiles or a bundle, paste a token, or take over the accounts Steam knows on this PC."
+msgstr "Melde dich mit Anmeldename und Passwort an, importiere maFiles oder ein Bundle, füge einen Token ein oder übernimm die Konten, die Steam auf diesem PC kennt."
+
+#: ui/shell/tour.cpp
+msgid "Skip tour"
+msgstr "Rundgang überspringen"
+
+#: ui/shell/tour.cpp
+msgid "Welcome to Steam Account Manager"
+msgstr "Willkommen bei Steam Account Manager"
+
+#: ui/shell/tour.cpp
+msgid "A short tour shows you the main screens and what they are for. You can leave it at any time and start it again in Settings, under General."
+msgstr "Ein kurzer Rundgang zeigt dir die wichtigsten Seiten und wofür sie da sind. Du kannst ihn jederzeit beenden und in den Einstellungen unter Allgemein neu starten."
+
+#: ui/shell/tour.cpp
+msgid "{step} of {total}"
+msgstr "{step} von {total}"
 
 #: ui/widgets/bundle_dialogs.cpp
 msgid "The bundle is damaged and cannot be opened. Export it again on the other PC."
