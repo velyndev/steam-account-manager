@@ -4,6 +4,7 @@
 
 #include "core/http/client.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::steam_store {
@@ -47,14 +48,14 @@ std::optional<std::string> get(const std::string& url, const char* what, std::st
     const auto resp = http::request(req);
     if (resp.transport_error) {
         SAM_LOG_WARN("store {}: {}", what, resp.error_message);
-        set_error(error, resp.error_message);
+        set_error(error, en("Steam could not be reached. Check the network connection."));
         return std::nullopt;
     }
     if (resp.status != 200) {
         SAM_LOG_WARN("store {}: HTTP {}", what, resp.status);
         set_error(error, resp.status == 429 || resp.status == 403
-                             ? "Steam is limiting store requests from this IP (HTTP " + std::to_string(resp.status) + ")"
-                             : "HTTP " + std::to_string(resp.status));
+                             ? en("Steam is limiting store requests from this PC (HTTP {status}).", resp.status)
+                             : en("Steam answered with HTTP {status}.", resp.status));
         return std::nullopt;
     }
     return resp.body;
@@ -89,7 +90,7 @@ std::optional<std::vector<AppPrice>> fetch_prices(std::span<const std::uint32_t>
     try {
         const auto j = nlohmann::json::parse(*body);
         if (!j.is_object()) {
-            set_error(error, "unexpected answer");
+            set_error(error, en("Steam sent an unexpected response."));
             return std::nullopt;
         }
         out.reserve(appids.size());
@@ -118,7 +119,7 @@ std::optional<std::vector<AppPrice>> fetch_prices(std::span<const std::uint32_t>
         return out;
     } catch (const std::exception& ex) {
         SAM_LOG_WARN("store prices: parse failed: {}", ex.what());
-        set_error(error, "unreadable answer");
+        set_error(error, en("Steam sent an unexpected response."));
         return std::nullopt;
     }
 }
@@ -150,7 +151,7 @@ std::optional<std::vector<std::uint32_t>> free_apps(std::span<const std::uint32_
         return out;
     } catch (const std::exception& ex) {
         SAM_LOG_WARN("store free flags: parse failed: {}", ex.what());
-        set_error(error, "unreadable answer");
+        set_error(error, en("Steam sent an unexpected response."));
         return std::nullopt;
     }
 }

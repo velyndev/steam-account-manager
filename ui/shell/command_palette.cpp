@@ -1,4 +1,3 @@
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -8,6 +7,7 @@
 #include <facet/widgets/navigation.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/version.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
@@ -15,6 +15,7 @@
 #include "ui/screens/add_account_screen.hpp"
 #include "ui/shell/shell.hpp"
 #include "ui/widgets/export_accounts.hpp"
+#include "ui/widgets/translations.hpp"
 
 namespace sam::ui::shell {
 
@@ -27,6 +28,7 @@ enum class Kind {
     ExportEverything,
     ImportAccounts,
     RefreshAll,
+    Appearance,
     Privacy,
     Lock,
     Shortcuts,
@@ -64,10 +66,10 @@ std::vector<Command> build(const app::AppState& app) {
         if (!kit::screen_available(app, sc)) return;
         c.push_back({.kind = Kind::Screen,
                      .screen = sc,
-                     .label = kit::screen_title(sc),
+                     .label = kit::screen_label(sc),
                      .detail = chord_text(id),
                      .icon = kit::screen_icon(sc),
-                     .group = "Go to"});
+                     .group = tr("Go to")});
     };
     screen(app::Screen::Accounts, s.accounts);
     screen(app::Screen::Authenticator, s.authenticator);
@@ -78,66 +80,73 @@ std::vector<Command> build(const app::AppState& app) {
     screen(app::Screen::Settings, s.settings);
 
     c.push_back({.kind = Kind::AddAccount,
-                 .label = "Add account",
+                 .label = trl("Add account"),
                  .detail = chord_text(s.add_account),
                  .icon = facet::Icon("plus"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
     const bool has_accounts = !app.vault.accounts.empty();
     c.push_back({.kind = Kind::ExportAccounts,
-                 .label = "Export accounts",
-                 .detail = has_accounts ? std::string("Bundle or maFiles") : std::string("The vault has no accounts"),
+                 .label = trl("Export accounts"),
+                 .detail = has_accounts ? tr("Bundle or maFiles") : tr("No accounts"),
                  .icon = facet::Icon("upload"),
-                 .group = "Actions",
+                 .group = tr("Actions"),
                  .disabled = !has_accounts});
     c.push_back({.kind = Kind::ExportEverything,
-                 .label = "Export everything",
-                 .detail = has_accounts ? std::string("Move to another PC") : std::string("The vault has no accounts"),
+                 .label = trl("Export everything"),
+                 .detail = has_accounts ? tr("Move to another PC") : tr("No accounts"),
                  .icon = facet::Icon("upload"),
-                 .group = "Actions",
+                 .group = tr("Actions"),
                  .disabled = !has_accounts});
     c.push_back({.kind = Kind::ImportAccounts,
-                 .label = "Import everything or a bundle",
+                 .label = trl("Import everything or a bundle"),
                  .icon = facet::Icon("download"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
     const bool can_refresh = can_refresh_all(app);
     c.push_back({.kind = Kind::RefreshAll,
-                 .label = "Refresh all accounts",
-                 .detail = can_refresh ? std::string() : std::string("Needs a Steam Web API key"),
+                 .label = trl("Refresh all accounts"),
+                 .detail = can_refresh ? "" : tr("Needs a Steam Web API key"),
                  .icon = facet::Icon("refresh"),
-                 .group = "Actions",
+                 .group = tr("Actions"),
                  .disabled = !can_refresh});
+    c.push_back({.kind = Kind::Appearance,
+                 .label = trl("Language and theme"),
+                 .icon = facet::Icon("settings"),
+                 .group = tr("Actions")});
     c.push_back({.kind = Kind::Privacy,
-                 .label = app.settings.privacy_mode ? "Turn privacy mode off" : "Turn privacy mode on",
+                 .label = app.settings.privacy_mode ? trl("Turn privacy mode off") : trl("Turn privacy mode on"),
                  .detail = chord_text(s.privacy),
                  .icon = facet::Icon("eye-off"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
     c.push_back({.kind = Kind::Lock,
-                 .label = "Lock vault",
+                 .label = trl("Lock vault"),
                  .detail = chord_text(s.lock),
                  .icon = facet::Icon("lock"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
     c.push_back({.kind = Kind::Shortcuts,
-                 .label = "Keyboard shortcuts",
+                 .label = trl("Keyboard shortcuts"),
                  .detail = chord_text(s.shortcut_sheet),
                  .icon = facet::Icon("keyboard"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
     c.push_back({.kind = Kind::Repository,
-                 .label = "Open the project page on GitHub",
-                 .detail = std::string("Version ") + std::string(sam::kVersion),
+                 .label = trl("Open the project page on GitHub"),
+                 .detail = trf("Version {version}", sam::kVersion),
                  .icon = facet::Icon("external-link"),
-                 .group = "Actions"});
+                 .group = tr("Actions")});
 
+    // The palette searches the whole label, also the part after "##" that it does not draw: with the
+    // English title there, an entry is found by its English words in every language. trl() labels
+    // carry theirs already.
     for (const kit::SettingsCategoryInfo& cat : kit::settings_categories()) {
         if (kit::settings_category_hidden(app, cat.category)) continue;
         c.push_back({.kind = Kind::Settings,
                      .category = cat.category,
-                     .label = std::string("Settings: ") + cat.title,
+                     .label = trf("Settings: {category}", tr(cat.title)) + "###Settings: " + cat.title,  // i18n: not shown
                      .icon = facet::Icon("settings"),
-                     .group = "Settings"});
+                     .group = tr("Settings")});
     }
 
     for (const core::Account& a : app.vault.accounts) {
-        Command cmd{.kind = Kind::Account, .account_id = a.id, .group = "Accounts"};
+        Command cmd{.kind = Kind::Account, .account_id = a.id, .group = tr("Accounts")};
         cmd.label = kit::display_name(app, a);
         if (!a.web.persona_name.empty() && !kit::login_hidden(app, a)) cmd.detail = a.login;
         cmd.icon = facet::Icon("user");
@@ -154,6 +163,7 @@ void run(app::AppState& app, const Command& cmd) {
         case Kind::ExportEverything: widgets::request_export_everything(); break;
         case Kind::ImportAccounts: screens::open_bundle_import(app); break;
         case Kind::RefreshAll: refresh_all(app); break;
+        case Kind::Appearance: widgets::open_appearance_menu(); break;
         case Kind::Privacy: toggle_privacy(app); break;
         case Kind::Lock: lock_vault(app); break;
         case Kind::Shortcuts: state().sheet_open = true; break;
@@ -185,7 +195,7 @@ void draw_command_palette(app::AppState& app) {
         }
         int picked = -1;
         const bool chosen = facet::CommandPalette("##command-palette", &st.palette_open, &picked, items,
-                                                  {.placeholder = "Search accounts, screens and actions"});
+                                                  {.placeholder = tr(kSearchEverything)});
 #ifdef SAM_UI_CAPTURE
         if (st.pending_palette_frames >= 0 && --st.pending_palette_frames < 0) {
             ImGui::GetIO().AddInputCharactersUTF8(st.pending_palette_query.c_str());
@@ -195,7 +205,7 @@ void draw_command_palette(app::AppState& app) {
             run(app, commands[static_cast<std::size_t>(picked)]);
         }
     }
-    facet::ShortcutSheet("Keyboard shortcuts", &st.sheet_open);
+    facet::ShortcutSheet(trl("Keyboard shortcuts"), &st.sheet_open);
 }
 
 }  // namespace sam::ui::shell

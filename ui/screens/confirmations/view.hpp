@@ -5,12 +5,15 @@
 // entry point stays screens::draw_confirmations.
 
 #include <cstdint>
+#include <initializer_list>
+#include <span>
 #include <string>
 #include <vector>
 
 #include <imgui.h>
 
 #include <facet/core/icons.h>
+#include <facet/core/text.h>
 
 #include "app/app_state.hpp"
 #include "core/sda/confirmation.hpp"
@@ -24,8 +27,12 @@ inline constexpr int kKindCount = 4;
 Kind kind_of(sda::ConfirmationType type);
 
 // "Trade", "Market listing", "Phone number change", "Account recovery", "Feature opt-out",
-// "Other". `short_form` gives the compact table text ("Listing", "Phone", ...).
+// "Other". `short_form` gives the compact table text ("Listing", "Phone", ...). type_name is
+// English, as Steam's own texts are; type_title is the same in the language of the app.
+const char* type_name(sda::ConfirmationType type, bool short_form = false);
 const char* type_title(sda::ConfirmationType type, bool short_form = false);
+// "2 trades, 1 market listing and 1 phone number change".
+std::string breakdown(std::span<const sda::ConfirmationType> types);
 facet::Icon type_icon(sda::ConfirmationType type);
 
 // The stable selection key of a confirmation (account and confirmation id), never 0.
@@ -40,13 +47,7 @@ struct Decision {
     bool open = false;
     bool allow = false;
     std::vector<confirmations_detail::Pick> picks;
-    std::string title;
-    std::string message;
-    std::string warning;        // approve only: why a risky kind needs care; empty for none
-    std::string optin_label;    // bulk approve with risky picks: the opt-in checkbox text
-    bool include_risky = false;  // the opt-in's value
-    int risky_count = 0;         // risky picks among `picks`
-    std::string confirm_label;   // deny only (the approve label follows the opt-in)
+    bool include_risky = false;  // bulk approve with risky picks: the opt-in's value
 };
 
 // Everything the screen remembers between frames. One instance (view()); capture scenes
@@ -77,8 +78,8 @@ void reset_transient(bool account_keyed);
 // The whole screen, inside the shell's content region.
 void draw(app::AppState& state);
 
-// Fills view().decision for `picks` and opens its dialog: a deny of any count, or an approve
-// of more than one. A single approve needs no dialog; the caller responds at once.
+// Fills view().decision for `picks` and opens its dialog: a deny of any count, an approve of
+// more than one, or of a risky one. Any other single approve responds at once.
 void ask_decision(app::AppState& state, std::vector<confirmations_detail::Pick> picks, bool allow);
 
 // The layers; each is called every frame at the same place.
@@ -94,5 +95,8 @@ std::string date_time_text(std::int64_t unix_seconds);
 // account that is no longer in the vault (audit entries).
 std::string account_name(const app::AppState& state, const std::string& account_id,
                          const std::string& fallback_login = {});
+// The width in units for a column that shows one of `texts` in `style` beside `extra` units of
+// icon or padding, and never less than `at_least`.
+float column_units(float at_least, facet::TextStyle style, float extra, std::initializer_list<const char*> texts);
 
 }  // namespace sam::ui::screens::confirmations_view

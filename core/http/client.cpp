@@ -18,6 +18,7 @@
 
 #include "core/http/proxy.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::http {
@@ -227,7 +228,7 @@ Response perform_once(const Request& req) {
 
     if (g_cancelled.load(std::memory_order_acquire)) {
         out.transport_error = true;
-        out.error_message = "cancelled";
+        out.error_message = en("The request was cancelled.");
         return out;
     }
 
@@ -235,7 +236,7 @@ Response perform_once(const Request& req) {
     HINTERNET session = session_for(effective_proxy);
     if (!session) {
         out.transport_error = true;
-        out.error_message = "session unavailable";
+        out.error_message = en("The network connection could not be started.");
         return out;
     }
 
@@ -244,14 +245,14 @@ Response perform_once(const Request& req) {
     bool https = false;
     if (!split_url(req.url, host, port, path, https)) {
         out.transport_error = true;
-        out.error_message = "malformed url";
+        out.error_message = en("The web address is not valid.");
         return out;
     }
 
     HINTERNET conn = WinHttpConnect(session, host.c_str(), port, 0);
     if (!conn) {
         out.transport_error = true;
-        out.error_message = "WinHttpConnect failed";
+        out.error_message = en("The network connection could not be started.");
         return out;
     }
 
@@ -266,7 +267,7 @@ Response perform_once(const Request& req) {
     if (!request) {
         WinHttpCloseHandle(conn);
         out.transport_error = true;
-        out.error_message = "WinHttpOpenRequest failed";
+        out.error_message = en("The network connection could not be started.");
         return out;
     }
 
@@ -311,7 +312,7 @@ Response perform_once(const Request& req) {
     if (!sent || !WinHttpReceiveResponse(request, nullptr)) {
         const DWORD err = GetLastError();
         out.transport_error = true;
-        out.error_message = "WinHttp send/receive failed (" + std::to_string(err) + ")";
+        out.error_message = en("The server could not be reached (Windows error {code}).", err);
         WinHttpCloseHandle(request);
         WinHttpCloseHandle(conn);
         return out;
@@ -340,7 +341,7 @@ Response perform_once(const Request& req) {
         DWORD available = 0;
         if (!WinHttpQueryDataAvailable(request, &available)) {
             out.transport_error = true;
-            out.error_message = "WinHttpQueryDataAvailable failed";
+            out.error_message = en("The connection broke before the answer was complete.");
             break;
         }
         if (available == 0) break;
@@ -349,7 +350,7 @@ Response perform_once(const Request& req) {
         DWORD read = 0;
         if (!WinHttpReadData(request, out.body.data() + prev, available, &read)) {
             out.transport_error = true;
-            out.error_message = "WinHttpReadData failed";
+            out.error_message = en("The connection broke before the answer was complete.");
             out.body.resize(prev);
             break;
         }

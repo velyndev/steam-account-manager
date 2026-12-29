@@ -48,10 +48,10 @@ struct PageHeaderOptions {
 // begin_page_header and end_page_header are the actions: they sit in a row at the trailing
 // end, vertically centered on the title block, spacing.sm apart. They are items of a Facet
 // horizontal stack: submit them one after the other, without ImGui::SameLine. Buttons,
-// icon buttons, a segmented control or a search field all fit. In a Compact width the actions move to their
-// own row under the title. end_page_header adds the gap to the page content (spacing.lg).
-// Always pair them (or use PageHeaderScope). Writes nothing; keeps the stack layout of the last
-// frame under the id of the page.
+// icon buttons, a segmented control or a search field all fit. Where the title and the actions do
+// not fit side by side, the actions move to their own row under the title. end_page_header adds
+// the gap to the page content (spacing.lg). Always pair them (or use PageHeaderScope). Writes
+// nothing; keeps the layout of the last frame under the id of the page.
 void begin_page_header(const char* title, const PageHeaderOptions& options = {});
 void end_page_header();
 

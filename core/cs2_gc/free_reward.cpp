@@ -5,6 +5,7 @@
 
 #include "core/cs2_gc/gc_emsg.hpp"
 #include "core/cs2_gc/gc_session.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_auth/gen/cstrike15_gcmessages.pb.h"
 
@@ -14,20 +15,20 @@ bool redeem_free_reward(GcSession& gc, const std::vector<std::uint64_t>& item_id
                         std::string& error) {
     const PersonalStore& store = gc.personal_store();
     if (!store.loaded) {
-        error = "the weekly reward has not loaded yet";
+        error = en("The weekly drop has not loaded yet.");
         return false;
     }
     if (item_ids.empty()) {
-        error = "no reward selected";
+        error = en("No items are selected.");
         return false;
     }
     if (item_ids.size() > store.redeemable_balance) {
-        error = "you can only claim " + std::to_string(store.redeemable_balance) + " item(s)";
+        error = en_n("You can claim only {n} item.", "You can claim only {n} items.", store.redeemable_balance);
         return false;
     }
     for (const std::uint64_t id : item_ids)
         if (std::find(store.items.begin(), store.items.end(), id) == store.items.end()) {
-            error = "that reward is not available to claim";
+            error = en("This item can no longer be claimed.");
             return false;
         }
 
@@ -40,7 +41,7 @@ bool redeem_free_reward(GcSession& gc, const std::vector<std::uint64_t>& item_id
     req.set_redeemable_balance(store.redeemable_balance);
     for (const std::uint64_t id : item_ids) req.add_items(id);
     if (!gc.send_gc(GcMsg::ClientRedeemFreeReward, req)) {
-        error = "failed to send reward claim";
+        error = en("The claim could not be sent.");
         return false;
     }
 
@@ -53,11 +54,11 @@ bool redeem_free_reward(GcSession& gc, const std::vector<std::uint64_t>& item_id
                 return true;
             }
         if (!gc.pump(500)) {
-            error = "connection dropped during reward claim";
+            error = en("The connection dropped while the weekly drop was being claimed.");
             return false;
         }
     }
-    error = "timed out waiting for the reward claim";
+    error = en("Claiming the weekly drop timed out.");
     return false;
 }
 

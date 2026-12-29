@@ -12,6 +12,7 @@
 
 #include "app/app_paths.hpp"
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_market/price_overview.hpp"
 #include "core/trade/inventory.hpp"
@@ -175,7 +176,7 @@ void AppState::check_inventories(const std::vector<std::string>& account_ids) {
         const core::Account* a = find_account(id);
         if (a == nullptr || a->steam_id_64 == 0) continue;
         if (a->refresh_token.empty() && a->steam_login_secure.empty()) {
-            catalog.store_failure(id, CheckResult::SignIn, "no saved sign-in", now);
+            catalog.store_failure(id, CheckResult::SignIn, en("This account has no saved sign-in."), now);
             marked = true;
             continue;
         }
@@ -244,7 +245,7 @@ void AppState::check_inventories(const std::vector<std::string>& account_ids) {
                 ++item_check.done;
             });
             if (outcome.result == CheckResult::Limited) {
-                stopped = "Steam is limiting inventory requests for now. Check again in a few minutes.";
+                stopped = en("Steam is limiting inventory requests for now. Try again in a few minutes.");
                 break;
             }
         }
@@ -333,7 +334,7 @@ void AppState::price_items(bool force) {
             const auto answer = steam_market::fetch_price(t.app_id, t.name, currency_id);
             if (answer.outcome == steam_market::PriceOutcome::Limited) {
                 if (waited || !pause(kLimitedWait, *cancel)) {
-                    if (waited) stopped = "Steam is limiting market requests for now. Try again in a few minutes.";
+                    if (waited) stopped = en("Steam is limiting market requests for now. Try again in a few minutes.");
                     break;
                 }
                 waited = true;

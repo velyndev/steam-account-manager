@@ -181,7 +181,7 @@ void setup_problems(AppState& state) {
     open_screen(state);
     {
         std::lock_guard lk(cd::g_mtx);
-        cd::g_lists[demo_account_id(3)].last_error = "no stored password, open Add Account and run the full login";
+        cd::g_lists[demo_account_id(3)].last_error = "no stored password, sign in with the password on Add account";
         cd::g_lists[demo_account_id(6)].last_error = "auto-relogin failed: InvalidPassword";
     }
     state.conf_permanent_failure.insert(demo_account_id(7));

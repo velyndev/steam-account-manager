@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_api/web_api.hpp"
 #include "core/steam_login/session.hpp"
@@ -133,7 +134,7 @@ TradeOffersResult get_trade_offers(core::Account& a, bool active_only) {
     }
     const std::string token(a.access_token.begin(), a.access_token.end());
     if (token.empty()) {
-        out.error = "no access token";
+        out.error = en("This account has no access token.");
         out.needs_relogin = true;
         return out;
     }
@@ -154,14 +155,14 @@ TradeOffersResult get_trade_offers(core::Account& a, bool active_only) {
     out.http_status = static_cast<int>(resp.status);
 
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status != 200) {
         const std::string er = header_ci(resp, "x-eresult");
-        out.error = er.empty() ? ("http " + std::to_string(resp.status))
-                               : ("http " + std::to_string(resp.status) + " (eresult " + er + ")");
+        out.error = er.empty() ? en("Steam answered with HTTP {status}.", resp.status)
+                               : en("Steam answered with HTTP {status} (code {code}).", resp.status, er);
         return out;
     }
 
@@ -169,7 +170,7 @@ TradeOffersResult get_trade_offers(core::Account& a, bool active_only) {
         const auto j = json::parse(resp.body);
         const json& r = field(j, "response");
         if (!r.is_object()) {
-            out.error = "unexpected response";
+            out.error = en("Steam sent an unexpected response.");
             return out;
         }
 
@@ -191,7 +192,7 @@ TradeOffersResult get_trade_offers(core::Account& a, bool active_only) {
         }
         out.ok = true;
     } catch (const std::exception& ex) {
-        out.error = std::string("parse error: ") + ex.what();
+        out.error = en("Steam sent an unexpected response: {error}", ex.what());
         SAM_LOG_WARN("get_trade_offers: parse failed: {}", ex.what());
     }
     return out;

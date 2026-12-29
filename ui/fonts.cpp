@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -24,14 +25,30 @@ constexpr char kFallbackPrefix[] = "sam-fallback ";
 struct FallbackFace {
     const char* file;
     int face_index;
+    const char* bold = nullptr;  // drawn in Semibold and Bold while the UI is in this face's language
 };
 
-constexpr FallbackFace kFallbacks[] = {
-    {"msyh.ttc", 0},
-    {"malgun.ttf", 0},
-    {"seguisym.ttf", 0},
-    {"cambria.ttc", 1},
+constexpr FallbackFace kChinese{"msyh.ttc", 0, "msyhbd.ttc"};
+constexpr FallbackFace kKorean{"malgun.ttf", 0, "malgunbd.ttf"};
+constexpr FallbackFace kJapanese{"YuGothM.ttc", 0, "YuGothB.ttc"};
+constexpr FallbackFace kSymbols{"seguisym.ttf", 0};
+constexpr FallbackFace kMath{"cambria.ttc", 1};
+
+// Which faces are merged, in order: the first one with a glyph draws it. Chinese, Japanese and
+// Korean share code points but not letter shapes, so the UI language's own face comes first.
+struct Order {
+    FallbackFace faces[5];
+    int count;
+    int native;  // the first `native` faces belong to the UI language and use their bold file
 };
+
+Order order_for(std::string_view language) {
+    if (language == "ja") return {{kJapanese, kChinese, kKorean, kSymbols, kMath}, 5, 1};
+    if (language == "ko") return {{kKorean, kChinese, kSymbols, kMath}, 4, 1};
+    return {{kChinese, kKorean, kSymbols, kMath}, 4, language == "zh-CN" ? 1 : 0};
+}
+
+std::string g_language = "en";
 
 std::filesystem::path windows_font_path(const char* filename) {
     const char* win_dir = std::getenv("WINDIR");
@@ -68,16 +85,19 @@ bool has_fallbacks(const ImFont* font) {
     return false;
 }
 
-void merge_into(ImFontAtlas* atlas, ImFont* font) {
-    for (const FallbackFace& face : kFallbacks) {
-        std::vector<std::uint8_t>& bytes = cached_font_bytes(face.file);
+void merge_into(ImFontAtlas* atlas, ImFont* font, bool bold) {
+    const Order order = order_for(g_language);
+    for (int i = 0; i < order.count; ++i) {
+        const FallbackFace& face = order.faces[i];
+        const char* file = bold && i < order.native && face.bold != nullptr ? face.bold : face.file;
+        std::vector<std::uint8_t>& bytes = cached_font_bytes(file);
         if (bytes.empty()) continue;
         ImFontConfig cfg;
         cfg.MergeMode = true;
         cfg.DstFont = font;
         cfg.FontDataOwnedByAtlas = false;
         cfg.FontNo = static_cast<ImU32>(face.face_index);
-        std::snprintf(cfg.Name, sizeof(cfg.Name), "%s%s", kFallbackPrefix, face.file);
+        std::snprintf(cfg.Name, sizeof(cfg.Name), "%s%s", kFallbackPrefix, file);
         atlas->AddFontFromMemoryTTF(bytes.data(), static_cast<int>(bytes.size()), 0.0F, &cfg);
     }
 }
@@ -99,9 +119,18 @@ void attach_fallbacks() {
          {facet::FontWeight::Regular, facet::FontWeight::Semibold, facet::FontWeight::Bold}) {
         for (const bool display : {false, true}) {
             ImFont* font = facet::WeightFont(weight, display);
-            if (font != nullptr && !has_fallbacks(font)) merge_into(atlas, font);
+            if (font != nullptr && !has_fallbacks(font)) merge_into(atlas, font, weight != facet::FontWeight::Regular);
         }
     }
+}
+
+void set_language(std::string_view code) {
+    const auto native = [](std::string_view c) { return c == "ja" || c == "ko" || c == "zh-CN" ? c : std::string_view(); };
+    const bool same = native(code) == native(g_language);
+    g_language = code;
+    if (same || ImGui::GetCurrentContext() == nullptr) return;
+    facet::SetFontSet({});  // the same system fonts again, without the faces merged into them
+    attach_fallbacks();
 }
 
 ImFont* badge() { return or_default(facet::WeightFont(facet::FontWeight::Bold)); }

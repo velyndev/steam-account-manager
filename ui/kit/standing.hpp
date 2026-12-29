@@ -11,6 +11,8 @@
 //   Success      weekly drop claimed, green trust
 //   Neutral      Prime, NFA, cached, unset trust, a clean record
 // A healthy account shows almost nothing, so a banned one is what the eye finds.
+//
+// Every text returned here is in the shown language: draw it, but do not compare or store it.
 
 #include <cstdint>
 #include <string>
@@ -31,8 +33,9 @@ struct BanPillsOptions {
 
 // One StatusPill per active ban, in the order VAC, game, trade, community, each ban once (a VAC
 // ban both the Web API and the CS2 Game Coordinator report is one pill; the Game Coordinator's
-// report alone also reads "VAC ban", with the source in its tooltip), each with the sam-ban icon, a text such as "VAC ban" or "2 game bans", and a
-// tooltip with the count, the date of the last ban and when the data was checked. Kinds the
+// report alone also reads "VAC ban", with the source in its tooltip), each with the sam-ban icon,
+// a text such as "VAC ban" or "2 game bans", and a tooltip with what the ban means, the date of
+// the last ban and when the data was checked. Kinds the
 // user turned off (settings.info.show_vac, show_game_ban, show_trade_ban, show_community_ban,
 // show_vac_live) are skipped. The pills sit on one line, ImGui::SameLine between them; nothing
 // is drawn when no pill is due. Returns how many pills it drew. Reads state.settings.
@@ -83,7 +86,7 @@ bool prime_badge(const app::AppState& state, const core::Account& account);
 // status. Names the CS2 screen only while the CS2 connection is on, since it is hidden otherwise.
 std::string prime_estimate_hint(const app::AppState& state);
 // The Prime line of an account's details: "Yes" or "No" once the Game Coordinator has told the
-// account itself, else the estimate ("Likely" or "Unknown") followed by how to check it.
+// account itself, else the estimate ("Likely" or "Not known yet") followed by how to check it.
 std::string prime_detail_text(const app::AppState& state, const core::Account& account);
 
 // The weekly drop: true while it is claimed for this week (cs2.weekly_drop_reset_unix in the
@@ -94,7 +97,7 @@ bool weekly_drop_badge(const app::AppState& state, const core::Account& account,
 
 // Unacknowledged ban and cooldown events of the account (state.notifications), 0 while
 // notifications or their in-card surface are turned off. unread_badge draws a Destructive
-// CountBadge for a count above 0 with "N unread events" as tooltip; nothing for 0.
+// CountBadge for a count above 0 with "N unread ban or cooldown events" as tooltip; nothing for 0.
 std::size_t unread_count(const app::AppState& state, const core::Account& account);
 bool unread_badge(const app::AppState& state, const core::Account& account);
 
@@ -116,7 +119,8 @@ struct RowMarkerOptions {
 int row_markers(const app::AppState& state, const core::Account& account, std::int64_t now,
                 const RowMarkerOptions& options);
 
-// The bans the user shows, in one sentence-case line: "VAC ban, 2 game bans", or "No bans".
+// The bans the user shows on one line, a middle dot between them ("VAC ban", "2 game bans"), or
+// "No bans".
 std::string ban_summary(const app::AppState& state, const core::Account& account);
 
 // --- Groups and tags -------------------------------------------------------------------------

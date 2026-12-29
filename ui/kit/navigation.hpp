@@ -38,13 +38,18 @@ void switch_vault(app::AppState& state, const std::string& vault_id);
 bool screen_available(const app::AppState& state, app::Screen screen);
 
 // Navigation title and icon of a screen, the same in the sidebar, the palette and the
-// shortcut sheet ("Trade offers", the sam-trade glyph). Unlock has an empty title.
+// shortcut sheet ("Trade offers", the sam-trade glyph). Unlock has an empty title. The title is
+// in the shown language, for drawing; screen_label is the same title as a widget label, whose id
+// stays the same in every language.
 const char* screen_title(app::Screen screen);
+const char* screen_label(app::Screen screen);
 facet::Icon screen_icon(app::Screen screen);
 
 // The Settings categories in display order, with their titles in sentence case. `unsafe`
 // categories are hidden while safe mode is on. The Settings screen, the command palette and
-// toasts share this list; SettingsCategory values index it.
+// toasts share this list; SettingsCategory values index it. The titles in the list are English:
+// translate them with tr() or trl() where they are drawn. settings_category_title is in the
+// shown language.
 struct SettingsCategoryInfo {
     screens::SettingsCategory category;
     const char* title;

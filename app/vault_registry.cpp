@@ -12,6 +12,7 @@
 
 #include "app/app_state.hpp"
 #include "core/account_store/store.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/paths.hpp"
 
@@ -156,7 +157,7 @@ bool set_vault_icon(VaultRegistry& reg, const std::string& id,
                     const std::filesystem::path& src, std::string* err) {
     auto* v = reg.find(id);
     if (!v) {
-        if (err) *err = "Unknown vault.";
+        if (err) *err = en("This vault no longer exists.");
         return false;
     }
     const auto dir = vault_dir_for(id);
@@ -166,7 +167,7 @@ bool set_vault_icon(VaultRegistry& reg, const std::string& id,
     std::filesystem::copy_file(src, dst,
                                std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
-        if (err) *err = "Couldn't copy the image: " + ec.message();
+        if (err) *err = en("The image could not be copied: {error}", ec.message());
         return false;
     }
     v->icon_file = "icon.png";
@@ -185,17 +186,17 @@ void clear_vault_icon(VaultRegistry& reg, const std::string& id) {
 
 bool remove_vault(VaultRegistry& reg, const std::string& id, std::string* err) {
     if (reg.vaults.size() <= 1) {
-        if (err) *err = "You must keep at least one vault.";
+        if (err) *err = en("The last vault cannot be deleted.");
         return false;
     }
     if (id == platform::active_vault_id()) {
-        if (err) *err = "Switch to another vault before deleting this one.";
+        if (err) *err = en("Switch to another vault before deleting this one.");
         return false;
     }
     auto it = std::find_if(reg.vaults.begin(), reg.vaults.end(),
                            [&](const VaultInfo& v) { return v.id == id; });
     if (it == reg.vaults.end()) {
-        if (err) *err = "Unknown vault.";
+        if (err) *err = en("This vault no longer exists.");
         return false;
     }
     std::error_code ec;

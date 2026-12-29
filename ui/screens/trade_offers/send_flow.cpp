@@ -25,6 +25,7 @@
 #include <facet/widgets/overlays.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/strings.hpp"
 #include "core/trade/trade_url.hpp"
 #include "ui/icons.hpp"
@@ -32,7 +33,9 @@
 #include "ui/kit/actions.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/trade_offers/trade_offers_ui.hpp"
 #include "ui/screens/trade_offers_detail.hpp"
 #include "ui/util.hpp"
@@ -47,14 +50,16 @@ using namespace trade_offers_detail;
 // Item tiles in the inventory step: large enough for most item names under the picture.
 constexpr float kItemTile = 88.0F;
 
+constexpr const char* kLinkExample = "https://steamcommunity.com/tradeoffer/new/?partner=...&token=...";
+
 enum Step { kAccounts = 0, kDestination = 1, kItems = 2, kReview = 3 };
 
 void note(const char* text) {
     facet::StyledText(text, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
 }
 
-std::string plural(std::size_t n, const char* one, const char* many) {
-    return std::to_string(n) + " " + (n == 1 ? one : many);
+std::string items_text(std::size_t n) {
+    return trn("{n} item", "{n} items", static_cast<std::int64_t>(n));
 }
 
 void gap(float units) {
@@ -117,20 +122,21 @@ std::vector<Destination> destinations(const app::AppState& state) {
 // The label of the chosen destination for the review.
 std::string destination_label(const app::AppState& state) {
     for (const auto& d : destinations(state)) {
-        if (d.url == g_send.url) return d.name.empty() ? std::string("Unnamed trade link") : d.name;
+        if (d.url == g_send.url) return d.name.empty() ? std::string(tr("Unnamed link")) : d.name;
     }
-    return "Trade link";
+    return tr("Trade link");
 }
 
 // Why the chosen destination cannot be used, or "".
 std::string destination_problem(const app::AppState& state) {
-    if (g_send.url.empty()) return "Choose where the items go.";
+    if (g_send.url.empty()) return tr("Choose where the items go.");
     const trade::TradeUrl tu = trade::parse_trade_url(g_send.url);
-    if (!tu.ok) return "This trade link is not valid.";
+    if (!tu.ok) return tr("This trade link is not valid.");
     for (const core::Account* a : source_accounts(state)) {
         if (account_id32(*a) == tu.partner_account_id) {
-            return "This link belongs to " + kit::display_name(state, *a) +
-                   ", which is one of the sending accounts. Remove it in step 1 or choose another destination.";
+            return trf("This link belongs to {account}, which is one of the sending accounts. Remove it in step 1 or "
+                       "choose another destination.",
+                       kit::display_name(state, *a));
         }
     }
     return {};
@@ -143,7 +149,7 @@ std::string destination_problem(const app::AppState& state) {
 // stay visible at the end with the reason, so a missing account is explained.
 void step_accounts(app::AppState& state) {
     const facet::Theme& t = facet::T();
-    note("Each account sends one offer with its items.");
+    note(tr("Each account sends one offer with its items."));
     gap(t.spacing.sm);
 
     const std::string query = core::to_lower(g_send.account_search);
@@ -161,12 +167,13 @@ void step_accounts(app::AppState& state) {
     facet::BeginStack("##account-tools", {.orientation = facet::Orientation::Horizontal,
                                           .align = facet::LayoutAlign::Center,
                                           .width = facet::AvailableWidthUnits()});
-    facet::SearchField("##account-search", &g_send.account_search, {.placeholder = "Search accounts", .width = 240.0F});
+    facet::SearchField("##account-search", &g_send.account_search,
+                       {.placeholder = tr("Search accounts"), .width = 240.0F});
     const bool all_on = !shown.empty() && std::all_of(shown.begin(), shown.end(), [](const core::Account* a) {
         return g_send.accounts.count(a->id) != 0;
     });
     ImGui::BeginDisabled(shown.empty());
-    if (facet::Button(all_on ? "Clear the shown accounts###all" : "Select all shown###all",
+    if (facet::Button(all_on ? trl("Clear the shown accounts###all") : trl("Select all shown###all"),
                       {.size = facet::ControlSize::Small})) {
         for (const core::Account* a : shown) {
             if (all_on) {
@@ -179,15 +186,16 @@ void step_accounts(app::AppState& state) {
     }
     ImGui::EndDisabled();
     facet::StackSpacer();
-    const std::string count = plural(g_send.accounts.size(), "account", "accounts") + " chosen";
+    const std::string count = trn("{n} account chosen", "{n} accounts chosen",
+                                  static_cast<std::int64_t>(g_send.accounts.size()));
     facet::StyledText(count.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     facet::EndStack();
     gap(t.spacing.sm);
 
     if (shown.empty() && blocked.empty()) {
-        if (facet::EmptyState("No accounts match", {.message = "No account name or login contains the search.",
+        if (facet::EmptyState(trl("No accounts match"), {.message = tr("No account name or login contains the search."),
                                                     .icon = facet::Icon("search"),
-                                                    .actionLabel = "Clear the search",
+                                                    .actionLabel = trl("Clear the search"),
                                                     .compact = true})) {
             g_send.account_search.clear();
         }
@@ -211,7 +219,8 @@ void step_accounts(app::AppState& state) {
     }
     if (!blocked.empty()) {
         gap(t.spacing.md);
-        facet::SectionHeader("Can't trade", {.description = "These accounts can't send offers until the reason is fixed."});
+        facet::SectionHeader(trl("Can't trade"),
+                             {.description = tr("These accounts can't send offers until the reason is fixed.")});
         facet::BeginKeyValueList("##blocked");
         for (const core::Account* a : blocked) {
             ImGui::PushID(a->id.c_str());
@@ -245,28 +254,27 @@ void step_destination(app::AppState& state) {
 
     const std::string problem = destination_problem(state);
     if (g_send.url.empty()) {
-        note("Choose where the items go: a saved link, one of your accounts, or a new trade link below.");
+        note(tr("Choose where the items go: a saved link, one of your accounts, or a new trade link below."));
     } else if (!problem.empty()) {
         facet::InlineAlert("##dest-problem", nullptr, problem.c_str(), {.tone = facet::Tone::Destructive});
     } else {
         const trade::TradeUrl tu = trade::parse_trade_url(g_send.url);
-        const std::string head = "Items go to " + destination_label(state);
+        const std::string head = trf("Items go to {destination}", destination_label(state));
         facet::StyledText(head.c_str(), {.style = facet::TextStyle::Headline});
-        const std::string sub = "Steam account " + std::to_string(tu.partner_account_id);
-        note(sub.c_str());
+        note(trf("Steam account {id}", tu.partner_account_id).c_str());
     }
     gap(t.spacing.md);
 
     if (list.empty()) {
-        facet::EmptyState("No saved trade links",
-                          {.message = "Paste the destination's trade link below. Saved links come back here next "
-                                      "time.",
+        facet::EmptyState(trl("No saved trade links"),
+                          {.message = tr("Paste the destination's trade link below. Saved links come back here next "
+                                      "time."),
                            .icon = facet::Icon("link"),
                            .compact = true});
     } else {
         const facet::DataTableColumn cols[] = {
-            {.label = "Destination"},
-            {.label = "Steam account", .width = 132.0F},
+            {.label = trl("Destination")},
+            {.label = trl("Steam account"), .width = 132.0F},
             {.label = "##menu", .width = t.metrics.controlHeight + t.spacing.md},
         };
         ImGuiSelectionBasicStorage& sel = dest_selection();
@@ -278,6 +286,7 @@ void step_destination(app::AppState& state) {
         const float visible = static_cast<float>(std::min<std::size_t>(list.size(), 6));
         const float height = (visible + 1.0F) * row_h + t.spacing.xs;
         std::string to_delete;
+        kit::refit_columns("##destinations", cols);
         if (facet::BeginDataTable("##destinations", cols, static_cast<int>(list.size()), &sel,
                                   {.resizable = false, .singleSelect = true, .height = height})) {
             facet::RowRange range;
@@ -301,17 +310,17 @@ void step_destination(app::AppState& state) {
                             if (!still) g_send.renaming = false;
                         } else {
                             if (d.name.empty()) {
-                                facet::StyledText("Unnamed link", {.secondary = true});
+                                facet::StyledText(tr("Unnamed link"), {.secondary = true});
                             } else {
                                 facet::TruncatedText(d.name.c_str(), {.width = 200.0F});
                             }
                             if (d.is_default) {
                                 cell.next();
-                                facet::Badge("Default", {.tone = facet::Tone::Accent});
+                                facet::Badge(tr("Default"), {.tone = facet::Tone::Accent});
                             }
                             if (d.own) {
                                 cell.next();
-                                facet::Badge("Your account");
+                                facet::Badge(tr("Your account"));
                             }
                         }
                     }
@@ -325,7 +334,7 @@ void step_destination(app::AppState& state) {
                     ImGui::TableNextColumn();
                     if (d.saved || !d.is_default) {
                         kit::RowCell cell;
-                        if (facet::IconButton("Actions for this destination", facet::Icon("more-horizontal"),
+                        if (facet::IconButton(trl("Actions for this destination"), facet::Icon("more-horizontal"),
                                               {.size = facet::ControlSize::Small})) {
                             g_send.menu_url = d.url;
                             g_send.menu_open = true;
@@ -333,7 +342,7 @@ void step_destination(app::AppState& state) {
                         bool open = g_send.menu_open && g_send.menu_url == d.url;
                         if (facet::BeginPopover("##link-menu", &open, {.placement = facet::PopoverPlacement::Below,
                                                                        .width = 220.0F})) {
-                            if (d.saved && facet::Button("Rename", {.variant = facet::ButtonVariant::Plain,
+                            if (d.saved && facet::Button(trl("Rename"), {.variant = facet::ButtonVariant::Plain,
                                                                     .icon = facet::Icon("edit"),
                                                                     .width = facet::kFill})) {
                                 g_send.rename_url = d.url;
@@ -341,7 +350,7 @@ void step_destination(app::AppState& state) {
                                 g_send.renaming = true;
                                 open = false;
                             }
-                            if (!d.is_default && facet::Button("Make default", {.variant = facet::ButtonVariant::Plain,
+                            if (!d.is_default && facet::Button(trl("Make default"), {.variant = facet::ButtonVariant::Plain,
                                                                                 .icon = facet::Icon("star"),
                                                                                 .width = facet::kFill})) {
                                 state.settings.trade.default_destination_trade_url = d.url;
@@ -350,7 +359,7 @@ void step_destination(app::AppState& state) {
                             }
                             if (d.saved) {
                                 facet::Separator();
-                                if (kit::quiet_destructive_button("Delete link")) {
+                                if (kit::quiet_destructive_button(trl("Delete link"))) {
                                     to_delete = d.url;
                                     open = false;
                                 }
@@ -376,9 +385,9 @@ void step_destination(app::AppState& state) {
         }
     }
 
-    std::string delete_msg = "The link is removed from the saved trade links. Offers already sent stay as they are.";
-    if (kit::destructive_dialog("Delete this saved link?", &g_send.delete_open, delete_msg.c_str(), "Delete link") ==
-        facet::DialogResult::Confirmed) {
+    if (kit::destructive_dialog(trl("Delete this saved link?"), &g_send.delete_open,
+                                tr("Offers already sent stay as they are."),
+                                trl("Delete link")) == facet::DialogResult::Confirmed) {
         saved.erase(std::remove_if(saved.begin(), saved.end(),
                                    [&](const app::SavedTradeLink& l) { return l.url == g_send.delete_url; }),
                     saved.end());
@@ -390,27 +399,27 @@ void step_destination(app::AppState& state) {
     }
 
     gap(t.spacing.lg);
-    facet::SectionHeader("Add a trade link");
+    facet::SectionHeader(trl("Add a trade link"));
     const bool typed = !g_send.new_link.empty();
     const trade::TradeUrl parsed = trade::parse_trade_url(g_send.new_link);
     const bool duplicate = std::any_of(saved.begin(), saved.end(), [&](const auto& l) { return l.url == g_send.new_link; });
-    const char* error = nullptr;
+    std::string error;
     if (typed && !parsed.ok) {
-        error = "This is not a trade link. It looks like https://steamcommunity.com/tradeoffer/new/?partner=...&token=...";
+        error = trf("This is not a trade link. A trade link looks like {example}", kLinkExample);
     } else if (typed && duplicate) {
-        error = "This link is saved already.";
+        error = tr("This link is saved already.");
     }
     facet::BeginStack("##add-link", {.orientation = facet::Orientation::Horizontal,
                                      .align = facet::LayoutAlign::Start,
                                      .width = facet::AvailableWidthUnits()});
-    const float button_w = 150.0F;
+    const float button_w = std::max(150.0F, kit::fit_width(trl("Save and use"), facet::ControlSize::Inherit, true));
     facet::TextField("##new-link", &g_send.new_link,
-                     {.placeholder = "https://steamcommunity.com/tradeoffer/new/?partner=...&token=...",
+                     {.placeholder = kLinkExample,
                       .clearButton = true,
                       .width = facet::AvailableWidthUnits() - button_w - t.spacing.sm,
-                      .error = error});
+                      .error = error.empty() ? nullptr : error.c_str()});
     ImGui::BeginDisabled(!typed || !parsed.ok || duplicate);
-    if (facet::Button("Save and use", {.icon = facet::Icon("plus"), .width = button_w})) {
+    if (facet::Button(trl("Save and use"), {.icon = facet::Icon("plus"), .width = button_w})) {
         saved.push_back({g_send.new_link, {}});
         g_send.url = g_send.new_link;
         g_send.new_link.clear();
@@ -474,14 +483,14 @@ void load_button(app::AppState& state, const core::Account& acc, const Inventory
     const auto cd = cooldown_remaining(inv.loaded, state.settings.trade.inventory_cooldown_seconds);
     if (cd > 0 && !inv.loading) {
         // While Steam's throttle runs, the countdown is a caption, not a dead button.
-        const std::string caption = "Loaded " + ui::format_relative(inv.loaded) + ". You can load it again in " +
-                                    kit::format_count(cd) + " s.";
+        const std::string caption =
+            trf("Loaded {when}.", ui::format_relative(inv.loaded)) + " " +
+            trn("You can load it again in {n} second.", "You can load it again in {n} seconds.", cd);
         facet::StyledText(caption.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
-        facet::ItemTooltip("Steam throttles inventory reads: an inventory can be loaded again %d s after the last load.",
-                           state.settings.trade.inventory_cooldown_seconds);
+        facet::ItemTooltip("%s", tr("Steam limits how often an inventory can be read."));
         return;
     }
-    const char* label = inv.loaded > 0 ? "Load again###load" : "Load inventory###load";
+    const char* label = inv.loaded > 0 ? trl("Load again###load") : trl("Load inventory###load");
     if (facet::Button(label, {.icon = facet::Icon("refresh"), .loading = inv.loading})) {
         submit_inventory_load(state, acc);
     }
@@ -500,9 +509,9 @@ void item_grid(SendAccountPick& pick, float height_units) {
         }
     }
     if (shown.empty()) {
-        if (facet::EmptyState("No items match", {.message = "No tradable item has that name.",
+        if (facet::EmptyState(trl("No items match"), {.message = tr("No tradable item has that name."),
                                                  .icon = facet::Icon("search"),
-                                                 .actionLabel = "Clear the search",
+                                                 .actionLabel = trl("Clear the search"),
                                                  .compact = true})) {
             g_send.item_search.clear();
         }
@@ -533,8 +542,10 @@ void item_grid(SendAccountPick& pick, float height_units) {
                 }
                 if (facet::BeginContextMenu("##kind")) {
                     const int n = count_kind(p.item.market_hash_name);
-                    const std::string sel = "Select all " + std::to_string(n) + " of this kind";
-                    const std::string clr = "Clear all " + std::to_string(n) + " of this kind";
+                    const std::string sel =
+                        trn("Select {n} item of this kind", "Select all {n} items of this kind", n) + "###select-kind";
+                    const std::string clr =
+                        trn("Clear {n} item of this kind", "Clear all {n} items of this kind", n) + "###clear-kind";
                     if (facet::MenuItem(sel.c_str(), {.icon = facet::Icon("check")})) {
                         select_kind(pick, p.item.market_hash_name, true);
                     }
@@ -557,7 +568,7 @@ void step_items(app::AppState& state, float body_units) {
     const facet::Theme& t = facet::T();
     const std::vector<const core::Account*> sources = source_accounts(state);
     if (sources.empty()) {
-        facet::EmptyState("No source account", {.message = "Go back and choose at least one account."});
+        facet::EmptyState(trl("No source account"), {.message = tr("Go back and choose at least one account.")});
         return;
     }
     if (std::none_of(sources.begin(), sources.end(), [](const core::Account* a) { return a->id == g_send.items_account; })) {
@@ -574,8 +585,9 @@ void step_items(app::AppState& state, float body_units) {
         for (std::size_t i = 0; i < sources.size(); ++i) {
             const SendAccountPick& p = pick_of(sources[i]->id);
             labels[i] = kit::display_name(state, *sources[i]) + ": " +
-                        (p.mode == SendMode::AllTradable ? std::string("all tradable")
-                                                         : plural(p.selected.size(), "item", "items"));
+                        (p.mode == SendMode::AllTradable ? std::string(tr("All tradable items"))
+                                                         : items_text(p.selected.size())) +
+                        "###" + sources[i]->id;
             items[i] = {.label = labels[i].c_str()};
             if (sources[i]->id == g_send.items_account) current = static_cast<int>(i);
         }
@@ -591,9 +603,9 @@ void step_items(app::AppState& state, float body_units) {
 
     const core::Account& acc = *state.find_account(g_send.items_account);
     SendAccountPick& pick = pick_of(acc.id);
-    static const char* const kModes[] = {"All tradable items", "Choose items"};
+    const char* const modes[] = {trl("All tradable items"), trl("Choose items")};
     int mode = pick.mode == SendMode::AllTradable ? 0 : 1;
-    if (facet::SegmentedControl("Send##mode", &mode, kModes)) {
+    if (facet::SegmentedControl(trl("Send##mode"), &mode, modes)) {
         pick.mode = mode == 0 ? SendMode::AllTradable : SendMode::Pick;
     }
     gap(t.spacing.sm);
@@ -602,10 +614,11 @@ void step_items(app::AppState& state, float body_units) {
     const InventoryFacts inv = inventory_facts(acc.id);
 
     if (pick.mode == SendMode::AllTradable) {
-        std::string msg = "When you send, the app loads this account's CS2 inventory and puts every tradable item "
-                          "into one offer.";
+        std::string msg = tr("When you send, the app loads this account's CS2 inventory and puts every tradable item "
+                             "into one offer.");
         if (inv.loaded > 0 && inv.error.empty()) {
-            msg += " Right now that is " + plural(g_send.inv_cache.size(), "item", "items") + ".";
+            msg += " " + trn("Right now that is {n} item.", "Right now that is {n} items.",
+                             static_cast<std::int64_t>(g_send.inv_cache.size()));
         }
         facet::InlineAlert("##all-note", nullptr, msg.c_str(), {.tone = facet::Tone::Neutral, .icon = facet::Icon("info")});
         return;
@@ -617,12 +630,12 @@ void step_items(app::AppState& state, float body_units) {
     if (!g_send.inv_cache.empty()) {
         if (facet::FlowNext()) {
             facet::SearchField("##item-search", &g_send.item_search,
-                               {.placeholder = "Search items", .size = facet::ControlSize::Small, .width = 180.0F});
+                               {.placeholder = tr("Search items"), .size = facet::ControlSize::Small, .width = 180.0F});
         }
         if (facet::FlowNext()) {
             const std::string filter = core::to_lower(g_send.item_search);
-            const std::string label = filter.empty() ? "Select all" : "Select all shown";
-            if (facet::Button(label.c_str(), {.size = facet::ControlSize::Small})) {
+            if (facet::Button(filter.empty() ? trl("Select all###select-all") : trl("Select all shown###select-all"),
+                              {.size = facet::ControlSize::Small})) {
                 for (const auto& p : g_send.inv_cache) {
                     if (filter.empty() || p.lname.find(filter) != std::string::npos) pick.selected.insert(p.item.asset_id);
                 }
@@ -643,28 +656,31 @@ void step_items(app::AppState& state, float body_units) {
             for (const auto& l : labels) items.push_back({.label = l.c_str()});
             int picked = -1;
             if (facet::Dropdown("##kind", &picked, items,
-                                {.placeholder = "Choose all of a kind", .searchable = kinds.size() > 8,
+                                {.placeholder = tr("Choose all of a kind"), .searchable = kinds.size() > 8,
                                  .size = facet::ControlSize::Small, .width = 200.0F}) &&
                 picked >= 0) {
                 select_kind(pick, kinds[static_cast<std::size_t>(picked)], true);
             }
         }
         if (!pick.selected.empty() && facet::FlowNext()) {
-            const std::string clear = "Clear " + plural(pick.selected.size(), "chosen item", "chosen items") + "###clear";
+            const std::string clear = trn("Clear {n} chosen item", "Clear {n} chosen items",
+                                          static_cast<std::int64_t>(pick.selected.size())) +
+                                      "###clear";
             if (facet::Button(clear.c_str(), {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
                 pick.selected.clear();
             }
         }
     }
-    facet::EndFlow();    gap(t.spacing.sm);
+    facet::EndFlow();
+    gap(t.spacing.sm);
 
     const float used = (ImGui::GetCursorPosY() - top) / facet::Scale();
     const float grid_h = std::max(3.0F * t.metrics.slotSize, body_units - used - t.spacing.lg);
 
     if (!inv.error.empty()) {
-        facet::InlineAlert("Could not load the inventory", nullptr, human_error(inv.error).c_str(),
+        facet::InlineAlert(trl("Could not load the inventory"), nullptr, human_error(inv.error).c_str(),
                            {.tone = facet::Tone::Destructive});
-        facet::ItemTooltip("%s", inv.error.c_str());
+        facet::ItemTooltip("%s", tr_msg(inv.error).c_str());
         gap(t.spacing.sm);
     }
     if (inv.loading && g_send.inv_cache.empty()) {
@@ -674,31 +690,33 @@ void step_items(app::AppState& state, float body_units) {
         return;
     }
     if (inv.loaded == 0) {
-        if (facet::EmptyState("Inventory not loaded",
-                              {.message = "Load the CS2 inventory of this account to choose items from it.",
+        if (facet::EmptyState(trl("Inventory not loaded"),
+                              {.message = tr("Load the CS2 inventory of this account to choose items from it."),
                                .icon = facet::Icon("download"),
-                               .actionLabel = inv.loading ? nullptr : "Load inventory",
+                               .actionLabel = inv.loading ? nullptr : trl("Load inventory"),
                                .height = 200.0F})) {
             submit_inventory_load(state, acc);
         }
         return;
     }
     if (g_send.inv_cache.empty() && inv.error.empty()) {
-        std::string msg = "This account has no CS2 item that can be traded right now.";
+        std::string msg = tr("This account has no CS2 item that can be traded right now.");
         if (g_send.inv_untradable > 0) {
-            msg += " " + plural(static_cast<std::size_t>(g_send.inv_untradable), "item is", "items are") +
-                   " on a trade hold or can't be traded.";
+            msg += " " + trn("{n} item is on a trade hold or can't be traded.",
+                             "{n} items are on a trade hold or can't be traded.", g_send.inv_untradable);
         }
-        facet::EmptyState("No tradable items", {.message = msg.c_str(), .icon = facet::Icon("image-off"), .height = 200.0F});
+        facet::EmptyState(trl("No tradable items"),
+                          {.message = msg.c_str(), .icon = facet::Icon("image-off"), .height = 200.0F});
         return;
     }
     if (g_send.inv_cache.empty()) return;
     if (g_send.inv_untradable > 0) {
-        const std::string msg = plural(static_cast<std::size_t>(g_send.inv_untradable), "item is", "items are") +
-                                " not tradable right now and not shown. Click items to choose them.";
+        const std::string msg = trn("{n} item is not tradable right now and not shown.",
+                                    "{n} items are not tradable right now and not shown.", g_send.inv_untradable) +
+                                " " + tr("Click items to choose them.");
         note(msg.c_str());
     } else {
-        note("Click items to choose them, or choose all copies of one item with the list above.");
+        note(tr("Click items to choose them, or choose all copies of one item with the list above."));
     }
     gap(t.spacing.xs);
     item_grid(pick, grid_h - 2.0F * t.spacing.lg);
@@ -708,15 +726,15 @@ void step_items(app::AppState& state, float body_units) {
 
 const char* status_text(SendStatus s) {
     switch (s) {
-        case SendStatus::Queued: return "Waiting";
-        case SendStatus::LoadingInventory: return "Loading inventory";
-        case SendStatus::Sending: return "Sending";
-        case SendStatus::Confirming: return "Confirming";
-        case SendStatus::Sent: return "Sent";
-        case SendStatus::SentConfirmed: return "Sent and confirmed";
-        case SendStatus::NeedsConfirmation: return "Needs confirmation";
-        case SendStatus::Skipped: return "Nothing to send";
-        case SendStatus::Failed: return "Failed";
+        case SendStatus::Queued: return tr("Waiting");
+        case SendStatus::LoadingInventory: return tr("Loading inventory");
+        case SendStatus::Sending: return tr("Sending");
+        case SendStatus::Confirming: return tr("Confirming");
+        case SendStatus::Sent: return tr("Sent");
+        case SendStatus::SentConfirmed: return tr("Sent and confirmed");
+        case SendStatus::NeedsConfirmation: return tr("Needs confirmation");
+        case SendStatus::Skipped: return tr("Nothing to send");
+        case SendStatus::Failed: return tr("Failed");
     }
     return "";
 }
@@ -753,9 +771,9 @@ void draw_progress(app::AppState& state, const SendRun& run) {
         }
     }
     const int total = static_cast<int>(run.rows.size());
-    const std::string head = run.finished ? "Sent offers from " + std::to_string(ok) + " of " +
-                                                plural(static_cast<std::size_t>(total), "account", "accounts")
-                                          : "Sending: " + std::to_string(done) + " of " + std::to_string(total) + " done";
+    const std::string head = run.finished ? trn("Sent offers from {sent} of {n} account",
+                                                "Sent offers from {sent} of {n} accounts", total, ok)
+                                          : trf("Sending: {done} of {total} done", done, total);
     facet::ProgressBar((head + "###run-progress").c_str(),
                        total > 0 ? static_cast<float>(done) / static_cast<float>(total) : 0.0F,
                        {.tone = run.finished && ok < total ? facet::Tone::Warning
@@ -773,7 +791,7 @@ void draw_progress(app::AppState& state, const SendRun& run) {
         kit::account_row(state, *a, {.layout = kit::AccountRowOptions::Layout::OneLine, .show_login = false});
         facet::StackSpacer();
         if (r.item_count > 0) {
-            const std::string items = plural(static_cast<std::size_t>(r.item_count), "item", "items");
+            const std::string items = items_text(static_cast<std::size_t>(r.item_count));
             facet::StyledText(items.c_str(), {.secondary = true});
         }
         if (status_busy(r.status)) {
@@ -787,15 +805,15 @@ void draw_progress(app::AppState& state, const SendRun& run) {
             // The pill carries the tone; the sentence says what happened and what to do.
             facet::StyledText(human_error(r.detail).c_str(),
                               {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
-            facet::ItemTooltip("%s", r.detail.c_str());
+            facet::ItemTooltip("%s", tr_msg(r.detail).c_str());
         }
         gap(t.spacing.sm);
         ImGui::PopID();
     }
     if (run.finished && std::any_of(run.rows.begin(), run.rows.end(),
                                     [](const SendResult& r) { return r.status == SendStatus::NeedsConfirmation; })) {
-        facet::InlineAlert("Some offers wait for a mobile confirmation", nullptr,
-                           "Approve them on the Confirmations screen or in the Steam app.",
+        facet::InlineAlert(trl("Some offers wait for a mobile confirmation"), nullptr,
+                           tr("Approve them on the Confirmations screen or in the Steam app."),
                            {.tone = facet::Tone::Warning});
     }
 }
@@ -811,10 +829,12 @@ void step_review(app::AppState& state) {
     const trade::TradeUrl tu = trade::parse_trade_url(g_send.url);
 
     facet::BeginKeyValueList("##review");
-    const std::string to = destination_label(state) + " (Steam account " + std::to_string(tu.partner_account_id) + ")";
-    facet::KeyValue("To", to.c_str());
-    const std::string from = plural(sources.size(), "account", "accounts") + ", one offer each";
-    facet::KeyValue("From", from.c_str());
+    const std::string to =
+        trf("{destination} (Steam account {id})", destination_label(state), tu.partner_account_id);
+    facet::KeyValue(trl("To"), to.c_str());
+    const std::string from = trn("{n} account, one offer", "{n} accounts, one offer each",
+                                 static_cast<std::int64_t>(sources.size()));
+    facet::KeyValue(trl("From"), from.c_str());
     facet::EndKeyValueList();
     gap(t.spacing.sm);
 
@@ -822,7 +842,7 @@ void step_review(app::AppState& state) {
         ImGui::PushID(a->id.c_str());
         const SendAccountPick& p = pick_of(a->id);
         const std::string what =
-            p.mode == SendMode::AllTradable ? std::string("All tradable items") : plural(p.selected.size(), "item", "items");
+            p.mode == SendMode::AllTradable ? std::string(tr("All tradable items")) : items_text(p.selected.size());
         facet::BeginStack("##src", {.orientation = facet::Orientation::Horizontal,
                                     .align = facet::LayoutAlign::Center,
                                     .width = facet::AvailableWidthUnits()});
@@ -834,32 +854,34 @@ void step_review(app::AppState& state) {
     }
     gap(t.spacing.md);
 
-    facet::TextField("Message##message", &g_send.message,
-                     {.placeholder = "Optional, shown to the partner", .maxLength = 128});
+    facet::TextField(trl("Message##message"), &g_send.message,
+                     {.placeholder = tr("Optional, shown to the partner"), .maxLength = 128});
     bool auto_conf = state.settings.trade.auto_confirm_sent;
-    if (facet::Toggle("Confirm the offers with the authenticator", &auto_conf)) {
+    if (facet::Toggle(trl("Confirm the offers with the authenticator"), &auto_conf)) {
         state.settings.trade.auto_confirm_sent = auto_conf;
         state.save_settings();
     }
     // Why a note and not the toggle's help text: help text wraps at the width of the label and
     // the switch, three short lines in a card this wide.
-    note("Approves the mobile confirmation of each sent offer right away. Off: approve them on the "
-         "Confirmations screen.");
+    note(tr("Approves the mobile confirmation of each sent offer right away. Off: approve them on the "
+            "Confirmations screen."));
     gap(t.spacing.sm);
 
     if (needs_ack(sources)) {
-        facet::InlineAlert("Whole inventories are sent", nullptr,
-                           "Accounts set to \"All tradable items\" send every tradable CS2 item they hold. An "
-                           "accepted offer cannot be undone.",
+        facet::InlineAlert(trl("Whole inventories are sent"), nullptr,
+                           tr("Accounts set to \"All tradable items\" send every tradable CS2 item they hold. An "
+                           "accepted offer cannot be undone."),
                            {.tone = facet::Tone::Warning});
-        facet::Checkbox("I checked the destination and want to send these inventories", &g_send.bulk_ack);
+        facet::Checkbox(trl("I checked the destination and want to send these inventories"), &g_send.bulk_ack);
         gap(t.spacing.sm);
     }
     if (sources.size() > 1) {
         const int stagger_s = std::max(2000, state.settings.trade.refresh_stagger_ms) / 1000;
-        const std::string msg = "Offers go out one account at a time, " + std::to_string(stagger_s) +
-                                " s or more apart, so Steam does not rate limit them. You can close this panel: "
-                                "the sending goes on and toasts report the result.";
+        const std::string msg =
+            trn("Offers go out one account at a time, at least {n} second apart, so Steam does not rate limit them.",
+                "Offers go out one account at a time, at least {n} seconds apart, so Steam does not rate limit them.",
+                stagger_s) +
+            " " + tr("You can close this panel: the sending goes on.");
         note(msg.c_str());
     }
 }
@@ -922,7 +944,7 @@ void open_send_flow(app::AppState& state, const std::string& account_id) {
 void draw_send_flow(app::AppState& state) {
     const facet::Theme& t = facet::T();
     // Wide, so the inventory grid and the link table use the room; Facet caps it at nine tenths of the window.
-    if (!facet::BeginDrawer("Send items###send-items", &g_send.open, {.extent = 960.0F})) return;
+    if (!facet::BeginDrawer(trl("Send items###send-items"), &g_send.open, {.extent = 960.0F})) return;
 
     SendRun run;
     bool has_run = false;
@@ -934,22 +956,28 @@ void draw_send_flow(app::AppState& state) {
         }
     }
 
-    static const facet::ChoiceItem kSteps[] = {
-        {.label = "Accounts"}, {.label = "Destination"}, {.label = "Items"}, {.label = "Review"}};
+    const facet::ChoiceItem steps[] = {
+        {.label = trl("Accounts")}, {.label = trl("Destination")}, {.label = trl("Items")}, {.label = trl("Review")}};
     if (has_run) g_send.step = kReview;
     // A step indicator over the step's card and a footer of Cancel, Back and Next: the shape of
-    // Facet's wizard, built from its parts because BeginWizard drew nothing on the first step in
-    // the captures (see the report). A done step can be clicked to go back to it.
-    facet::StepIndicator("##send-steps", &g_send.step, kSteps);
+    // Facet's wizard, built from its parts so the item below can go before the indicator. A done
+    // step can be clicked to go back to it.
+    // Dear ImGui counts the last item into the size of a group, and on the first step the indicator
+    // submits none of its own: it would take over the height of the drawer and push the step out of
+    // sight. This item is as large as nothing and gives its place back.
+    const ImVec2 top = ImGui::GetCursorPos();
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
+    ImGui::SetCursorPos(top);
+    facet::StepIndicator("##send-steps", &g_send.step, steps);
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
 
     const float footer = t.metrics.controlHeight + t.spacing.md;
     const float body = std::max(160.0F, ImGui::GetContentRegionAvail().y / facet::Scale() - footer);
     // Each step is one object, a question with its answer, so it sits on a card; the wizard
     // footer under it carries the step's actions.
-    static const char* const kTitles[] = {"Which accounts send items?", "Where do the items go?",
-                                          "What does each account send?", "Check and send"};
-    const char* title = has_run ? "Sending offers" : kTitles[std::clamp(g_send.step, 0, 3)];
+    const char* const titles[] = {trl("Which accounts send items?"), trl("Where do the items go?"),
+                                  trl("What does each account send?"), trl("Check and send")};
+    const char* title = has_run ? trl("Sending offers") : titles[std::clamp(g_send.step, 0, 3)];
     if (g_send.step == kItems) {
         ImGui::BeginChild("##items-step", ImVec2(0.0F, facet::Px(body)), ImGuiChildFlags_None,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
@@ -976,14 +1004,14 @@ void draw_send_flow(app::AppState& state) {
         facet::BeginStack("##run-footer", {.orientation = facet::Orientation::Horizontal,
                                            .width = facet::AvailableWidthUnits()});
         ImGui::BeginDisabled(!run.finished);
-        if (facet::Button("Send more items")) {
+        if (facet::Button(trl("Send more items"))) {
             const std::string url = g_send.url;
             open_send_flow(state, {});
             g_send.url = url;
         }
         ImGui::EndDisabled();
         facet::StackSpacer();
-        if (facet::Button(run.finished ? "Close###close" : "Close and keep sending###close",
+        if (facet::Button(run.finished ? trl("Close###close") : trl("Close and keep sending###close"),
                           {.variant = facet::ButtonVariant::Primary})) {
             g_send.open = false;
         }
@@ -991,12 +1019,12 @@ void draw_send_flow(app::AppState& state) {
     } else {
         const std::size_t n = source_accounts(state).size();
         const bool last = g_send.step == kReview;
-        const std::string next = !last ? std::string("Next###next")
-                                 : n > 1 ? "Send " + std::to_string(n) + " offers###next"
-                                         : std::string("Send offer###next");
+        const std::string next =
+            !last ? std::string(trl("Next###next"))
+                  : trn("Send {n} offer", "Send {n} offers", static_cast<std::int64_t>(n)) + "###next";
         facet::BeginStack("##footer", {.orientation = facet::Orientation::Horizontal,
                                        .width = facet::AvailableWidthUnits()});
-        if (facet::Button("Cancel")) g_send.open = false;
+        if (facet::Button(trl("Cancel"))) g_send.open = false;
         facet::StackSpacer();
         if (g_send.step == kItems) {
             // Why Next waits, beside it: the accounts set to "Choose items" with nothing chosen.
@@ -1006,19 +1034,21 @@ void draw_send_flow(app::AppState& state) {
                 if (p.mode == SendMode::Pick && p.selected.empty()) empty.push_back(kit::display_name(state, *a));
             }
             if (!empty.empty()) {
-                const std::string caption = empty.size() == 1   ? empty[0] + " has no items chosen yet"
-                                            : empty.size() == 2 ? empty[0] + " and " + empty[1] + " have no items chosen yet"
-                                                                : plural(empty.size(), "account", "accounts") +
-                                                                      " have no items chosen yet";
+                const std::string caption =
+                    empty.size() == 1   ? trf("{account} has no items chosen yet", empty[0])
+                    : empty.size() == 2 ? trf("{first} and {second} have no items chosen yet", empty[0], empty[1])
+                                        : trn("{n} account has no items chosen yet",
+                                              "{n} accounts have no items chosen yet",
+                                              static_cast<std::int64_t>(empty.size()));
+                const float line = facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;  // i18n: not shown
                 ImGui::BeginGroup();
-                ImGui::Dummy(ImVec2(0.0F, (facet::ControlHeight(facet::ControlSize::Regular) -
-                                            facet::MeasureText(facet::TextStyle::Footnote, "Ag").y) * 0.5F));
+                ImGui::Dummy(ImVec2(0.0F, (facet::ControlHeight(facet::ControlSize::Regular) - line) * 0.5F));
                 facet::StyledText(caption.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
                 ImGui::EndGroup();
             }
         }
         ImGui::BeginDisabled(g_send.step == kAccounts);
-        if (facet::Button("Back")) g_send.step = std::max(0, g_send.step - 1);
+        if (facet::Button(trl("Back"))) g_send.step = std::max(0, g_send.step - 1);
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!step_complete(state, g_send.step));
         if (facet::Button(next.c_str(), {.variant = facet::ButtonVariant::Primary})) {

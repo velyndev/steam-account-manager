@@ -16,6 +16,7 @@
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/rsa_password.hpp"
 #include "core/steam_login/session.hpp"
@@ -130,27 +131,26 @@ struct Reader {
 };
 
 const char* eresult_label(std::string_view er) {
-    if (er == "5")  return "(InvalidPassword)";
-    if (er == "11") return "(InvalidProtocolVer)";
-    if (er == "15") return "(AccessDenied)";
-    if (er == "17") return "(Banned)";
-    if (er == "18") return "(AccountNotFound)";
-    if (er == "20") return "(PasswordRequiredToKickSession)";
-    if (er == "29") return "(DuplicateRequest)";
-    if (er == "63") return "(AccountLogonDeniedNeedTwoFactor)";
-    if (er == "65") return "(TwoFactorCodeMismatch)";
-    if (er == "84") return "(RateLimitExceeded)";
-    if (er == "85") return "(AccountLoginDeniedNeedTwoFactor)";
-    if (er == "88") return "(TwoFactorCodeMismatch/bad time)";
+    if (er == "5")  return "InvalidPassword";
+    if (er == "11") return "InvalidProtocolVer";
+    if (er == "15") return "AccessDenied";
+    if (er == "17") return "Banned";
+    if (er == "18") return "AccountNotFound";
+    if (er == "20") return "PasswordRequiredToKickSession";
+    if (er == "29") return "DuplicateRequest";
+    if (er == "63") return "AccountLogonDeniedNeedTwoFactor";
+    if (er == "65") return "TwoFactorCodeMismatch";
+    if (er == "84") return "RateLimitExceeded";
+    if (er == "85") return "AccountLoginDeniedNeedTwoFactor";
+    if (er == "88") return "TwoFactorCodeMismatch/bad time";
     return "";
 }
 
 std::string format_post_error(const std::string& fallback, const std::string& er) {
     if (!er.empty() && er != "1") {
-        std::string msg = "Steam EResult=" + er;
         const char* label = eresult_label(er);
-        if (*label) { msg.push_back(' '); msg += label; }
-        return msg;
+        return *label ? en("Steam declined the sign-in ({reason}, code {code}).", label, er)
+                      : en("Steam declined the sign-in (code {code}).", er);
     }
     return fallback;
 }
@@ -230,13 +230,13 @@ BeginSessionResult begin_session(const MobileLogin& login) {
 
     const auto rsa = fetch_rsa_key(login.username);
     if (!rsa) {
-        out.error = "failed to fetch RSA key";
+        out.error = en("Steam could not be reached. Check the network connection.");
         return out;
     }
     const std::string password(login.password.begin(), login.password.end());
     const std::string encrypted = encrypt_password(password, *rsa);
     if (encrypted.empty()) {
-        out.error = "RSA encrypt failed";
+        out.error = en("The sign-in data could not be encrypted.");
         return out;
     }
 
@@ -263,12 +263,12 @@ BeginSessionResult begin_session(const MobileLogin& login) {
         "/IAuthenticationService/BeginAuthSessionViaCredentials/v1/", msg, "", &er);
     if (!body_opt) {
         out.error = format_post_error(
-            "BeginAuthSessionViaCredentials transport/HTTP failure", er);
+            en("Steam could not be reached. Check the network connection."), er);
         return out;
     }
     const std::string& body = *body_opt;
     if (body.empty()) {
-        out.error = "BeginAuthSessionViaCredentials returned empty body (likely bad credentials)";
+        out.error = en("Steam declined the sign-in. The login or the password may be wrong.");
         return out;
     }
 
@@ -321,7 +321,7 @@ BeginSessionResult begin_session(const MobileLogin& login) {
     }
 
     out.ok = !out.client_id.empty() && out.steam_id != 0;
-    if (!out.ok && out.error.empty()) out.error = "begin: malformed response";
+    if (!out.ok && out.error.empty()) out.error = en("Steam sent an unexpected response.");
 
     std::string guards;
     for (auto k : out.allowed_confirmations) {
@@ -339,7 +339,7 @@ bool submit_guard_code(const std::string& client_id,
                         GuardKind kind,
                         std::string* error_out) {
     if (client_id.empty() || steam_id == 0 || code.empty()) {
-        if (error_out) *error_out = "missing parameters";
+        if (error_out) *error_out = en("The sign-in request has expired. Start the sign-in again.");
         return false;
     }
 
@@ -355,7 +355,7 @@ bool submit_guard_code(const std::string& client_id,
 
     if (!body_opt) {
         if (error_out) *error_out = format_post_error(
-            "UpdateAuthSessionWithSteamGuardCode rejected (HTTP/eresult error)", er);
+            en("Steam could not be reached. Check the network connection."), er);
         return false;
     }
     return true;
@@ -364,7 +364,7 @@ bool submit_guard_code(const std::string& client_id,
 PollResult poll_session(const std::string& client_id, const std::string& request_id) {
     PollResult out;
     if (client_id.empty() || request_id.empty()) {
-        out.error = "missing client_id or request_id";
+        out.error = en("The sign-in request has expired. Start the sign-in again.");
         return out;
     }
 
@@ -379,7 +379,7 @@ PollResult poll_session(const std::string& client_id, const std::string& request
     const auto body_opt = post_protobuf(
         "/IAuthenticationService/PollAuthSessionStatus/v1/", msg, "", &er);
     if (!body_opt) {
-        out.error = format_post_error("PollAuthSessionStatus transport/HTTP failure", er);
+        out.error = format_post_error(en("Steam could not be reached. Check the network connection."), er);
         return out;
     }
     const std::string& body = *body_opt;
@@ -438,12 +438,12 @@ FullLoginResult run_full_login(
         if (on_status) on_status("waiting for Steam Guard code");
         const std::string code = on_guard_needed ? on_guard_needed(begin.allowed_confirmations) : "";
         if (code.empty()) {
-            result.error = "guard code not provided";
+            result.error = en("There is no Steam Guard code for this sign-in.");
             return result;
         }
         std::string err;
         if (!submit_guard_code(begin.client_id, begin.steam_id, code, chosen, &err)) {
-            result.error = "guard rejected: " + err;
+            result.error = en("Steam did not accept the Steam Guard code: {error}", err);
             return result;
         }
     } else if (!begin.allowed_confirmations.empty() && on_status) {
@@ -492,7 +492,7 @@ FullLoginResult run_full_login(
                                                              : 5));
     }
 
-    result.error = "login timed out";
+    result.error = en("The sign-in timed out.");
     return result;
 }
 
@@ -523,12 +523,12 @@ ClientTokenResult acquire_client_token(
         if (on_status) on_status("waiting for Steam Guard code");
         const std::string code = on_guard_needed ? on_guard_needed(begin.allowed_confirmations) : "";
         if (code.empty()) {
-            result.error = "guard code not provided";
+            result.error = en("There is no Steam Guard code for this sign-in.");
             return result;
         }
         std::string err;
         if (!submit_guard_code(begin.client_id, begin.steam_id, code, chosen, &err)) {
-            result.error = "guard rejected: " + err;
+            result.error = en("Steam did not accept the Steam Guard code: {error}", err);
             return result;
         }
     } else if (!begin.allowed_confirmations.empty() && on_status) {
@@ -555,7 +555,7 @@ ClientTokenResult acquire_client_token(
             begin.interval_seconds > 0 ? begin.interval_seconds : 5));
     }
 
-    result.error = "login timed out";
+    result.error = en("The sign-in timed out.");
     return result;
 }
 

@@ -14,21 +14,22 @@
 
 #include "app/gamesense_loader.hpp"
 #include "app/luminary_loader.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/file_dialog.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/kit/row.hpp"
 #include "ui/screens/settings/categories.hpp"
+#include "ui/util.hpp"
 
 namespace sam::ui::screens::settings {
 
 namespace {
 
 struct Loader {
-    const char* label;        // row label
+    const char* label;        // row label, the loader's name
     const char* description;  // row description
     const char* keywords;
-    const wchar_t* dialog_title;
     std::optional<std::filesystem::path> (*path)();
     bool (*install)(const std::filesystem::path& src, std::string* err);
 };
@@ -40,11 +41,11 @@ void loader_row(Page& p, const Loader& l, std::string* error) {
     const auto installed = l.path();
     {
         kit::RowCell cell;
-        if (fit_button(installed ? "Replace loader" : "Choose loader")) {
+        if (fit_button(installed ? trl("Replace loader") : trl("Choose loader"))) {
             platform::file_dialog::Options opts;
             opts.parent = p.state.main_hwnd;
-            opts.title = l.dialog_title;
-            opts.filters = {{L"Executable (*.exe)", L"*.exe"}, {L"All files (*.*)", L"*.*"}};
+            opts.title = to_wide(tr("Choose loader"));
+            opts.filters = {{to_wide(tr("Executable (*.exe)")), L"*.exe"}, {to_wide(tr("All files (*.*)")), L"*.*"}};
             const auto res = platform::file_dialog::open_file(opts);
             if (res.ok) {
                 error->clear();
@@ -56,16 +57,17 @@ void loader_row(Page& p, const Loader& l, std::string* error) {
             facet::StatusPill(installed->filename().string().c_str(),
                               {.icon = facet::Icon("file"), .size = facet::ControlSize::Small});
             cell.next();
-            if (fit_button("Remove loader", {.variant = facet::ButtonVariant::Plain})) {
+            if (fit_button(trl("Remove loader"), {.variant = facet::ButtonVariant::Plain})) {
                 std::error_code ec;
                 std::filesystem::remove(*installed, ec);
             }
         } else {
-            facet::StyledText("No loader chosen", {.style = facet::TextStyle::Footnote, .secondary = true});
+            facet::StyledText(tr("No loader chosen"), {.style = facet::TextStyle::Footnote, .secondary = true});
         }
     }
     if (!error->empty()) {
-        facet::InlineAlert("The loader was not installed##err", nullptr, error->c_str(), {.tone = facet::Tone::Destructive});
+        facet::InlineAlert(trl("The loader was not installed##err"), nullptr, tr_msg(*error).c_str(),
+                           {.tone = facet::Tone::Destructive});
     }
     end_row();
 }
@@ -73,20 +75,22 @@ void loader_row(Page& p, const Loader& l, std::string* error) {
 }  // namespace
 
 void draw_loaders(Page& p) {
-    ban_risk_banner(p, "Accounts set to launch CS2 with a loader run these third-party programs once CS2 starts. "
-                       "That can put those accounts at risk, which is why safe mode hides them.");
-    section(p, "Loaders", "Copied into the app data folder when chosen.");
+    ban_risk_banner(p, tr("Accounts set to launch CS2 with a loader run these third-party programs once CS2 starts. "
+                          "That can put those accounts at risk, which is why safe mode hides them."));
+    section(p, N_("Loaders"), N_("Copied into the app data folder when chosen."));
     static std::string gamesense_error;
     static std::string luminary_error;
     loader_row(p,
-               {"Gamesense", "Run by accounts set to Launch CS2 + gamesense once CS2 starts.",
-                "gamesense loader exe external", L"Choose gamesense loader", &app::gamesense_loader_path,
-                &app::install_gamesense_loader},
+               {"Gamesense",  // i18n: not shown
+                N_("Run by accounts set to Launch CS2 with gamesense once CS2 starts."),
+                "gamesense loader exe external",  // i18n: not shown
+                &app::gamesense_loader_path, &app::install_gamesense_loader},
                &gamesense_error);
     loader_row(p,
-               {"Luminary", "Run by accounts set to Launch CS2 + luminary once CS2 starts.",
-                "luminary loader exe external", L"Choose luminary loader", &app::luminary_loader_path,
-                &app::install_luminary_loader},
+               {"Luminary",  // i18n: not shown
+                N_("Run by accounts set to Launch CS2 with luminary once CS2 starts."),
+                "luminary loader exe external",  // i18n: not shown
+                &app::luminary_loader_path, &app::install_luminary_loader},
                &luminary_error);
 }
 

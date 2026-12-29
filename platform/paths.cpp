@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <shlobj.h>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/fs.hpp"
 
 #pragma comment(lib, "shell32.lib")
@@ -232,11 +233,11 @@ std::optional<std::filesystem::path> custom_data_dir_unavailable() {
 
 bool set_custom_data_dir(const std::filesystem::path& dir, std::string* err) {
     if (dir.empty() || !dir.is_absolute()) {
-        if (err) *err = "Choose an absolute folder.";
+        if (err) *err = en("Choose a folder with its full path.");
         return false;
     }
     if (!write_registry_path(kRegDataDir, dir)) {
-        if (err) *err = "Couldn't save the data location to the registry.";
+        if (err) *err = en("The data location could not be saved in the registry.");
         return false;
     }
     return true;
@@ -244,7 +245,7 @@ bool set_custom_data_dir(const std::filesystem::path& dir, std::string* err) {
 
 bool clear_custom_data_dir(std::string* err) {
     if (!delete_registry_value(kRegDataDir)) {
-        if (err) *err = "Couldn't clear the data location from the registry.";
+        if (err) *err = en("The data location could not be removed from the registry.");
         return false;
     }
     return true;
@@ -253,19 +254,19 @@ bool clear_custom_data_dir(std::string* err) {
 bool relocate_data_dir(const std::filesystem::path& new_dir, std::string* err) {
     auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
     if (new_dir.empty() || !new_dir.is_absolute()) {
-        return fail("Choose an absolute folder.");
+        return fail(en("Choose a folder with its full path."));
     }
     const auto current = data_dir();
     if (paths_equal(current, new_dir)) {
-        return fail("That's already the current data folder.");
+        return fail(en("This is already the current data folder."));
     }
     if (is_subpath(new_dir, current)) {
-        return fail("Choose a folder outside the current data folder.");
+        return fail(en("Choose a folder outside the current data folder."));
     }
 
     std::error_code ec;
     std::filesystem::create_directories(new_dir, ec);
-    if (ec) return fail("Can't create the target folder: " + ec.message());
+    if (ec) return fail(en("The folder could not be created: {error}", ec.message()));
 
     try {
         const auto probe = new_dir / L".sam_write_test";
@@ -273,7 +274,7 @@ bool relocate_data_dir(const std::filesystem::path& new_dir, std::string* err) {
         atomic_write_file(probe, std::span<const std::uint8_t>(&b, 1));
         std::filesystem::remove(probe, ec);
     } catch (const std::exception& e) {
-        return fail(std::string("Target folder isn't writable: ") + e.what());
+        return fail(en("The app cannot write to this folder: {error}", e.what()));
     }
 
     sweep_browser_cache();
@@ -283,7 +284,7 @@ bool relocate_data_dir(const std::filesystem::path& new_dir, std::string* err) {
         std::filesystem::copy_options::recursive |
         std::filesystem::copy_options::overwrite_existing |
         std::filesystem::copy_options::copy_symlinks, ec);
-    if (ec) return fail("Copy failed: " + ec.message());
+    if (ec) return fail(en("The files could not be copied: {error}", ec.message()));
 
     write_registry_path(kRegCleanupOld, current);
 

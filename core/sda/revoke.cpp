@@ -10,6 +10,7 @@
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/json_num.hpp"
 #include "core/log.hpp"
 #include "core/sda/totp.hpp"
@@ -103,7 +104,7 @@ FinalizeResult finalize_add(const core::Account& a, const std::string& sms_code)
 
     const std::string token = access_token(a);
     if (token.empty() || !a.sda.has_value()) {
-        out.error = "no access token or no Steam Guard attached";
+        out.error = en("This account has no access token or no authenticator.");
         return out;
     }
 
@@ -124,7 +125,7 @@ FinalizeResult finalize_add(const core::Account& a, const std::string& sms_code)
 
         auto resp = post_two_factor("FinalizeAddAuthenticator", token, fields);
         if (resp.status != 200) {
-            out.error = "http " + std::to_string(resp.status);
+            out.error = en("Steam answered with HTTP {status}.", resp.status);
             return out;
         }
 
@@ -133,7 +134,7 @@ FinalizeResult finalize_add(const core::Account& a, const std::string& sms_code)
         try {
             const auto j = json::parse(resp.body);
             if (!j.contains("response")) {
-                out.error = "no response field";
+                out.error = en("Steam sent an unexpected response.");
                 return out;
             }
             const auto& r = j["response"];
@@ -142,7 +143,7 @@ FinalizeResult finalize_add(const core::Account& a, const std::string& sms_code)
             success   = r.value("success", false);
             want_more = r.value("want_more", false);
         } catch (const std::exception& ex) {
-            out.error = ex.what();
+            out.error = en("Steam sent an unexpected response: {error}", ex.what());
             return out;
         }
 
@@ -172,25 +173,25 @@ FinalizeResult finalize_add(const core::Account& a, const std::string& sms_code)
             return out;
         }
 
-        out.error = "status " + std::to_string(out.status_code);
+        out.error = en("Steam declined the request (code {code}).", out.status_code);
         return out;
     }
 
-    out.error = "Steam did not confirm the authenticator after several tries. "
-                "Check that your system clock is accurate.";
+    out.error = en("Steam did not confirm the authenticator after several tries. Check that the clock of this PC is "
+                   "right.");
     return out;
 }
 
 RemoveResult remove_authenticator(const core::Account& a, int scheme) {
     RemoveResult out;
     if (!a.sda.has_value()) {
-        out.error = "no Steam Guard attached";
+        out.error = en("This account has no authenticator.");
         return out;
     }
 
     const std::string token = access_token(a);
     if (token.empty()) {
-        out.error = "no access token";
+        out.error = en("This account has no access token.");
         return out;
     }
 
@@ -202,24 +203,24 @@ RemoveResult remove_authenticator(const core::Account& a, int scheme) {
 
     auto resp = post_two_factor("RemoveAuthenticator", token, fields);
     if (resp.status != 200) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         return out;
     }
 
     try {
         const auto j = json::parse(resp.body);
         if (!j.contains("response")) {
-            out.error = "no response field";
+            out.error = en("Steam sent an unexpected response.");
             return out;
         }
         const auto& r = j["response"];
         out.status_code = r.value("status", 0);
         out.ok = r.value("success", false) || out.status_code == 1;
         if (!out.ok) {
-            out.error = "status " + std::to_string(out.status_code);
+            out.error = en("Steam declined the request (code {code}).", out.status_code);
         }
     } catch (const std::exception& ex) {
-        out.error = ex.what();
+        out.error = en("Steam sent an unexpected response: {error}", ex.what());
     }
     return out;
 }
@@ -229,7 +230,7 @@ TwoFactorStatus query_two_factor_status(const core::Account& a) {
 
     const std::string token = access_token(a);
     if (token.empty() || a.steam_id_64 == 0) {
-        out.error = "no access token";
+        out.error = en("This account has no access token.");
         return out;
     }
 
@@ -241,14 +242,14 @@ TwoFactorStatus query_two_factor_status(const core::Account& a) {
     out.raw_response = resp.body;
     if (resp.status != 200) {
         SAM_LOG_WARN("QueryStatus: http {}", resp.status);
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         return out;
     }
 
     try {
         const auto j = json::parse(resp.body);
         if (!j.contains("response")) {
-            out.error = "no response field";
+            out.error = en("Steam sent an unexpected response.");
             return out;
         }
         const auto& r = j["response"];
@@ -261,7 +262,7 @@ TwoFactorStatus query_two_factor_status(const core::Account& a) {
         out.ok = true;
     } catch (const std::exception& ex) {
         SAM_LOG_WARN("QueryStatus: parse failed: {}", ex.what());
-        out.error = ex.what();
+        out.error = en("Steam sent an unexpected response: {error}", ex.what());
     }
     return out;
 }

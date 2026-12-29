@@ -4,6 +4,7 @@
 
 #include "core/hwid/hwid_ipc.hpp"
 #include "core/hwid/injector.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::launch {
@@ -18,7 +19,7 @@ InjectResult maybe_inject_hwid(const core::Account& account, std::uint32_t steam
         return {InjectOutcome::Skipped, {}};
 
     if (!g_shared_mem.publish(*account.hwid, component_mask)) {
-        std::string err = "failed to create shared memory";
+        std::string err = en("The shared memory could not be created.");
         SAM_LOG_WARN("hwid: {} for pid={}", err, steam_pid);
         return {InjectOutcome::Failed, std::move(err)};
     }

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/cs2_config/workshop_block.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/first_login_reapply.hpp"
 #include "core/launch/hwid_inject.hpp"
 #include "core/launch/login_driver.hpp"
@@ -38,7 +39,7 @@ std::optional<std::filesystem::path> resolve_steam_exe(LaunchResult& out) {
     auto steam_exe = platform::registry::read_steam_exe_path();
     if (!steam_exe) {
         out.status = LaunchStatus::SteamNotInstalled;
-        out.message = "Steam install path not found in registry";
+        out.message = en("Steam was not found on this PC.");
         return std::nullopt;
     }
 
@@ -48,7 +49,7 @@ std::optional<std::filesystem::path> resolve_steam_exe(LaunchResult& out) {
     }
     if (!std::filesystem::exists(exe_path)) {
         out.status = LaunchStatus::SteamNotInstalled;
-        out.message = "steam.exe not found at " + exe_path.string();
+        out.message = en("Steam was not found at {path}.", exe_path.string());
         return std::nullopt;
     }
     return exe_path;
@@ -69,7 +70,7 @@ bool shutdown_running_steam(const std::filesystem::path& exe_path, LaunchResult&
         platform::process::terminate(pid);
     if (!steam_processes_running().empty()) {
         out.status = LaunchStatus::KillFailed;
-        out.message = "could not terminate running Steam processes";
+        out.message = en("The running Steam client could not be closed.");
         return false;
     }
 
@@ -117,7 +118,7 @@ LaunchResult launch_account(const core::Account& a, const LaunchOptions& opts) {
     auto pid = platform::process::launch(*exe_path, L"-cef-force-accessibility");
     if (!pid) {
         out.status = LaunchStatus::SpawnFailed;
-        out.message = "CreateProcess for steam.exe failed";
+        out.message = en("Steam could not be started.");
         return out;
     }
 

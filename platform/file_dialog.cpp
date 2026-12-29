@@ -1,10 +1,13 @@
 #include "platform/file_dialog.hpp"
 
-#include <array>
 #include <memory>
+#include <string>
+#include <string_view>
 
 #include <objbase.h>
 #include <shobjidl.h>
+
+#include "core/i18n/i18n.hpp"
 
 #pragma comment(lib, "ole32.lib")
 
@@ -25,9 +28,12 @@ struct ComScope {
     ComScope& operator=(const ComScope&) = delete;
 };
 
-const std::array<COMDLG_FILTERSPEC, 1> kFallbackFilters{{
-    {L"All files (*.*)", L"*.*"},
-}};
+std::wstring utf8_to_wide(std::string_view s) {
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring out(static_cast<std::size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n);
+    return out;
+}
 
 template <typename T>
 struct Releaser {
@@ -56,8 +62,9 @@ Result run_dialog(IFileDialog* dlg, const Options& opts) {
         }
         dlg->SetFileTypes(static_cast<UINT>(com_filters.size()), com_filters.data());
     } else {
-        dlg->SetFileTypes(static_cast<UINT>(kFallbackFilters.size()),
-                          kFallbackFilters.data());
+        const std::wstring all_files = utf8_to_wide(tr("All files (*.*)"));
+        const COMDLG_FILTERSPEC fallback{all_files.c_str(), L"*.*"};
+        dlg->SetFileTypes(1, &fallback);
     }
     dlg->SetFileTypeIndex(1);
     if (!opts.default_extension.empty()) {

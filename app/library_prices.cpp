@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/fs.hpp"
 
@@ -14,10 +15,12 @@ namespace sam::app {
 namespace {
 
 constexpr PriceRegion kRegions[] = {
-    {"US", "United States (USD)", "USD"}, {"GB", "United Kingdom (GBP)", "GBP"}, {"DE", "Euro area (EUR)", "EUR"},
-    {"PL", "Poland (PLN)", "PLN"},        {"CA", "Canada (CAD)", "CAD"},         {"AU", "Australia (AUD)", "AUD"},
-    {"BR", "Brazil (BRL)", "BRL"},        {"JP", "Japan (JPY)", "JPY"},          {"KR", "South Korea (KRW)", "KRW"},
-    {"CN", "China (CNY)", "CNY"},         {"IN", "India (INR)", "INR"},
+    {"US", N_("United States (USD)"), "USD"}, {"GB", N_("United Kingdom (GBP)"), "GBP"},
+    {"DE", N_("Euro area (EUR)"), "EUR"},     {"PL", N_("Poland (PLN)"), "PLN"},
+    {"CA", N_("Canada (CAD)"), "CAD"},        {"AU", N_("Australia (AUD)"), "AUD"},
+    {"BR", N_("Brazil (BRL)"), "BRL"},        {"JP", N_("Japan (JPY)"), "JPY"},
+    {"KR", N_("South Korea (KRW)"), "KRW"},   {"CN", N_("China (CNY)"), "CNY"},
+    {"IN", N_("India (INR)"), "INR"},
 };
 
 // Thousands separators for a non-negative whole number.

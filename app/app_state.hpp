@@ -72,7 +72,7 @@ struct GcAutoPull {
     enum class Phase { Idle, SigningIn, Connecting, Pulling };
     bool active = false;
     Phase phase = Phase::Idle;
-    std::string status;  // progress text for the UI
+    std::string status;  // what it is doing, for the log
 
     std::unordered_map<std::uint32_t, std::string> targets;  // 32-bit account id -> vault id
     int total = 0;     // targets at start (progress denominator)
@@ -96,7 +96,7 @@ struct GcAutoPull {
 // tick_gc_validate() advances it each frame.
 struct GcValidate {
     bool active = false;
-    std::string status;  // progress text for the UI
+    std::string status;  // what it is doing, for the log
     std::vector<std::string> queue;  // vault ids to process (NFA/cached with a client token)
     std::size_t idx = 0;
     int done = 0;  // finished (progress numerator)

@@ -16,6 +16,7 @@
 #include "core/crypto/rng.hpp"
 #include "core/cs2_gc/cs2_gc_client.hpp"
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_api/ban_check.hpp"
 #include "core/update_check.hpp"
@@ -65,10 +66,19 @@ bool event_enabled(const Settings::NotificationToggles& t, core::BanEventKind k)
 }
 
 std::string toast_message_for(const core::Account& a, const core::BanEvent& ev) {
-    const char* label = ban_event_kind_label(ev.kind);
-    const std::string who = !a.web.persona_name.empty()
-        ? a.web.persona_name : a.login;
-    return std::string(label) + " - " + who;
+    const std::string& who = !a.web.persona_name.empty() ? a.web.persona_name : a.login;
+    using K = core::BanEventKind;
+    switch (ev.kind) {
+        case K::NewVacBan:       return en("New VAC ban on {account}", who);
+        case K::NewGameBan:      return en("New game ban on {account}", who);
+        case K::NewCommunityBan: return en("New community ban on {account}", who);
+        case K::NewTradeBan:     return en("New trade ban on {account}", who);
+        case K::NewVacLive:      return en("New VAC live ban on {account}", who);
+        case K::BanRemoved:      return en("A ban was removed from {account}", who);
+        case K::CooldownStarted: return en("Cooldown started on {account}", who);
+        case K::CooldownEnded:   return en("Cooldown ended on {account}", who);
+    }
+    return en("The ban status of {account} changed", who);
 }
 
 void push_toasts_for(AppState& state, const core::Account& a,
@@ -98,7 +108,7 @@ void push_native_notification(AppState& state, const std::string& message, bool 
         return;
     }
     if (platform::tray_icon::owner_is_foreground()) return;
-    if (platform::tray_icon::show_balloon("Steam Account Manager", message, warning)) {
+    if (platform::tray_icon::show_balloon("Steam Account Manager", tr_msg(message), warning)) {
         state.balloon_shown.store(true, std::memory_order_relaxed);
     }
 }
@@ -122,8 +132,8 @@ void flush_native_notification(AppState& state) {
     if (n == 0) return;
     if (platform::tray_icon::owner_is_foreground()) return;
     const std::string msg = (n == 1)
-        ? state.session_event_message
-        : std::to_string(n) + " new ban / cooldown changes";
+        ? tr_msg(state.session_event_message)
+        : trn("{n} new ban or cooldown change", "{n} new ban or cooldown changes", n);
     if (platform::tray_icon::show_balloon("Steam Account Manager", msg,
                                           n == 1 && state.session_event_warning)) {
         state.balloon_shown.store(true, std::memory_order_relaxed);
@@ -291,6 +301,9 @@ void AppState::save_global_settings() {
     j["theme_mode"] = static_cast<int>(settings.theme_mode);
     j["ui_accent"]  = settings.ui_accent;
     j["ui_scale"]   = settings.ui_scale;
+    j["language"]   = settings.language;
+    j["update_translations"]     = settings.update_translations;
+    j["translations_intro_seen"] = settings.translations_intro_seen;
 
     j["streamproof_hint"]  = settings.streamproof;
     j["proxy_mode_hint"]   = static_cast<int>(settings.proxy_mode);
@@ -493,6 +506,11 @@ void AppState::load_settings() {
     if (j.contains("ui_scale") && j["ui_scale"].is_number()) {
         settings.ui_scale = std::clamp(j["ui_scale"].get<float>(), kUiScaleMin, kUiScaleMax);
     }
+    // A settings file from before the translations keeps the English it showed; only a new
+    // install follows the Windows language.
+    settings.language = j.contains("language") && j["language"].is_string() ? j["language"].get<std::string>() : "en";
+    get("update_translations",     settings.update_translations);
+    get("translations_intro_seen", settings.translations_intro_seen);
 
     get("streamproof",      settings.streamproof);
     get("streamproof_hint", settings.streamproof);
@@ -809,7 +827,8 @@ std::string AppState::backup_settings_text() const {
     nlohmann::json j = nlohmann::json::parse(vault_settings_text());
     j["appearance"] = {{"theme_mode", static_cast<int>(settings.theme_mode)},
                        {"ui_accent", settings.ui_accent},
-                       {"ui_scale", settings.ui_scale}};
+                       {"ui_scale", settings.ui_scale},
+                       {"language", settings.language}};
     return j.dump();
 }
 
@@ -823,6 +842,7 @@ bool AppState::apply_backup_settings(const std::string& text) {
             if (v >= 0 && v <= 2) settings.theme_mode = static_cast<ThemeMode>(v);
         }
         if (a.contains("ui_accent") && a["ui_accent"].is_string()) settings.ui_accent = a["ui_accent"].get<std::string>();
+        if (a.contains("language") && a["language"].is_string()) settings.language = a["language"].get<std::string>();
         if (a.contains("ui_scale") && a["ui_scale"].is_number()) {
             settings.ui_scale = std::clamp(a["ui_scale"].get<float>(), kUiScaleMin, kUiScaleMax);
         }

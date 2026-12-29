@@ -3,7 +3,10 @@
 #include "app/ui_capture.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cfloat>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +51,7 @@
 #include "core/account_store/store.hpp"
 #include "core/crypto/secure_string.hpp"
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_market/price_overview.hpp"
 #include "core/time_aligner.hpp"
@@ -56,6 +60,7 @@
 #include "ui/fonts.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/transient.hpp"
+#include "ui/language.hpp"
 #include "ui/main_window.hpp"
 #include "ui/screens/settings_screen.hpp"
 #include "ui/screens/unlock/locked_card.hpp"
@@ -85,10 +90,103 @@ struct SeenItem {
     ImGuiID id = 0;
     ImRect rect;
     std::string window;
+    ImRect clip;            // what of the window shows, when the item was submitted
+    bool pans = false;      // the window scrolls sideways, so an item past its edge can be reached
 };
 bool g_record_items = false;
 std::vector<SeenItem> g_seen_items;
+// The texts, badges and other display items of the frame.
+std::vector<SeenItem> g_seen_texts;
 std::unordered_map<ImGuiID, std::string> g_item_labels;
+
+// Prints every text of the frame just rendered that was cut with an ellipsis, with its place: in
+// a longer language these are the labels that need more room. Reads the glyphs back from the
+// vertices, because a cut happens in many places (Facet's controls, tables, plain text) and all of
+// them end up there.
+void report_cut_texts(const char* scene) {
+    struct Glyph {
+        ImWchar code;
+        float u1, v1;
+    };
+    const auto key = [](float u, float v) {
+        return (static_cast<std::uint64_t>(std::bit_cast<std::uint32_t>(u)) << 32) | std::bit_cast<std::uint32_t>(v);
+    };
+    std::unordered_map<std::uint64_t, Glyph> glyphs;
+    ImFontAtlasBuilder* builder = ImGui::GetIO().Fonts->Builder;
+    for (int i = 0; i < builder->BakedPool.Size; ++i) {
+        for (const ImFontGlyph& g : builder->BakedPool[i].Glyphs) {
+            if (g.Visible) glyphs[key(g.U0, g.V0)] = {static_cast<ImWchar>(g.Codepoint), g.U1, g.V1};
+        }
+    }
+    const ImDrawData* data = ImGui::GetDrawData();
+    for (const ImDrawList* list : data->CmdLists) {
+        std::string run;
+        ImVec2 start;
+        float end = 0.0F;
+        float bottom = 0.0F;
+        for (int i = 0; i + 3 < list->VtxBuffer.Size;) {
+            const ImDrawVert& a = list->VtxBuffer[i];
+            const ImDrawVert& c = list->VtxBuffer[i + 2];
+            const auto it = glyphs.find(key(a.uv.x, a.uv.y));
+            if (it == glyphs.end() || c.uv.x != it->second.u1 || c.uv.y != it->second.v1) {
+                run.clear();
+                ++i;
+                continue;
+            }
+            const float height = c.pos.y - a.pos.y;
+            const bool same_line = a.pos.x >= end - 2.0F && a.pos.x < end + 14.0F && std::abs(c.pos.y - bottom) < 12.0F;
+            if (run.empty() || !same_line) {
+                run.clear();
+                start = a.pos;
+            } else if (a.pos.x > end + 2.0F) {
+                run += ' ';
+            }
+            char text[5];
+            ImTextCharToUtf8(text, it->second.code);
+            run += text;
+            end = c.pos.x;
+            bottom = height > 4.0F ? c.pos.y : bottom;
+            if (it->second.code == 0x2026) {
+                std::printf("cut %s %.0f,%.0f %s\n", scene, start.x, start.y, run.c_str());
+                run.clear();
+            }
+            i += 4;
+        }
+    }
+}
+
+// Prints every control of the recorded frame that reaches past the side of its window, and every
+// text that a control covers in part: both are rows without the room their texts need.
+void report_tight_items(const char* scene) {
+    const auto label_of = [](ImGuiID id) {
+        const auto it = g_item_labels.find(id);
+        return it != g_item_labels.end() ? it->second : std::string();
+    };
+    const float slack = facet::Px(4.0F);  // a focus ring reaches a little past its control
+    for (const SeenItem& item : g_seen_items) {
+        if (item.pans || !item.clip.Overlaps(ImRect(item.clip.Min.x, item.rect.Min.y, item.clip.Max.x, item.rect.Max.y))) {
+            continue;
+        }
+        if (item.rect.Max.x > item.clip.Max.x + slack || item.rect.Min.x < item.clip.Min.x - slack) {
+            std::printf("clip %s %.0f,%.0f %s\n", scene, item.rect.Min.x, item.rect.Min.y, label_of(item.id).c_str());
+        }
+    }
+    for (const SeenItem& item : g_seen_items) {
+        const bool covers = std::any_of(g_seen_texts.begin(), g_seen_texts.end(), [&](const SeenItem& text) {
+            const ImRect& a = item.rect;
+            const ImRect& b = text.rect;
+            const float height = std::min(a.Max.y, b.Max.y) - std::max(a.Min.y, b.Min.y);
+            // In part: the text reaches out of the control at one side and the control out of the text at
+            // the other. A row around its text, or a text wider than what it stands on, is fine.
+            const bool in_part = (a.Min.x + slack < b.Min.x && a.Max.x + slack < b.Max.x && a.Max.x > b.Min.x + slack) ||
+                                 (b.Min.x + slack < a.Min.x && b.Max.x + slack < a.Max.x && b.Max.x > a.Min.x + slack);
+            return item.window == text.window && height > slack && in_part;
+        });
+        if (covers) {
+            std::printf("over %s %.0f,%.0f %s\n", scene, item.rect.Min.x, item.rect.Min.y, label_of(item.id).c_str());
+        }
+    }
+}
 
 // Two different rectangles with one id in one frame: Dear ImGui treats them as one item, so
 // hovering, clicking and keyboard focus go to the wrong one. Dear ImGui only notices this while
@@ -131,6 +229,8 @@ struct Options {
     int height = 800;
     float scale = 1.0F;
     bool gpu = false;
+    bool cuts = false;  // report the texts that end in an ellipsis
+    std::string language = "en";
     Probe probe = Probe::None;
 };
 
@@ -237,8 +337,16 @@ bool parse_options(Options& opt, std::string& error) {
                 return false;
             }
             opt.scale = s;
+        } else if (a == L"--lang" && has_value) {
+            opt.language = to_utf8(args[++i]);
+            if (i18n::find_language(opt.language) == nullptr && opt.language != i18n::kPseudoLanguage) {
+                error = "--lang takes a language of translations/ (de, pt-BR, ...), en or qps";
+                return false;
+            }
         } else if (a == L"--gpu") {
             opt.gpu = true;
+        } else if (a == L"--cuts") {
+            opt.cuts = true;
         } else if (a == L"--probe" && has_value) {
             const std::wstring p = args[++i];
             if (p == L"resize") {
@@ -276,8 +384,8 @@ bool parse_options(Options& opt, std::string& error) {
         }
     }
     if (!have_dir) {
-        error = "usage: --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] "
-                "[--size 1280x800] [--scale 1.0] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
+        error = "usage: --ui-capture <outdir> [--scene <id>[,<id>...]] [--theme light|dark|both] "
+                "[--size 1280x800] [--scale 1.0] [--lang en] [--gpu] [--probe resize|select|switch|tab|tab-back|unlock|unlock-wrong|cursor|"
                 "export|export-mafiles|export-everything|inventory]";
         return false;
     }
@@ -359,6 +467,7 @@ bool read_pixels(Gpu& gpu, const Options& opt, std::vector<unsigned char>& rgba)
 
 void render_frame(Gpu& gpu, AppState& state) {
     ImGui::GetIO().DeltaTime = kTimeStep;
+    ui::language::before_frame(state);
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     facet::NewFrame();
@@ -650,10 +759,10 @@ void run_export_everything_probe(AppState& state, Gpu& gpu, const Options& opt) 
     std::fflush(stdout);
 }
 
-void apply_capture_look(const Settings& settings, bool dark) {
-    Settings look = settings;
-    look.theme_mode = dark ? ThemeMode::Dark : ThemeMode::Light;
-    ui::theme::apply_appearance(look, false);
+// The theme goes into the settings too: controls show it, and the UI applies them again.
+void apply_capture_look(Settings& settings, bool dark) {
+    settings.theme_mode = dark ? ThemeMode::Dark : ThemeMode::Light;
+    ui::theme::apply_appearance(settings, false);
 }
 
 bool write_png(const std::filesystem::path& file, const Options& opt, const std::vector<unsigned char>& pixels) {
@@ -668,6 +777,9 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                  std::vector<std::string>& usage_errors) {
     AppState state;
     state.load_settings();
+    state.settings.language = opt.language;
+    state.settings.update_translations = false;
+    state.settings.translations_intro_seen = true;
     state.vault_registry = load_registry();
     state.needs_vault_pick = false;
     platform::set_active_vault_id("");
@@ -721,6 +833,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
     }
     if (ok) {
         ui::fonts::attach_fallbacks();
+        if (i18n::current_language() != opt.language) ui::language::apply(state.settings);
         SAM_LOG_INFO("ui-capture: {} ({}), fonts: {}", scene.id, dark ? "dark" : "light",
                      facet::FontOriginName(facet::ActiveFontOrigin()));
         // Every scene starts without the dialogs, drawers and popovers an earlier scene opened.
@@ -736,6 +849,7 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
             const bool last = f == frames - 1;
             if (last) {
                 g_seen_items.clear();
+                g_seen_texts.clear();
                 g_item_labels.clear();
                 g_record_items = true;
                 ImGui::GetCurrentContext()->TestEngineHookItems = true;
@@ -745,6 +859,10 @@ bool capture_one(Gpu& gpu, const Options& opt, const CaptureScene& scene, bool d
                 ImGui::GetCurrentContext()->TestEngineHookItems = false;
                 g_record_items = false;
                 report_shared_ids(usage_errors);
+                if (opt.cuts) {
+                    report_cut_texts(scene.id);
+                    report_tight_items(scene.id);
+                }
             }
         }
         if (!read_pixels(gpu, opt, pixels)) {
@@ -881,10 +999,16 @@ int run(const wchar_t* cmd_line) {
 
     const std::vector<CaptureScene> scenes = all_scenes();
     std::vector<CaptureScene> selected;
-    for (const CaptureScene& s : scenes) {
-        if (opt.scene.empty() || opt.scene == s.id) selected.push_back(s);
+    if (opt.scene.empty()) selected = scenes;
+    for (std::size_t at = 0; at < opt.scene.size();) {
+        const std::size_t end = std::min(opt.scene.find(',', at), opt.scene.size());
+        const std::string id = opt.scene.substr(at, end - at);
+        const auto it = std::find_if(scenes.begin(), scenes.end(), [&](const CaptureScene& s) { return id == s.id; });
+        if (it == scenes.end()) return fail("no scene with id '" + id + "'");
+        selected.push_back(*it);
+        at = end + 1;
     }
-    if (selected.empty()) return fail("no scene with id '" + opt.scene + "'");
+    if (selected.empty()) return fail("no scene to capture");
 
     std::error_code ec;
     std::filesystem::create_directories(opt.out_dir, ec);
@@ -945,6 +1069,11 @@ int run(const wchar_t* cmd_line) {
                 SAM_LOG_INFO("ui-capture: wrote {}", file_utf8);
             }
         }
+        // Texts a screen asked for that the language file lacks: a call the script does not see, or
+        // a file that is out of step.
+        for (const std::string& text : i18n::take_missing()) {
+            std::printf("ui-capture: no %s text: %s\n", opt.language.c_str(), text.c_str());
+        }
         std::printf("ui-capture: %d file(s) written, %s\n", written, exit_code == 0 ? "ok" : "FAILED");
         std::fflush(stdout);
 
@@ -966,15 +1095,21 @@ int run(const wchar_t* cmd_line) {
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData* item_data) {
     using namespace sam::app::ui_capture;
     if (!g_record_items || id == 0 || ctx->CurrentWindow == nullptr) return;
+    const ImGuiWindow* window = ctx->CurrentWindow;
+    const ImGuiTable* table = ctx->CurrentTable;
+    const bool pans = (window->Flags & ImGuiWindowFlags_HorizontalScrollbar) != 0 ||
+                      (table != nullptr && (table->Flags & ImGuiTableFlags_ScrollX) != 0);
+    const SeenItem seen{id, bb, window->Name, window->ClipRect, pans};
     // Display items (text, badges, skeletons) take an anonymous id on purpose and are never
     // hovered or focused as items; only what can be navigated to can conflict.
     if (item_data != nullptr &&
         (item_data->ItemFlags & (ImGuiItemFlags_AllowDuplicateId | ImGuiItemFlags_NoNav)) != 0) {
+        g_seen_texts.push_back(seen);
         return;
     }
     // A window registers itself; that is not an item of its content.
-    if (id == ctx->CurrentWindow->ID) return;
-    g_seen_items.push_back({id, bb, ctx->CurrentWindow->Name});
+    if (id == window->ID) return;
+    g_seen_items.push_back(seen);
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext*, ImGuiID id, const char* label, ImGuiItemStatusFlags) {

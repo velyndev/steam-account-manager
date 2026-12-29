@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
@@ -21,10 +22,12 @@
 #include <facet/widgets/selection.h>
 
 #include "app/library_prices.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/layout.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/accounts/accounts_internal.hpp"
 #include "ui/util.hpp"
 
@@ -62,9 +65,9 @@ void gap(float units) {
 
 const char* region_label(std::string_view code) {
     for (const app::PriceRegion& r : app::price_regions()) {
-        if (code == r.code) return r.label;
+        if (code == r.code) return tr(r.label);
     }
-    return "United States (USD)";
+    return tr("United States (USD)");
 }
 
 // Right-aligned text in a table cell, like the headers of number columns.
@@ -78,7 +81,7 @@ void trailing_cell(const char* text, bool secondary) {
 
 void price_cell(const Row& r) {
     if (r.price == nullptr) {
-        trailing_cell("Not looked up", true);
+        trailing_cell(tr("Not looked up"), true);
         return;
     }
     switch (r.price->kind) {
@@ -86,18 +89,19 @@ void price_cell(const Row& r) {
             const std::string text = app::format_money(r.price->initial, r.price->currency);
             trailing_cell(text.c_str(), false);
             if (r.price->final < r.price->initial) {
-                facet::ItemTooltip("On sale today for %s", app::format_money(r.price->final, r.price->currency).c_str());
+                facet::ItemTooltip("%s", trf("On sale today for {price}",
+                                             app::format_money(r.price->final, r.price->currency)).c_str());
             }
             break;
         }
-        case steam_store::PriceKind::Free: trailing_cell("Free", true); break;
+        case steam_store::PriceKind::Free: trailing_cell(tr("Free"), true); break;
         case steam_store::PriceKind::NoPrice:
-            trailing_cell("No store price", true);
-            facet::ItemTooltip("In the store, but not sold on its own: only in a package, or no longer sold.");
+            trailing_cell(tr("No store price"), true);
+            facet::ItemTooltip("%s", tr("In the store, but not sold on its own: only in a package, or no longer sold."));
             break;
         case steam_store::PriceKind::NotInStore:
-            trailing_cell("Not in the store", true);
-            facet::ItemTooltip("The store of this region does not list it: removed, or never sold there.");
+            trailing_cell(tr("Not in the store"), true);
+            facet::ItemTooltip("%s", tr("The store of this region does not list it: removed, or never sold there."));
             break;
     }
 }
@@ -110,45 +114,48 @@ void summary(app::AppState& state, const app::LibraryValue& v, std::string_view 
         const std::string total = app::format_money(v.total, v.currency);
         facet::Text(facet::TextStyle::LargeTitle, "%s", total.c_str());
     } else {
-        facet::Text(facet::TextStyle::LargeTitle, "%s", v.known() ? "No paid games" : "Not looked up yet");
+        facet::Text(facet::TextStyle::LargeTitle, "%s", v.known() ? tr("No paid games") : tr("Not looked up"));
     }
-    std::string caption = std::string("At full store price, ") + region_label(region) + ".";
+    const std::string caption = trf("At full store price, {region}.", region_label(region));
     facet::StyledText(caption.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     gap(t.spacing.sm);
 
-    std::string counts = std::to_string(v.paid) + " paid, " + std::to_string(v.free) + " free, " +
-                         std::to_string(v.no_price) + " without a store price";
-    if (v.unknown > 0) counts += ", " + std::to_string(v.unknown) + " not looked up yet";
+    const std::string counts =
+        v.unknown > 0 ? trf("{paid} paid, {free} free, {no_price} without a store price, {unknown} not looked up",
+                            kit::format_count(v.paid), kit::format_count(v.free), kit::format_count(v.no_price),
+                            kit::format_count(v.unknown))
+                      : library_counts(v);
     facet::StyledText(counts.c_str(), {.wrap = true});
-    facet::StyledText("Steam lists games, not DLC, and free games only once they were played. The price is "
-                      "today's store price, not what was paid, and a game received for free counts as paid.",
+    facet::StyledText(tr("Steam lists games, not DLC, and free games only once they were played. The price is "
+                         "today's store price, not what was paid, and a game received for free counts as paid."),
                       {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     gap(t.spacing.md);
 
     const auto& lookup = state.price_lookup;
     if (lookup.running) {
-        const std::string text = "Looking up prices, " + std::to_string(lookup.done) + " of " +
-                                 std::to_string(lookup.total) + "###price-lookup";
+        const std::string text = trf("Looking up prices: {done} of {total}", kit::format_count(lookup.done),
+                                     kit::format_count(lookup.total)) + "###price-lookup";
         facet::StatusPill(text.c_str(), {.liveDot = true, .size = facet::ControlSize::Small});
     } else if (!lookup.error.empty()) {
-        if (facet::InlineAlert("Some prices are missing##price-error", nullptr,
-                               ("The store lookup stopped: " + lookup.error + ". Try again in a few minutes.").c_str(),
-                               {.tone = facet::Tone::Warning, .actionLabel = "Try again"}) ==
+        if (facet::InlineAlert(trl("Some prices are missing##price-error"), nullptr,
+                               (trf("The store lookup stopped: {error}", tr_msg(lookup.error)) + " " +
+                                tr("Try again in a few minutes.")).c_str(),
+                               {.tone = facet::Tone::Warning, .actionLabel = trl("Try again")}) ==
             facet::InlineAlertAction::Action) {
             state.look_up_library_prices(false);
         }
     } else {
         const std::int64_t newest = state.prices.newest(region);
         if (newest > 0) {
-            const std::string when = "Prices looked up " + format_relative(newest) + ".";
+            const std::string when = trf("Prices looked up {time}.", format_relative(newest));
             facet::StyledText(when.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
         }
         if (!state.settings.library.look_up) {
-            facet::StyledText("Automatic price lookups are off (Settings, Accounts and refresh).",
+            facet::StyledText(tr("Automatic price lookups are off (Settings, Accounts and refresh)."),
                               {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
         }
         ImGui::BeginDisabled(lookup.running);
-        if (kit::fit_button(v.unknown > 0 ? "Look up the missing prices" : "Look up all prices again",
+        if (kit::fit_button(v.unknown > 0 ? trl("Look up the missing prices") : trl("Look up all prices again"),
                             {.icon = facet::Icon("refresh"), .size = facet::ControlSize::Small})) {
             state.look_up_library_prices(v.unknown == 0);
         }
@@ -159,15 +166,14 @@ void summary(app::AppState& state, const app::LibraryValue& v, std::string_view 
 // The count and the hours, for the list without prices (Library value hidden in Appearance).
 void plain_summary(const core::Account& a) {
     const facet::Theme& t = facet::T();
-    const std::size_t n = a.library.games.size();
-    facet::Text(facet::TextStyle::LargeTitle, "%s %s", kit::format_count(static_cast<long long>(n)).c_str(),
-                n == 1 ? "game" : "games");
+    const auto n = static_cast<std::int64_t>(a.library.games.size());
+    facet::Text(facet::TextStyle::LargeTitle, "%s", trn("{n} game", "{n} games", n).c_str());
     if (a.web.total_playtime_minutes > 0) {
-        const std::string hours = kit::format_count(a.web.total_playtime_minutes / 60) + " hours played";
+        const std::string hours = trn("{n} hour played", "{n} hours played", a.web.total_playtime_minutes / 60);
         facet::StyledText(hours.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     }
     gap(t.spacing.sm);
-    facet::StyledText("Steam lists games, not DLC, and free games only once they were played.",
+    facet::StyledText(tr("Steam lists games, not DLC, and free games only once they were played."),
                       {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     gap(t.spacing.md);
 }
@@ -176,11 +182,11 @@ void plain_summary(const core::Account& a) {
 // every game by hours.
 void games_table(app::AppState& state, const core::Account& a, std::string_view region, bool priced) {
     ScreenState& s = screen();
-    static const char* const kFilters[] = {"Paid", "All games"};
+    const char* const filters[] = {trl("Paid"), trl("All games")};
     facet::BeginStack("##library-tools", {.orientation = facet::Orientation::Horizontal, .gap = facet::Gap::Item,
                                           .align = facet::LayoutAlign::Center});
-    if (priced) facet::SegmentedControl("##library-filter", &s.library_filter, kFilters);
-    facet::SearchField("##library-search", &s.library_query, {.placeholder = "Search games", .width = 220.0F});
+    if (priced) facet::SegmentedControl("##library-filter", &s.library_filter, filters);
+    facet::SearchField("##library-search", &s.library_query, {.placeholder = tr("Search games"), .width = 220.0F});
     facet::EndStack();
     gap(facet::T().spacing.sm);
 
@@ -196,24 +202,29 @@ void games_table(app::AppState& state, const core::Account& a, std::string_view 
         rows.push_back(r);
     }
 
-    static const facet::DataTableColumn kColumns[] = {
-        {.label = "Game", .width = 0.0F},
-        {.label = "Hours", .width = 64.0F, .align = facet::Align::End},
-        {.label = "Price", .width = 120.0F, .align = facet::Align::End,
+    const facet::DataTableColumn priced_columns[] = {
+        {.label = trl("Game"), .width = 0.0F},
+        {.label = trl("Hours"), .width = kit::column_units(tr("Hours"), 64.0F), .align = facet::Align::End},
+        {.label = trl("Price"),
+         .width = kit::column_units(tr("Price"), 120.0F, {tr("Not looked up"), tr("No store price"), tr("Not in the store")}),
+         .align = facet::Align::End,
          .flags = ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending},
     };
-    static const facet::DataTableColumn kPlainColumns[] = {
-        {.label = "Game", .width = 0.0F},
-        {.label = "Hours", .width = 72.0F, .align = facet::Align::End,
+    const facet::DataTableColumn plain_columns[] = {
+        {.label = trl("Game"), .width = 0.0F},
+        {.label = trl("Hours"), .width = kit::column_units(tr("Hours"), 72.0F), .align = facet::Align::End,
          .flags = ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending},
     };
-    const char* empty = paid_only && query.empty() ? "No paid games found. Switch to All games to see the rest."
-                                                   : "No game matches the search.";
+    const char* empty = paid_only && query.empty() ? tr("No paid games found. Switch to All games to see the rest.")
+                                                   : tr("No game matches the search.");
     int& sort_column = priced ? s.library_sort_column : s.library_plain_sort_column;
     bool& sort_descending = priced ? s.library_sort_descending : s.library_plain_sort_descending;
     const std::span<const facet::DataTableColumn> columns =
-        priced ? std::span<const facet::DataTableColumn>(kColumns) : std::span<const facet::DataTableColumn>(kPlainColumns);
-    if (facet::BeginDataTable(priced ? "##library-games" : "##library-games-plain", columns,
+        priced ? std::span<const facet::DataTableColumn>(priced_columns)
+               : std::span<const facet::DataTableColumn>(plain_columns);
+    const char* table_id = priced ? "##library-games" : "##library-games-plain";
+    kit::refit_columns(table_id, columns);
+    if (facet::BeginDataTable(table_id, columns,
                               static_cast<int>(rows.size()), nullptr, {.sortable = true, .emptyText = empty})) {
         if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsCount > 0) {
             sort_column = specs->Specs[0].ColumnIndex;
@@ -241,7 +252,7 @@ void games_table(app::AppState& state, const core::Account& a, std::string_view 
                 facet::DataTableRow(i);
                 if (ImGui::TableNextColumn()) {
                     kit::RowCell cell;
-                    const std::string name = r.game->name.empty() ? "App " + std::to_string(r.game->appid) : r.game->name;
+                    const std::string name = r.game->name.empty() ? trf("App {id}", r.game->appid) : r.game->name;
                     facet::TruncatedText(name.c_str());
                 }
                 if (ImGui::TableNextColumn() && r.game->playtime_minutes > 0) {
@@ -258,6 +269,13 @@ void games_table(app::AppState& state, const core::Account& a, std::string_view 
 }
 
 }  // namespace
+
+std::string library_counts(const app::LibraryValue& v) {
+    const std::string paid = kit::format_count(v.paid);
+    const std::string free = kit::format_count(v.free);
+    if (v.no_price == 0) return trf("{paid} paid, {free} free", paid, free);
+    return trf("{paid} paid, {free} free, {no_price} without a store price", paid, free, kit::format_count(v.no_price));
+}
 
 void request_library(app::AppState& state, const core::Account& account) {
     select_for_dialog(state, account.id);
@@ -277,18 +295,18 @@ void draw_library_drawer(app::AppState& state) {
         s.library_open = false;
         return;
     }
-    const std::string title = "Games of " + kit::display_name(state, *a) + "###library";
+    const std::string title = trf("Games of {account}", kit::display_name(state, *a)) + "###library";
     if (!facet::BeginDrawer(title.c_str(), &s.library_open, {.extent = kDrawerUnits})) return;
 
     const std::string_view region = app::valid_price_region(state.settings.library.region);
     if (a->library.games.empty()) {
         const bool hidden = a->library.hidden;
-        facet::EmptyState(hidden ? "The library is private" : "No games yet",
-                          {.message = hidden ? "Steam shows the games of this account only to the account itself. "
-                                               "Sign it in once with its password (Add account, Full login), so "
-                                               "the next refresh can use its own session."
-                                             : "Refresh the account to load its games. The list needs the Steam "
-                                               "Web API key (Settings, Accounts and refresh).",
+        facet::EmptyState(hidden ? trl("The library is private") : trl("No games yet"),
+                          {.message = hidden ? tr("Steam shows the games of this account only to the account itself. "
+                                                  "Sign it in once with its password (Add account, Sign in with password), so "
+                                                  "the next refresh can use its own session.")
+                                             : tr("Refresh the account to load its games. The list needs the Steam "
+                                                  "Web API key (Settings, Accounts and refresh)."),
                            .icon = facet::Icon("grid")});
     } else {
         const bool priced = state.settings.info.show_library_value;

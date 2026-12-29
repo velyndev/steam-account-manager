@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/web_session.hpp"
 
@@ -79,18 +80,18 @@ InventoryAppsResult parse_inventory_apps(const std::string& html) {
     const std::string_view page(html);
     const std::size_t name = page.find("g_rgAppContextData");
     if (name == std::string_view::npos) {
-        out.error = "the inventory page has no list of games";
+        out.error = en("Steam's inventory page has no list of games.");
         return out;
     }
     std::size_t pos = page.find('=', name);
     while (pos != std::string_view::npos && pos + 1 < page.size() && page[pos + 1] == ' ') ++pos;
     if (pos == std::string_view::npos || pos + 1 >= page.size()) {
-        out.error = "the list of games on the inventory page is cut short";
+        out.error = en("The list of games on Steam's inventory page is cut off.");
         return out;
     }
     const std::string_view value = json_value_at(page, pos + 1);
     if (value.empty()) {
-        out.error = "the list of games on the inventory page is cut short";
+        out.error = en("The list of games on Steam's inventory page is cut off.");
         return out;
     }
     try {
@@ -121,7 +122,7 @@ InventoryAppsResult parse_inventory_apps(const std::string& html) {
         }
         out.ok = true;
     } catch (const std::exception& ex) {
-        out.error = std::string("parse error: ") + ex.what();
+        out.error = en("Steam sent an unexpected response: {error}", ex.what());
     }
     return out;
 }
@@ -130,7 +131,7 @@ InventoryAppsResult fetch_inventory_apps(core::Account& a) {
     http::ScopedProxy proxy_guard(std::string(a.proxy.data(), a.proxy.size()));
     InventoryAppsResult out;
     if (!steam_login::ensure_web_session(a)) {
-        out.error = "session expired - refresh or re-login this account";
+        out.error = en("The session expired. Refresh or sign in to this account again.");
         out.needs_relogin = true;
         return out;
     }
@@ -147,23 +148,23 @@ InventoryAppsResult fetch_inventory_apps(core::Account& a) {
     const auto resp = http::request(req);
     out.http_status = static_cast<int>(resp.status);
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status == 429) {
-        out.error = "rate limited by Steam (429)";
+        out.error = en("Steam is limiting requests from this PC (HTTP 429).");
         return out;
     }
     if (resp.status != 200) {
-        out.error = resp.status == 0 ? std::string("no answer from Steam") : "http " + std::to_string(resp.status);
+        out.error = resp.status == 0 ? en("Steam did not answer.") : en("Steam answered with HTTP {status}.", resp.status);
         return out;
     }
     InventoryAppsResult parsed = parse_inventory_apps(resp.body);
     parsed.http_status = out.http_status;
     // A page for a visitor who is not signed in says so with g_steamID = false.
     if (!parsed.ok && resp.body.find("g_steamID = false") != std::string::npos) {
-        parsed.error = "Steam Community did not accept the saved sign-in";
+        parsed.error = en("Steam Community did not accept the saved sign-in.");
         parsed.needs_relogin = true;
     }
     if (!parsed.ok) SAM_LOG_WARN("fetch_inventory_apps: {}", parsed.error);
@@ -177,7 +178,7 @@ InventoryFetchResult fetch_inventory(core::Account& a, std::uint64_t owner_steam
     InventoryFetchResult out;
 
     if (!steam_login::ensure_web_session(a)) {
-        out.error = "session expired - refresh or re-login this account";
+        out.error = en("The session expired. Refresh or sign in to this account again.");
         out.needs_relogin = true;
         return out;
     }
@@ -202,16 +203,16 @@ InventoryFetchResult fetch_inventory(core::Account& a, std::uint64_t owner_steam
     const auto resp = http::request(req);
     out.http_status = static_cast<int>(resp.status);
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status == 429) {
-        out.error = "rate limited by Steam (429)";
+        out.error = en("Steam is limiting requests from this PC (HTTP 429).");
         return out;
     }
     if (resp.status != 200) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         return out;
     }
 
@@ -223,7 +224,7 @@ InventoryFetchResult fetch_inventory(core::Account& a, std::uint64_t owner_steam
 
             out.ok = truthy(field(j, "success")) ||
                      field(j, "total_inventory_count").is_number();
-            if (!out.ok) out.error = "inventory unavailable (private?)";
+            if (!out.ok) out.error = en("Steam did not return the inventory. It may be private.");
             return out;
         }
 
@@ -261,7 +262,7 @@ InventoryFetchResult fetch_inventory(core::Account& a, std::uint64_t owner_steam
         out.last_assetid = to_u64(field(j, "last_assetid"));
         out.ok = true;
     } catch (const std::exception& ex) {
-        out.error = std::string("parse error: ") + ex.what();
+        out.error = en("Steam sent an unexpected response: {error}", ex.what());
         SAM_LOG_WARN("fetch_inventory: parse failed: {}", ex.what());
     }
     return out;

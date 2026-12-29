@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_auth/gen/steammessages_clientserver_extra.pb.h"
 #include "core/steam_auth/gen/steammessages_clientserver_login.pb.h"
@@ -28,23 +29,23 @@ std::uint32_t new_logon_id() {
 bool CmSession::connect(const std::string& refresh_token, std::uint64_t steam_id,
                         std::string& error) {
     if (refresh_token.empty()) {
-        error = "no refresh token";
+        error = en("This account has no refresh token.");
         return false;
     }
     const auto servers = fetch_cm_list();
     if (servers.empty()) {
-        error = "no CM servers available";
+        error = en("Steam's servers could not be reached.");
         return false;
     }
     const std::string proxy = http::current_effective_proxy();
 
     const int tries = std::min<int>(3, static_cast<int>(servers.size()));
     for (int i = 0; i < tries; ++i) {
-        if (aborted()) { error = "cancelled"; return false; }
+        if (aborted()) { error = en("The sign-in was cancelled."); return false; }
         const auto& srv = servers[i];
         SAM_LOG_INFO("cm: connecting to {}:{}", srv.host, srv.port);
         if (!ws_.connect(srv.host, srv.port, "/cmsocket/", proxy, 15000)) {
-            error = "websocket connect failed";
+            error = en("The connection to Steam's servers could not be opened.");
             continue;
         }
         connected_ = true;
@@ -86,12 +87,12 @@ bool CmSession::connect(const std::string& refresh_token, std::uint64_t steam_id
         ws_.close();
         connected_ = false;
         if (logon_done_) {
-            error = "logon rejected (eresult " + std::to_string(logon_eresult_) + ")";
+            error = en("Steam logon rejected (code {code}).", logon_eresult_);
             return false;
         }
-        error = "logon timed out";
+        error = en("The Steam logon timed out.");
     }
-    if (error.empty()) error = "could not connect to any CM";
+    if (error.empty()) error = en("Steam's servers could not be reached.");
     return false;
 }
 

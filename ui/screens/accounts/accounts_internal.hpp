@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include "app/app_state.hpp"
+#include "app/library_prices.hpp"
 #include "core/account_store/account.hpp"
 
 namespace sam::ui::screens::accounts {
@@ -29,7 +30,7 @@ struct UsernameDialog {
     std::string account_id;
     std::string name;
     bool busy = false;
-    std::string status;
+    std::string status;  // English, translated where it is drawn
     bool status_error = false;
 };
 
@@ -169,6 +170,7 @@ void group_menu_items(app::AppState& state, const core::Group& group, const std:
 void sign_in_button(app::AppState& state, core::Account& account);
 // What the sign-in action does after Steam is up, as a short badge text; null for "only sign in".
 const char* login_method_badge(core::LoginMethod method);
+// The same as a sentence for the button's tooltip; null when it only signs in.
 const char* login_method_tooltip(core::LoginMethod method);
 
 // --- Dialogs (accounts_dialogs.cpp) ------------------------------------------------------------------
@@ -181,6 +183,9 @@ void draw_dialogs(app::AppState& state);
 void request_library(app::AppState& state, const core::Account& account);
 // Draws the drawer while it is open; called with the dialogs.
 void draw_library_drawer(app::AppState& state);
+
+// "3 paid, 12 free, 2 without a store price", the last part only when there are any.
+std::string library_counts(const app::LibraryValue& value);
 
 // --- Capture ------------------------------------------------------------------------------------------
 

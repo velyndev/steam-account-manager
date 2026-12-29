@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/trade/actions.hpp"
 #include "core/trade/inventory.hpp"
@@ -38,14 +39,18 @@ auto with_relogin(app::AppState& state, core::Account& creds, Fn&& fn) {
             apply_refreshed_tokens(state, creds);
             res = fn(creds);
         } else {
-            res.error = "auto-relogin failed: " + e;
+            res.error = en("auto-relogin failed: {error}", e);
         }
     }
     return res;
 }
 
-std::string count_text(int n, const char* one, const char* many) {
-    return std::to_string(n) + " " + (n == 1 ? one : many);
+// The progress of a run over several accounts, for its toast.
+void show_send_progress(app::AppState& state, int done, int total, int sent) {
+    kit::show_toast(state,
+                    trn("Sending offers: {done} of {n} account done, {sent} sent",
+                        "Sending offers: {done} of {n} accounts done, {sent} sent", total, done, sent),
+                    {.id = "bulk-send", .seconds = -1});
 }
 
 void set_row(std::uint64_t run, std::size_t index, SendStatus status, int items = -1, const std::string* offer = nullptr,
@@ -83,7 +88,8 @@ void bulk_accept_all(app::AppState& state, const std::string& scope) {
     if (targets.empty()) return;
 
     const int total = static_cast<int>(targets.size());
-    kit::show_toast(state, "Accepting " + count_text(total, "offer", "offers"), {.id = "bulk-accept", .seconds = -1});
+    kit::show_toast(state, trn("Accepting {n} offer", "Accepting {n} offers", total),
+                    {.id = "bulk-accept", .seconds = -1});
 
     const int stagger = std::max(1500, state.settings.trade.refresh_stagger_ms);
     app::job_pump::submit([&state, targets = std::move(targets), stagger, total]() mutable {
@@ -116,15 +122,17 @@ void bulk_accept_all(app::AppState& state, const std::string& scope) {
             ++processed;
             state.post_ui_callback([&state, processed, total, ok] {
                 kit::show_toast(state,
-                                "Accepting offers: " + std::to_string(processed) + " of " + std::to_string(total) +
-                                    " done, " + std::to_string(ok) + " accepted",
+                                trf("Accepting offers: {done} of {total} done, {accepted} accepted", processed, total,
+                                    ok),
                                 {.id = "bulk-accept", .seconds = -1});
             });
             std::this_thread::sleep_for(std::chrono::milliseconds(stagger));
         }
         state.post_ui_callback([&state, ok, failed, total, needs_conf_any] {
-            std::string msg = "Accepted " + std::to_string(ok) + " of " + count_text(total, "offer", "offers");
-            if (failed) msg += ", " + std::to_string(failed) + " failed";
+            const std::string msg =
+                failed > 0 ? trn("Accepted {accepted} of {n} offer, {failed} failed",
+                                 "Accepted {accepted} of {n} offers, {failed} failed", total, ok, failed)
+                           : trn("Accepted {n} offer", "Accepted {n} offers", total);
             const int dwell = std::max(state.settings.notifications.toast_duration_seconds, 12);
             kit::show_toast(state, msg,
                             {.tone = ok == total ? widgets::ToastTone::Success : widgets::ToastTone::Warning,
@@ -150,7 +158,7 @@ void submit_confirm_sent(app::AppState& state, const core::Account& acc, const s
             cr = trade::confirm_sent_offer(cap, offer_id);
             if (cr.ok || !cr.not_found) break;
         }
-        if (!cr.ok && cr.error.empty()) cr.error = "confirmation not found yet";
+        if (!cr.ok && cr.error.empty()) cr.error = en("confirmation not found yet");
         apply_refreshed_tokens(state, cap);
         {
             std::lock_guard lk(g_mtx);
@@ -158,7 +166,7 @@ void submit_confirm_sent(app::AppState& state, const core::Account& acc, const s
         }
         state.post_ui_callback([&state, aid = cap.id, offer_id, ok = cr.ok, err = cr.error] {
             if (ok) {
-                kit::show_toast(state, "Offer confirmed",
+                kit::show_toast(state, tr("Offer confirmed"),
                                 {.tone = widgets::ToastTone::Success, .id = "trade-" + offer_id, .account_id = aid});
                 {
                     std::lock_guard lk(g_mtx);
@@ -168,7 +176,9 @@ void submit_confirm_sent(app::AppState& state, const core::Account& acc, const s
                 confirmations_trigger_refresh_all(state);
             } else {
                 g_offer_errors[offer_id] = err;
-                kit::show_toast(state, "Could not confirm the offer. " + trade_offers_ui::human_error(err),
+                kit::show_toast(state,
+                                std::string(tr("Could not confirm the offer.")) + " " +
+                                    trade_offers_ui::human_error(err),
                                 {.tone = widgets::ToastTone::Destructive, .id = "trade-" + offer_id, .account_id = aid});
             }
         });
@@ -194,7 +204,7 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
     const int n = static_cast<int>(jobs.size());
     const bool bulk = n > 1;
     if (bulk) {
-        kit::show_toast(state, "Sending offers from " + count_text(n, "account", "accounts"),
+        kit::show_toast(state, trn("Sending offers from {n} account", "Sending offers from {n} accounts", n),
                         {.id = "bulk-send", .seconds = -1});
     }
     const int stagger = std::max(2000, state.settings.trade.refresh_stagger_ms);
@@ -222,7 +232,7 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                 });
                 if (tokens_changed(seed, creds)) apply_refreshed_tokens(state, creds);
                 if (!inv.ok) {
-                    const std::string detail = "inventory fetch failed: " + inv.error;
+                    const std::string detail = en("inventory fetch failed: {error}", inv.error);
                     set_row(run, i, SendStatus::Failed, -1, nullptr, &detail);
                     trade::TradeAuditEntry e;
                     e.unix_time = now_unix();
@@ -235,14 +245,13 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                     ++failed;
                     if (bulk) {
                         state.post_ui_callback([&state, done = static_cast<int>(i) + 1, n, sent_ok] {
-                            kit::show_toast(state,
-                                            "Sending offers: " + std::to_string(done) + " of " + std::to_string(n) +
-                                                " accounts done, " + std::to_string(sent_ok) + " sent",
-                                            {.id = "bulk-send", .seconds = -1});
+                            show_send_progress(state, done, n, sent_ok);
                         });
                     } else {
                         state.post_ui_callback([&state, aid = seed.id, detail] {
-                            kit::show_toast(state, "Could not send the offer. " + trade_offers_ui::human_error(detail),
+                            kit::show_toast(state,
+                                            std::string(tr("Could not send the offer.")) + " " +
+                                                trade_offers_ui::human_error(detail),
                                             {.tone = widgets::ToastTone::Destructive, .id = "send-fail-" + aid,
                                              .account_id = aid});
                         });
@@ -260,7 +269,7 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                     job.give.push_back(r);
                 }
                 if (job.give.empty()) {
-                    const std::string detail = "no tradable items";
+                    const std::string detail = en("no tradable items");
                     set_row(run, i, SendStatus::Skipped, 0, nullptr, &detail);
                     ++skipped;
                     continue;
@@ -291,7 +300,9 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                 record(std::move(e));
                 if (!bulk) {
                     state.post_ui_callback([&state, aid = seed.id, err] {
-                        kit::show_toast(state, "Could not send the offer. " + trade_offers_ui::human_error(err),
+                        kit::show_toast(state,
+                                        std::string(tr("Could not send the offer.")) + " " +
+                                            trade_offers_ui::human_error(err),
                                         {.tone = widgets::ToastTone::Destructive, .id = "send-fail-" + aid,
                                          .account_id = aid});
                     });
@@ -315,7 +326,7 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                             break;
                         }
                     }
-                    if (!confirmed && conf_note.empty()) conf_note = "confirmation not found yet";
+                    if (!confirmed && conf_note.empty()) conf_note = en("confirmation not found yet");
                 }
                 const trade::TradeAuditOutcome outcome = !res.needs_confirmation ? trade::TradeAuditOutcome::Sent
                                                          : confirmed ? trade::TradeAuditOutcome::SentAndConfirmed
@@ -336,14 +347,14 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
                     const bool needs_conf = res.needs_confirmation;
                     state.post_ui_callback([&state, aid = seed.id, oid, needs_conf, auto_conf, confirmed, conf_note] {
                         if (!needs_conf) {
-                            kit::show_toast(state, "Offer sent",
+                            kit::show_toast(state, tr("Offer sent"),
                                             {.tone = widgets::ToastTone::Success, .id = "send-" + oid, .account_id = aid});
                         } else if (auto_conf && confirmed) {
-                            kit::show_toast(state, "Offer sent and confirmed",
+                            kit::show_toast(state, tr("Offer sent and confirmed"),
                                             {.tone = widgets::ToastTone::Success, .id = "send-" + oid, .account_id = aid});
                         } else {
-                            std::string m = "Offer sent: confirm it in Confirmations";
-                            if (auto_conf && !conf_note.empty()) m += " (" + conf_note + ")";
+                            std::string m = tr("Offer sent: confirm it in Confirmations");
+                            if (auto_conf && !conf_note.empty()) m += " (" + tr_msg(conf_note) + ")";
                             kit::show_toast(state, m,
                                             {.tone = widgets::ToastTone::Warning, .id = "send-" + oid, .account_id = aid});
                             confirmations_trigger_refresh_all(state);
@@ -359,10 +370,7 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
 
             if (bulk) {
                 state.post_ui_callback([&state, done = static_cast<int>(i) + 1, n, sent_ok] {
-                    kit::show_toast(state,
-                                    "Sending offers: " + std::to_string(done) + " of " + std::to_string(n) +
-                                        " accounts done, " + std::to_string(sent_ok) + " sent",
-                                    {.id = "bulk-send", .seconds = -1});
+                    show_send_progress(state, done, n, sent_ok);
                 });
                 if (i + 1 < jobs.size()) std::this_thread::sleep_for(std::chrono::milliseconds(stagger));
             }
@@ -374,10 +382,13 @@ std::uint64_t start_send_run(app::AppState& state, std::vector<SendJob> jobs, tr
         }
         if (bulk) {
             state.post_ui_callback([&state, sent_ok, failed, skipped, n] {
-                std::string msg = "Sent offers from " + std::to_string(sent_ok) + " of " +
-                                  count_text(n, "account", "accounts");
-                if (failed) msg += ", " + std::to_string(failed) + " failed";
-                if (skipped) msg += ", " + std::to_string(skipped) + " had nothing to send";
+                // One fact per line: a toast wraps, and each line is a text of its own.
+                std::string msg = trn("Sent offers from {sent} of {n} account",
+                                      "Sent offers from {sent} of {n} accounts", n, sent_ok);
+                if (failed) msg += "\n" + trn("{n} account failed", "{n} accounts failed", failed);
+                if (skipped) {
+                    msg += "\n" + trn("{n} account had nothing to send", "{n} accounts had nothing to send", skipped);
+                }
                 const int dwell = std::max(state.settings.notifications.toast_duration_seconds, 12);
                 kit::show_toast(state, msg,
                                 {.tone = sent_ok == n ? widgets::ToastTone::Success : widgets::ToastTone::Warning,

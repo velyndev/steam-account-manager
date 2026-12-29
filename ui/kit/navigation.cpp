@@ -4,6 +4,7 @@
 
 #include <iterator>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "ui/icons.hpp"
 
@@ -12,25 +13,40 @@ namespace sam::ui::kit {
 namespace {
 
 constexpr SettingsCategoryInfo kCategories[] = {
-    {screens::SettingsCategory::General, "General", false},
-    {screens::SettingsCategory::Appearance, "Appearance", false},
-    {screens::SettingsCategory::AccountsRefresh, "Accounts and refresh", false},
-    {screens::SettingsCategory::SteamGuard, "Steam Guard", false},
-    {screens::SettingsCategory::SignInLaunch, "Sign-in and launch", false},
-    {screens::SettingsCategory::Cs2, "CS2", false},
-    {screens::SettingsCategory::Trading, "Trading", false},
-    {screens::SettingsCategory::Notifications, "Notifications", false},
-    {screens::SettingsCategory::Network, "Network", false},
-    {screens::SettingsCategory::PrivacySecurity, "Privacy and security", false},
-    {screens::SettingsCategory::VaultsStorage, "Vaults and storage", false},
-    {screens::SettingsCategory::About, "About", false},
-    {screens::SettingsCategory::Cleaner, "Cleaner", true},
-    {screens::SettingsCategory::HwidSpoofer, "HWID spoofer", true},
-    {screens::SettingsCategory::Loaders, "CS2 loaders", true},
+    {screens::SettingsCategory::General, N_("General"), false},
+    {screens::SettingsCategory::Appearance, N_("Appearance"), false},
+    {screens::SettingsCategory::AccountsRefresh, N_("Accounts and refresh"), false},
+    {screens::SettingsCategory::SteamGuard, N_("Steam Guard"), false},
+    {screens::SettingsCategory::SignInLaunch, N_("Sign-in and launch"), false},
+    {screens::SettingsCategory::Cs2, N_("CS2"), false},
+    {screens::SettingsCategory::Trading, N_("Trading"), false},
+    {screens::SettingsCategory::Notifications, N_("Notifications"), false},
+    {screens::SettingsCategory::Network, N_("Network"), false},
+    {screens::SettingsCategory::PrivacySecurity, N_("Privacy and security"), false},
+    {screens::SettingsCategory::VaultsStorage, N_("Vaults and storage"), false},
+    {screens::SettingsCategory::About, N_("About"), false},
+    {screens::SettingsCategory::Cleaner, N_("Cleaner"), true},
+    {screens::SettingsCategory::HwidSpoofer, N_("HWID spoofer"), true},
+    {screens::SettingsCategory::Loaders, N_("CS2 loaders"), true},
 };
 
 // SettingsCategory values index this list (pending_settings_category, toasts).
 static_assert(std::size(kCategories) == static_cast<std::size_t>(screens::kSettingsCategoryCount));
+
+const char* english_title(app::Screen screen) {
+    switch (screen) {
+        case app::Screen::Unlock: return "";
+        case app::Screen::Accounts: return N_("Accounts");
+        case app::Screen::Authenticator: return N_("Authenticator");
+        case app::Screen::Confirmations: return N_("Confirmations");
+        case app::Screen::TradeOffers: return N_("Trade offers");
+        case app::Screen::Inventory: return N_("Inventory");
+        case app::Screen::Cs2: return N_("CS2");
+        case app::Screen::AddAccount: return N_("Add account");
+        case app::Screen::Settings: return N_("Settings");
+    }
+    return "";
+}
 
 }  // namespace
 
@@ -69,18 +85,11 @@ bool screen_available(const app::AppState& state, app::Screen screen) {
 }
 
 const char* screen_title(app::Screen screen) {
-    switch (screen) {
-        case app::Screen::Unlock: return "";
-        case app::Screen::Accounts: return "Accounts";
-        case app::Screen::Authenticator: return "Authenticator";
-        case app::Screen::Confirmations: return "Confirmations";
-        case app::Screen::TradeOffers: return "Trade offers";
-        case app::Screen::Inventory: return "Inventory";
-        case app::Screen::Cs2: return "CS2";
-        case app::Screen::AddAccount: return "Add account";
-        case app::Screen::Settings: return "Settings";
-    }
-    return "";
+    return tr(english_title(screen));
+}
+
+const char* screen_label(app::Screen screen) {
+    return trl(english_title(screen));
 }
 
 facet::Icon screen_icon(app::Screen screen) {
@@ -104,7 +113,7 @@ std::span<const SettingsCategoryInfo> settings_categories() {
 
 const char* settings_category_title(screens::SettingsCategory category) {
     for (const SettingsCategoryInfo& c : kCategories) {
-        if (c.category == category) return c.title;
+        if (c.category == category) return tr(c.title);
     }
     return "";
 }

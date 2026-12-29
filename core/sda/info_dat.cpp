@@ -14,6 +14,7 @@
 #include "core/crypto/base64.hpp"
 #include "core/crypto/kdf.hpp"
 #include "core/crypto/rijndael256.hpp"
+#include "core/i18n/i18n.hpp"
 
 namespace sam::sda {
 
@@ -26,7 +27,7 @@ constexpr std::uint32_t kPbkdf2Iterations = 1000;
 
 std::string read_file_text(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) throw InfoDatError("info.dat: open failed");
+    if (!f) throw InfoDatError(en("The file could not be opened."));
     std::ostringstream ss;
     ss << f.rdbuf();
     return ss.str();
@@ -238,7 +239,7 @@ std::vector<InfoDatAccount> parse_info_dat_xml(std::string_view xml,
     }
 
     if (out.empty()) {
-        throw InfoDatError("info.dat: no <Account> entries found in XML");
+        throw InfoDatError(en("The file lists no accounts."));
     }
     return out;
 }
@@ -247,21 +248,21 @@ std::vector<InfoDatAccount> load_info_dat(const std::filesystem::path& path,
                                           const crypto::SecureString& file_password,
                                           std::string_view field_key) {
     std::string text = read_file_text(path);
-    if (text.empty()) throw InfoDatError("info.dat: file is empty");
+    if (text.empty()) throw InfoDatError(en("The file is empty."));
 
     if (looks_like_xml(text)) {
         return parse_info_dat_xml(text, field_key);
     }
 
     if (file_password.empty()) {
-        throw InfoDatEncrypted("info.dat: file is encrypted but no password was supplied");
+        throw InfoDatEncrypted("info.dat: file is encrypted but no password was supplied");  // i18n: not shown
     }
 
     std::string_view trimmed = trim_view(text);
     std::string_view pw_view{file_password.data(), file_password.size()};
     auto xml = try_decrypt_string_cipher(trimmed, pw_view);
     if (!xml.has_value()) {
-        throw InfoDatWrongPassword("info.dat: wrong password");
+        throw InfoDatWrongPassword("info.dat: wrong password");  // i18n: not shown
     }
     return parse_info_dat_xml(*xml, field_key);
 }

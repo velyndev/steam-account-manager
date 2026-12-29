@@ -22,6 +22,7 @@
 
 #include "app/job_pump.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/secrets.hpp"
@@ -82,13 +83,13 @@ void bundle_unlock(app::AppState& app, ImportBundleState& s) {
         } catch (const core::store::WrongPassword&) {
             wrong = true;
         } catch (const core::store::CorruptVault& ex) {
-            error = "The bundle is damaged and cannot be opened. Export it again on the other PC.";
+            error = N_("The bundle is damaged and cannot be opened. Export it again on the other PC.");
             raw = ex.what();
         } catch (const core::store::UnsupportedVersion& ex) {
-            error = "A newer version of the app wrote this bundle. Update the app on this PC, then open it again.";
+            error = N_("A newer version of the app wrote this file. Update the app, then open it again.");
             raw = ex.what();
         } catch (const std::exception& ex) {
-            error = "The file could not be read. Check that it is a .samvault bundle and that it is not open elsewhere.";
+            error = N_("The file could not be read. Check that it is a .samvault bundle and that it is not open elsewhere.");
             raw = ex.what();
         }
         state->post_ui_callback([state, target, generation, imported, error, raw, wrong] {
@@ -140,14 +141,14 @@ void bundle_import(app::AppState& app, ImportBundleState& s) {
         }
         for (auto& r : s.rows) {
             if (!r.checked) continue;
-            r.note = r.status == RowStatus::Update ? "Replaced the account in the vault." : r.note;
+            r.note = r.status == RowStatus::Update ? N_("Replaced the account in the vault.") : r.note;
             r.status = r.status == RowStatus::Update ? RowStatus::Updated : RowStatus::Imported;
         }
         detail::finish_rows(s.rows);
         s.preview_vault = {};
         s.done = true;
     } catch (const std::exception& ex) {
-        s.error = "The import failed and nothing was changed. Try again; if it keeps failing, export the bundle again.";
+        s.error = N_("The import failed and nothing was changed. Try again; if it keeps failing, export the bundle again.");
         s.error_raw = ex.what();
     }
 }
@@ -167,7 +168,7 @@ void build_import_rows(app::AppState& app, ImportBundleState& state) {
         row.source = a.login;
         const bool exists = core::store::find_existing_account(app.vault, a.steam_id_64, a.login) != nullptr;
         row.status = exists ? RowStatus::Update : RowStatus::New;
-        row.note = exists ? "Replaces the account in the vault." : a.is_nfa ? "NFA token" : "";
+        row.note = exists ? N_("Replaces the account in the vault.") : a.is_nfa ? N_("NFA token") : "";
         row.checked = true;
         row.payload = i;
         state.rows.push_back(std::move(row));

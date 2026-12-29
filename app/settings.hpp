@@ -166,6 +166,12 @@ struct Settings {
     std::string ui_accent;
     // The user's UI scale on top of the monitor DPI, clamped to kUiScaleMin..kUiScaleMax.
     float ui_scale = 1.0F;
+    // GLOBAL. A code of i18n::languages(), or empty to follow the Windows display language.
+    std::string language;
+    // GLOBAL. Fetch corrected translations from the project's repository (app/translations.hpp).
+    bool update_translations = true;
+    // GLOBAL. The one-time introduction to the translations was closed.
+    bool translations_intro_seen = false;
 
     struct InfoToggles {
         bool show_vac = true;

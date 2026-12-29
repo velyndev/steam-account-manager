@@ -15,6 +15,7 @@
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/browser_login.hpp"
 #include "core/steam_login/mobile_auth.hpp"
@@ -50,7 +51,7 @@ bool AppState::auto_relogin(const std::string& account_id,
 
     if (creds.login.empty() || creds.password.empty()) {
         SAM_LOG_INFO("auto-relogin: skipped for '{}' (no stored password)", creds.login);
-        set_err("no stored password");
+        set_err(en("There is no stored password for this account."));
         return false;
     }
 
@@ -64,7 +65,7 @@ bool AppState::auto_relogin(const std::string& account_id,
                 now - it->second).count();
             SAM_LOG_INFO("auto-relogin: cooldown active for '{}' ({}s since last attempt)",
                          creds.login, since);
-            set_err("login rate-limited");
+            set_err(en("The last sign-in was less than five minutes ago. Sign-ins are rate-limited, so wait a moment."));
             return false;
         }
         last_relogin_attempt[account_id] = now;
@@ -88,7 +89,7 @@ bool AppState::auto_relogin(const std::string& account_id,
 
     if (!result.ok) {
         SAM_LOG_WARN("auto-relogin: failed for '{}': {}", creds.login, result.error);
-        set_err(result.error.empty() ? std::string{"steam declined"} : result.error);
+        set_err(result.error.empty() ? en("Steam declined the sign-in.") : result.error);
         return false;
     }
 
@@ -110,11 +111,11 @@ void AppState::acquire_cm_token(const std::string& account_id,
                                 std::function<void(bool, std::string)> on_done) {
     core::Account* a = find_account(account_id);
     if (a == nullptr) {
-        if (on_done) on_done(false, "account not found");
+        if (on_done) on_done(false, en("This account no longer exists."));
         return;
     }
     if (a->login.empty() || a->password.empty()) {
-        if (on_done) on_done(false, "no stored password for this account");
+        if (on_done) on_done(false, en("There is no stored password for this account."));
         return;
     }
 
@@ -144,7 +145,7 @@ void AppState::acquire_cm_token(const std::string& account_id,
         if (!result.ok) {
             SAM_LOG_WARN("cs2 client-login: failed for '{}': {}", creds.login, result.error);
             post_ui_callback([on_done = std::move(on_done), err = result.error]() mutable {
-                if (on_done) on_done(false, err.empty() ? std::string{"Steam declined the sign-in"} : err);
+                if (on_done) on_done(false, err.empty() ? en("Steam declined the sign-in.") : err);
             });
             return;
         }
@@ -168,16 +169,29 @@ void AppState::acquire_cm_token(const std::string& account_id,
 
 namespace {
 
+std::string cs2_config_message(CS2ConfigMode mode, const cs2_config::DeployResult& result) {
+    switch (mode) {
+        case CS2ConfigMode::VideoTxt:
+            return result.ok ? en("CS2 video config applied")
+                             : en("The CS2 video config could not be applied: {error}", result.message);
+        case CS2ConfigMode::UserdataFolder:
+            return result.ok ? en("Game folders applied")
+                             : en("The game folders could not be applied: {error}", result.message);
+        default:
+            return result.ok ? en("CS2 730 folder applied")
+                             : en("The CS2 730 folder could not be applied: {error}", result.message);
+    }
+}
+
 void push_cs2_toast(AppState& state, const std::string& aid,
                     const std::string& login,
-                    const cs2_config::DeployResult& result, const char* prefix) {
+                    const cs2_config::DeployResult& result, CS2ConfigMode mode) {
     const auto now_unix = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
 
     ui::widgets::ToastItem t;
     t.id = "cs2cfg-" + aid + "-" + std::to_string(now_unix);
-    t.message = result.ok ? (std::string(prefix) + " applied")
-                          : (std::string(prefix) + ": " + result.message);
+    t.message = cs2_config_message(mode, result);
     t.account_id = aid;
     t.is_warning = !result.ok;
     t.expires_at_unix = now_unix + state.settings.notifications.toast_duration_seconds;
@@ -200,19 +214,18 @@ void AppState::apply_cs2_video_config(const core::Account& a) {
     if (mode == CS2ConfigMode::VideoTxt) {
         const auto result =
             cs2_config::deploy_video_config(sid, cs2_video_template_path());
-        push_cs2_toast(*this, aid, login, result, "CS2 video config");
+        push_cs2_toast(*this, aid, login, result, mode);
         return;
     }
 
     const bool whole_userdata = mode == CS2ConfigMode::UserdataFolder;
     const auto tdir = whole_userdata ? userdata_template_dir() : cs2_730_template_dir();
-    const char* prefix = whole_userdata ? "Userdata game folders" : "CS2 730 folder";
 
-    job_pump::submit([this, aid, login, sid, tdir, prefix, whole_userdata]() {
+    job_pump::submit([this, aid, login, sid, tdir, mode, whole_userdata]() {
         const auto result = whole_userdata ? cs2_config::deploy_userdata_folder(sid, tdir)
                                            : cs2_config::deploy_730_folder(sid, tdir);
-        post_ui_callback([this, aid, login, result, prefix]() {
-            push_cs2_toast(*this, aid, login, result, prefix);
+        post_ui_callback([this, aid, login, result, mode]() {
+            push_cs2_toast(*this, aid, login, result, mode);
         });
     });
 }
@@ -316,8 +329,7 @@ void AppState::open_account_in_browser(const core::Account& a) {
             t.expires_at_unix = now + settings.notifications.toast_duration_seconds;
 
             if (!ready) {
-                t.message = "Browser sign-in failed for " + login_name +
-                            " (couldn't mint a web session)";
+                t.message = en("Browser sign-in failed for {account}. Steam did not open a web session.", login_name);
                 t.is_warning = true;
                 toasts.push(std::move(t));
                 return;
@@ -329,8 +341,9 @@ void AppState::open_account_in_browser(const core::Account& a) {
             const bool isolated =
                 platform::open_isolated_window(url, browser_profile_dir().wstring());
             t.message = isolated
-                ? "Opened " + login_name + " in an isolated browser window"
-                : "Opened " + login_name + " (couldn't isolate - used default browser)";
+                ? en("Opened {account} in an isolated browser window", login_name)
+                : en("Opened {account} in the default browser, because an isolated window could not be started.",
+                     login_name);
             t.is_warning = !isolated;
             toasts.push(std::move(t));
         });

@@ -1,6 +1,6 @@
+#include <windows.h>
+
 #include <algorithm>
-#include <cctype>
-#include <cstdio>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -19,54 +19,19 @@
 #include <facet/widgets/overlays.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/navigation.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/confirmations/view.hpp"
+#include "ui/util.hpp"
 
 namespace sam::ui::screens::confirmations_view {
 
 using namespace confirmations_detail;
 
 namespace {
-
-struct TypeWords {
-    sda::ConfirmationType type;
-    const char* one;
-    const char* many;
-};
-
-constexpr TypeWords kTypeWords[] = {
-    {sda::ConfirmationType::Trade, "trade", "trades"},
-    {sda::ConfirmationType::MarketListing, "market listing", "market listings"},
-    {sda::ConfirmationType::PhoneNumberChange, "phone number change", "phone number changes"},
-    {sda::ConfirmationType::AccountRecovery, "account recovery", "account recoveries"},
-    {sda::ConfirmationType::FeatureOptOut, "feature opt-out", "feature opt-outs"},
-    {sda::ConfirmationType::Unknown, "other confirmation", "other confirmations"},
-};
-
-const TypeWords& words_of(sda::ConfirmationType type) {
-    for (const TypeWords& w : kTypeWords) {
-        if (w.type == type) return w;
-    }
-    return kTypeWords[5];
-}
-
-// "2 trades, 1 market listing and 1 phone number change".
-std::string breakdown(const std::vector<Pick>& picks) {
-    std::vector<std::string> parts;
-    for (const TypeWords& w : kTypeWords) {
-        const auto n = std::count_if(picks.begin(), picks.end(), [&](const Pick& p) { return p.conf.type == w.type; });
-        if (n == 0) continue;
-        parts.push_back(std::to_string(n) + " " + (n == 1 ? w.one : w.many));
-    }
-    std::string out;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        if (i > 0) out += i + 1 == parts.size() ? " and " : ", ";
-        out += parts[i];
-    }
-    return out;
-}
 
 float dialog_width(float wanted) {
     const float room = ImGui::GetMainViewport()->Size.x / facet::Scale() - facet::T().spacing.xxl * 2.0F;
@@ -78,20 +43,23 @@ float dialog_table_height(float wanted) {
     return std::max(160.0F, std::min(wanted, room));
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
+// Lower case in every script, for searching names and translated texts.
+std::string lower(const std::string& s) {
+    std::wstring w = to_wide(s);
+    CharLowerBuffW(w.data(), static_cast<DWORD>(w.size()));
+    return to_utf8(w);
 }
 
 const char* source_text(sda::AuditSource source) {
     switch (source) {
-        case sda::AuditSource::UserBulk: return "You, in bulk";
-        case sda::AuditSource::Auto: return "Auto-approve";
+        case sda::AuditSource::UserBulk: return tr("You, in bulk");
+        case sda::AuditSource::Auto: return tr("Auto-approve");
         case sda::AuditSource::UserSingle:
-        default: return "You";
+        default: return trc("decided by", "You");
     }
 }
 
+// The texts are English; the table translates them.
 struct OutcomeLook {
     const char* title;
     facet::Tone tone;
@@ -102,25 +70,26 @@ struct OutcomeLook {
 OutcomeLook look_of(ScanOutcome outcome) {
     switch (outcome) {
         case ScanOutcome::Linked:
-            return {"Linked", facet::Tone::Success, "check", "Its identity secret and device id were added to the account."};
+            return {N_("Linked"), facet::Tone::Success, "check",
+                    N_("Its identity secret and device ID were added to the account.")};
         case ScanOutcome::Encrypted:
-            return {"Encrypted", facet::Tone::Warning, "lock",
-                    "The file is encrypted. Decrypt it in the Steam Desktop Authenticator first."};
+            return {N_("Encrypted"), facet::Tone::Warning, "lock",
+                    N_("The file is encrypted. Decrypt it in the Steam Desktop Authenticator first.")};
         case ScanOutcome::Ambiguous:
-            return {"Matches several accounts", facet::Tone::Warning, "warning",
-                    "The file name fits more than one account, so it was left alone."};
+            return {N_("Matches several accounts"), facet::Tone::Warning, "warning",
+                    N_("The file name fits more than one account, so it was left alone.")};
         case ScanOutcome::NoMatch:
-            return {"Other account", facet::Tone::Warning, "warning",
-                    "The file name fits this account, but its content belongs to another one."};
+            return {N_("Other account"), facet::Tone::Warning, "warning",
+                    N_("The file name fits this account, but its content belongs to another one.")};
         case ScanOutcome::MissingSecrets:
-            return {"No secrets", facet::Tone::Warning, "warning",
-                    "The content matches, but it has no identity secret or device id."};
+            return {N_("No secrets"), facet::Tone::Warning, "warning",
+                    N_("The content matches, but it has no identity secret or device ID.")};
         case ScanOutcome::Unreadable:
-            return {"Unreadable", facet::Tone::Destructive, "error", "The file is not a valid maFile."};
+            return {N_("Unreadable"), facet::Tone::Destructive, "error", N_("The file is not a valid maFile.")};
         case ScanOutcome::NotNeeded:
         default:
-            return {"Not needed", facet::Tone::Neutral, "info",
-                    "No account that is missing maFile data matches this file name."};
+            return {N_("Not needed"), facet::Tone::Neutral, "info",
+                    N_("No account that is missing maFile data matches this file name.")};
     }
 }
 
@@ -132,16 +101,115 @@ int outcome_rank(ScanOutcome outcome) {
     }
 }
 
-}  // namespace
+// What the dialog of a decision says. Made in every frame, so it follows the language and
+// privacy mode.
+struct DecisionText {
+    std::string title;
+    std::string message;
+    std::string warning;  // approve only: why a risky kind needs care; empty for none
+    std::string optin;    // bulk approve with risky picks: the opt-in checkbox label
+    std::string confirm;
+};
 
-static std::string warning_for(sda::ConfirmationType type) {
-    if (type == sda::ConfirmationType::AccountRecovery) {
-        return "Approving an account recovery lets the device that asked for it take over this account. "
-               "Approve it only if you asked for it yourself.";
+// Of the approvals, only the risky kinds ask about a single confirmation.
+const char* single_title(sda::ConfirmationType type, bool allow) {
+    if (allow) {
+        return type == sda::ConfirmationType::AccountRecovery ? tr("Approve this account recovery?")
+                                                              : tr("Approve this phone number change?");
     }
-    return "Approving a phone number change moves this account's Steam Guard phone number. Approve it only if "
-           "you are changing the number yourself.";
+    switch (type) {
+        case sda::ConfirmationType::Trade: return tr("Deny this trade?");
+        case sda::ConfirmationType::MarketListing: return tr("Deny this market listing?");
+        case sda::ConfirmationType::PhoneNumberChange: return tr("Deny this phone number change?");
+        case sda::ConfirmationType::AccountRecovery: return tr("Deny this account recovery?");
+        case sda::ConfirmationType::FeatureOptOut: return tr("Deny this feature opt-out?");
+        case sda::ConfirmationType::Unknown:
+        default: return tr("Deny this confirmation?");
+    }
 }
+
+const char* single_action(sda::ConfirmationType type, bool allow) {
+    if (allow) {
+        return type == sda::ConfirmationType::AccountRecovery ? tr("Approve account recovery")
+                                                              : tr("Approve phone number change");
+    }
+    switch (type) {
+        case sda::ConfirmationType::Trade: return tr("Deny trade");
+        case sda::ConfirmationType::MarketListing: return tr("Deny market listing");
+        case sda::ConfirmationType::PhoneNumberChange: return tr("Deny phone number change");
+        case sda::ConfirmationType::AccountRecovery: return tr("Deny account recovery");
+        case sda::ConfirmationType::FeatureOptOut: return tr("Deny feature opt-out");
+        case sda::ConfirmationType::Unknown:
+        default: return tr("Deny confirmation");
+    }
+}
+
+const char* warning_for(sda::ConfirmationType type) {
+    if (type == sda::ConfirmationType::AccountRecovery) {
+        return tr("Approving an account recovery lets the device that asked for it take over this account. "
+                  "Approve it only if you asked for it yourself.");
+    }
+    return tr("Approving a phone number change moves this account's Steam Guard phone number. Approve it only if "
+              "you are changing the number yourself.");
+}
+
+DecisionText text_of(const app::AppState& state, const Decision& d) {
+    DecisionText text;
+    if (d.picks.empty()) return text;
+    const std::string denied = std::string(" ") + tr("Steam cancels what you deny.");
+    if (d.picks.size() == 1) {
+        const sda::Confirmation& c = d.picks.front().conf;
+        const std::string account = account_name(state, d.picks.front().account_id);
+        text.title = single_title(c.type, d.allow);
+        text.confirm = single_action(c.type, d.allow);
+        // A headline that only repeats the kind ("Account recovery") is not quoted again.
+        if (lower(c.headline) != lower(type_name(c.type))) {
+            text.message = trf("\"{confirmation}\" on {account}.", c.headline, account);
+        } else if (!c.summary.empty()) {
+            text.message = trf("On {account}: {details}.", account, c.summary);
+        } else {
+            text.message = trf("On {account}.", account);
+        }
+        if (d.allow) text.warning = warning_for(c.type);
+        else text.message += denied;
+        return text;
+    }
+
+    std::vector<sda::ConfirmationType> routine;
+    std::vector<sda::ConfirmationType> careful;
+    std::unordered_map<std::string, int> per_account;
+    for (const Pick& p : d.picks) {
+        (d.allow && risky(p.conf.type) ? careful : routine).push_back(p.conf.type);
+        ++per_account[p.account_id];
+    }
+    const auto n = static_cast<std::int64_t>(d.picks.size());
+    const std::string where = per_account.size() == 1
+                                  ? account_name(state, d.picks.front().account_id)
+                                  : trn("{n} account", "{n} accounts", static_cast<std::int64_t>(per_account.size()));
+    text.title = d.allow ? trn("Approve {n} confirmation?", "Approve {n} confirmations?", n)
+                         : trn("Deny {n} confirmation?", "Deny {n} confirmations?", n);
+    text.message = routine.empty() ? trf("Nothing routine is selected on {accounts}.", where)
+                                   : trf("{confirmations} on {accounts}.", breakdown(routine), where);
+    text.message += d.allow ? std::string(" ") + tr("Steam carries approvals out right away.") : denied;
+    if (!careful.empty()) {
+        text.warning = trf("Left out: {confirmations}. Approving one can hand the account to whoever asked for it.",
+                           breakdown(careful));
+        text.optin = trf("Also approve {confirmations}", breakdown(careful)) + "###include-risky";
+    }
+    const int cap = state.settings.confirmations.bulk_size_cap;
+    const bool batched =
+        cap > 0 && std::any_of(per_account.begin(), per_account.end(), [&](const auto& e) { return e.second > cap; });
+    if (batched) {
+        text.message += " " + trn("Accounts with more than {n} confirmation are sent in batches.",
+                                  "Accounts with more than {n} confirmations are sent in batches.", cap);
+    }
+    std::int64_t chosen = n;
+    if (d.allow && !d.include_risky) chosen -= static_cast<std::int64_t>(careful.size());
+    text.confirm = d.allow ? trf("Approve {count}", kit::format_count(chosen)) : trf("Deny {count}", kit::format_count(n));
+    return text;
+}
+
+}  // namespace
 
 void ask_decision(app::AppState& state, std::vector<Pick> picks, bool allow) {
     if (picks.empty()) return;
@@ -151,51 +219,6 @@ void ask_decision(app::AppState& state, std::vector<Pick> picks, bool allow) {
     }
     Decision d;
     d.allow = allow;
-    if (picks.size() == 1) {
-        const Pick& p = picks.front();
-        const std::string what = lower(type_title(p.conf.type));
-        d.title = (allow ? "Approve this " : "Deny this ") + what + "?";
-        // A headline that only repeats the kind ("Account recovery") is not quoted again.
-        const bool plain = lower(p.conf.headline) == what;
-        d.message = (plain ? "On " + account_name(state, p.account_id)
-                           : "\"" + p.conf.headline + "\" on " + account_name(state, p.account_id)) +
-                    (plain && !p.conf.summary.empty() ? ": " + p.conf.summary : std::string()) + "." +
-                    (allow ? std::string() : std::string(" Steam cancels what you deny."));
-        if (allow) d.warning = warning_for(p.conf.type);
-        d.confirm_label = (allow ? "Approve " : "Deny ") + what;
-    } else {
-        const int n = static_cast<int>(picks.size());
-        std::vector<std::string> accounts;
-        std::unordered_map<std::string, int> per_account;
-        for (const Pick& p : picks) {
-            if (per_account[p.account_id]++ == 0) accounts.push_back(p.account_id);
-        }
-        const std::string where = accounts.size() == 1 ? account_name(state, accounts.front())
-                                                       : kit::format_count(static_cast<std::int64_t>(accounts.size())) +
-                                                             " accounts";
-        d.title = (allow ? "Approve " : "Deny ") + kit::format_count(n) + " confirmations?";
-        if (allow) {
-            std::vector<Pick> safe;
-            std::vector<Pick> careful;
-            for (const Pick& p : picks) (risky(p.conf.type) ? careful : safe).push_back(p);
-            d.risky_count = static_cast<int>(careful.size());
-            d.message = (safe.empty() ? std::string("Nothing routine is selected") : breakdown(safe)) + " on " + where +
-                        ". Steam carries approvals out right away.";
-            if (!careful.empty()) {
-                d.warning = breakdown(careful) +
-                            (careful.size() == 1 ? " is" : " are") +
-                            " left out: approving one can hand the account to whoever asked for it.";
-                d.optin_label = "Also approve " + breakdown(careful);
-            }
-        } else {
-            d.message = breakdown(picks) + " on " + where + ". Steam cancels what you deny.";
-        }
-        const int cap = state.settings.confirmations.bulk_size_cap;
-        const bool batched =
-            cap > 0 && std::any_of(per_account.begin(), per_account.end(), [&](const auto& e) { return e.second > cap; });
-        if (batched) d.message += " Accounts with more than " + kit::format_count(cap) + " are sent in batches.";
-        d.confirm_label = "Deny " + kit::format_count(n);
-    }
     d.picks = std::move(picks);
     d.open = true;
     view().decision = std::move(d);
@@ -215,10 +238,12 @@ void finish(app::AppState& state, ViewState& v, const std::vector<Pick>& picks, 
 void draw_decision(app::AppState& state, ViewState& v) {
     const facet::Theme& t = facet::T();
     Decision& d = v.decision;
-    const std::string title = d.title + "###conf-decision";
+    const DecisionText text = text_of(state, d);
+    const std::string title = text.title + "###conf-decision";
+    const std::string confirm = text.confirm + "###confirm";
     if (!d.allow) {
         const facet::DialogResult result =
-            kit::destructive_dialog(title.c_str(), &d.open, d.message.c_str(), d.confirm_label.c_str());
+            kit::destructive_dialog(title.c_str(), &d.open, text.message.c_str(), confirm.c_str());
         if (result == facet::DialogResult::Confirmed) finish(state, v, d.picks, false);
         if (result != facet::DialogResult::None) d = Decision{};
         return;
@@ -231,26 +256,23 @@ void draw_decision(app::AppState& state, ViewState& v) {
     for (const Pick& p : d.picks) {
         if (d.include_risky || !risky(p.conf.type) || d.picks.size() == 1) chosen.push_back(p);
     }
-    facet::StyledText(d.message.c_str(), {.wrap = true});
-    if (!d.warning.empty()) {
+    facet::StyledText(text.message.c_str(), {.wrap = true});
+    if (!text.warning.empty()) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
-        facet::InlineAlert("##risk", nullptr, d.warning.c_str(), {.tone = facet::Tone::Warning});
+        facet::InlineAlert("##risk", nullptr, text.warning.c_str(), {.tone = facet::Tone::Warning});
     }
-    if (!d.optin_label.empty()) {
+    if (!text.optin.empty()) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
-        facet::Checkbox(d.optin_label.c_str(), &d.include_risky);
+        facet::Checkbox(text.optin.c_str(), &d.include_risky);
     }
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.lg)));
-    const std::string confirm = d.picks.size() == 1
-                                    ? d.confirm_label
-                                    : "Approve " + kit::format_count(static_cast<std::int64_t>(chosen.size()));
     bool done = false;
     facet::BeginStack("##decision-actions", {.orientation = facet::Orientation::Horizontal,
                                              .width = facet::AvailableWidthUnits()});
     facet::StackSpacer();
-    if (facet::Button("Cancel")) done = true;
+    if (facet::Button(trl("Cancel"))) done = true;
     ImGui::BeginDisabled(chosen.empty());
-    if (facet::Button((confirm + "###confirm").c_str(),
+    if (facet::Button(confirm.c_str(),
                       {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("check")})) {
         finish(state, v, chosen, true);
         done = true;
@@ -265,12 +287,12 @@ void draw_decision(app::AppState& state, ViewState& v) {
 // decision, and closes back onto the pending list it explains.
 void draw_history(app::AppState& state, ViewState& v) {
     const facet::Theme& t = facet::T();
-    if (!facet::BeginModal("Confirmation history", &v.history_open, {.width = dialog_width(800.0F)})) return;
+    if (!facet::BeginModal(trl("Confirmation history"), &v.history_open, {.width = dialog_width(800.0F)})) return;
 
-    facet::SearchField("##history-search", &v.history_query, {.placeholder = "Search account or details", .width = 240.0F});
+    facet::SearchField("##history-search", &v.history_query, {.placeholder = tr("Search account or details"), .width = 240.0F});
     ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
-    static const char* const kActions[] = {"All decisions", "Approved", "Denied"};
-    facet::SegmentedControl("##history-action", &v.history_action, kActions);
+    const char* const actions[] = {trl("All decisions"), trl("Approved"), trl("Denied")};
+    facet::SegmentedControl("##history-action", &v.history_action, actions);
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
 
     const auto& entries = state.conf_audit.entries();
@@ -293,16 +315,30 @@ void draw_history(app::AppState& state, ViewState& v) {
         lines.push_back({&*it, std::move(name)});
     }
 
-    static const facet::DataTableColumn kColumns[] = {
-        {.label = "Time", .width = 104.0F},
-        {.label = "Account", .width = 112.0F},
-        {.label = "Type", .width = 84.0F},
-        {.label = "Decision", .width = 96.0F},
-        {.label = "By", .width = 84.0F},
-        {.label = "Details"},
+    const float mark_w = t.spacing.sm * 2.0F + 20.0F;  // a badge around its text, with an icon
+    const float type_w = column_units(84.0F, facet::TextStyle::Footnote, mark_w,
+                                      {type_title(sda::ConfirmationType::Trade, true),
+                                       type_title(sda::ConfirmationType::MarketListing, true),
+                                       type_title(sda::ConfirmationType::PhoneNumberChange, true),
+                                       type_title(sda::ConfirmationType::AccountRecovery, true),
+                                       type_title(sda::ConfirmationType::FeatureOptOut, true),
+                                       type_title(sda::ConfirmationType::Unknown, true)});
+    const float decision_w =
+        column_units(96.0F, facet::TextStyle::Footnote, mark_w, {tr("Approved"), tr("Denied"), tr("Decision")});
+    const float source_w = column_units(84.0F, facet::TextStyle::Body, 0.0F,
+                                        {source_text(sda::AuditSource::UserSingle), source_text(sda::AuditSource::UserBulk),
+                                         source_text(sda::AuditSource::Auto), tr("Decided by")});
+    const facet::DataTableColumn columns[] = {
+        {.label = trl("Time"), .width = 104.0F},
+        {.label = trl("Account"), .width = 112.0F},
+        {.label = trl("Type"), .width = type_w},
+        {.label = trl("Decision"), .width = decision_w},
+        {.label = trl("Decided by"), .width = source_w},
+        {.label = trl("Details")},
     };
-    const char* empty = entries.empty() ? "No decision has been recorded yet" : "No entry matches the filters";
-    if (facet::BeginDataTable("##history-table", kColumns, static_cast<int>(lines.size()), nullptr,
+    const char* empty = entries.empty() ? tr("No decision has been recorded yet") : tr("No entry matches the filters");
+    kit::refit_columns("##history-table", columns);
+    if (facet::BeginDataTable("##history-table", columns, static_cast<int>(lines.size()), nullptr,
                               {.emptyText = empty, .height = dialog_table_height(360.0F)})) {
         facet::RowRange rows;
         while (facet::NextVisibleRows(&rows)) {
@@ -319,7 +355,7 @@ void draw_history(app::AppState& state, ViewState& v) {
                 ImGui::TableNextColumn();
                 facet::Badge(type_title(e.conf_type, true), {.icon = type_icon(e.conf_type)});
                 ImGui::TableNextColumn();
-                facet::StatusPill(e.allow ? "Approved" : "Denied",
+                facet::StatusPill(e.allow ? trl("Approved") : trl("Denied"),
                                   {.tone = e.allow ? facet::Tone::Success : facet::Tone::Neutral,
                                    .icon = facet::Icon(e.allow ? "check" : "close"),
                                    .size = facet::ControlSize::Small});
@@ -334,12 +370,15 @@ void draw_history(app::AppState& state, ViewState& v) {
     }
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
-    char retention[128];
-    std::snprintf(retention, sizeof(retention), "%zu of %zu entries shown. Entries older than %d days are removed.",
-                  lines.size(), entries.size(), state.settings.confirmations.audit_retention_days);
-    facet::StyledText(retention, {.style = facet::TextStyle::Footnote, .secondary = true});
+    const std::string retention =
+        trn("{shown} of {n} entry shown.", "{shown} of {n} entries shown.", static_cast<std::int64_t>(entries.size()),
+            kit::format_count(static_cast<std::int64_t>(lines.size()))) +
+        " " +
+        trn("Entries older than {n} day are removed.", "Entries older than {n} days are removed.",
+            state.settings.confirmations.audit_retention_days);
+    facet::StyledText(retention.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
-    if (facet::Link("Change retention", {.size = facet::ControlSize::Small})) {
+    if (facet::Link(trl("Change retention"), {.size = facet::ControlSize::Small})) {
         v.history_open = false;
         kit::open_settings(state, SettingsCategory::SteamGuard);
     }
@@ -350,7 +389,7 @@ void draw_history(app::AppState& state, ViewState& v) {
 // to which account and why the rest was left alone.
 void draw_scan_result(app::AppState& state, ViewState& v) {
     const facet::Theme& t = facet::T();
-    if (!facet::BeginModal("maFile scan", &v.scan_open, {.width = dialog_width(640.0F)})) return;
+    if (!facet::BeginModal(trl("maFile scan"), &v.scan_open, {.width = dialog_width(640.0F)})) return;
     ScanResult r;
     {
         std::lock_guard lk(g_mtx);
@@ -362,30 +401,33 @@ void draw_scan_result(app::AppState& state, ViewState& v) {
     }
 
     if (r.targeted == 0) {
-        (void)facet::EmptyState("No account is missing maFile data",
-                                {.message = "Every account with an authenticator already has its identity secret "
-                                            "and device id, so there was nothing to link.",
+        (void)facet::EmptyState(trl("No account is missing maFile data"),
+                                {.message = tr("Every account with an authenticator already has its identity secret "
+                                               "and device ID, so there was nothing to link."),
                                  .icon = facet::Icon("success")});
     } else {
-        char line[128];
-        std::snprintf(line, sizeof(line), "Linked %d of %d %s that %s missing maFile data.", r.linked, r.targeted,
-                      r.targeted == 1 ? "account" : "accounts", r.targeted == 1 ? "was" : "were");
-        facet::StyledText(line, {.wrap = true});
+        const std::string line = trn("Linked {linked} of {n} account that was missing maFile data.",
+                                     "Linked {linked} of {n} accounts that were missing maFile data.", r.targeted,
+                                     kit::format_count(r.linked));
+        facet::StyledText(line.c_str(), {.wrap = true});
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
 
         std::stable_sort(r.entries.begin(), r.entries.end(), [](const ScanEntry& a, const ScanEntry& b) {
             return outcome_rank(a.outcome) < outcome_rank(b.outcome);
         });
-        static const facet::DataTableColumn kColumns[] = {
-            {.label = "File"},
-            {.label = "Account", .width = 160.0F},
-            {.label = "Result", .width = 200.0F},
+        const facet::DataTableColumn columns[] = {
+            {.label = trl("File")},
+            {.label = trl("Account"), .width = 160.0F},
+            {.label = trl("Result"),
+             .width = column_units(200.0F, facet::TextStyle::Footnote, t.spacing.sm * 2.0F + 20.0F,
+                                   {tr(look_of(ScanOutcome::Ambiguous).title)})},
         };
         const float rows_h =
             t.table.headerHeight + t.list.rowHeight * static_cast<float>(std::max<std::size_t>(r.entries.size(), 3)) +
             t.spacing.xs * 2.0F + 1.0F;
-        if (facet::BeginDataTable("##scan-table", kColumns, static_cast<int>(r.entries.size()), nullptr,
-                                  {.emptyText = "The folder holds no .maFile files",
+        kit::refit_columns("##scan-table", columns);
+        if (facet::BeginDataTable("##scan-table", columns, static_cast<int>(r.entries.size()), nullptr,
+                                  {.emptyText = tr("The folder holds no .maFile files"),
                                    .height = dialog_table_height(std::min(rows_h, 320.0F))})) {
             facet::RowRange rows;
             while (facet::NextVisibleRows(&rows)) {
@@ -397,16 +439,16 @@ void draw_scan_result(app::AppState& state, ViewState& v) {
                     facet::TruncatedText(e.file.c_str(), {.mode = facet::TruncateMode::Middle});
                     ImGui::TableNextColumn();
                     if (e.account_id.empty()) {
-                        facet::StyledText("No match", {.secondary = true});
+                        facet::StyledText(tr("No match"), {.secondary = true});
                     } else {
                         const std::string name = account_name(state, e.account_id);
                         facet::TruncatedText(name.c_str());
                     }
                     ImGui::TableNextColumn();
                     const OutcomeLook look = look_of(e.outcome);
-                    facet::StatusPill(look.title,
+                    facet::StatusPill(trl(look.title),
                                       {.tone = look.tone, .icon = facet::Icon(look.icon), .size = facet::ControlSize::Small});
-                    facet::ItemTooltip("%s", look.explanation);
+                    facet::ItemTooltip("%s", tr(look.explanation));
                     ImGui::PopID();
                 }
             }
@@ -416,12 +458,11 @@ void draw_scan_result(app::AppState& state, ViewState& v) {
 
     if (still_missing > 0) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.md)));
-        char missing[96];
-        std::snprintf(missing, sizeof(missing), "%d %s still missing maFile data.", still_missing,
-                      still_missing == 1 ? "account is" : "accounts are");
-        facet::StyledText(missing, {.style = facet::TextStyle::Footnote, .secondary = true});
+        const std::string missing = trn("{n} account is still missing maFile data.",
+                                        "{n} accounts are still missing maFile data.", still_missing);
+        facet::StyledText(missing.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
         ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
-        if (facet::Link("Scan another folder", {.size = facet::ControlSize::Small})) {
+        if (facet::Link(trl("Scan another folder"), {.size = facet::ControlSize::Small})) {
             v.scan_open = false;
             scan_folder_for_mafiles(state);
         }

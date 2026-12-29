@@ -11,6 +11,7 @@
 #include "app/app_paths.hpp"
 #include "app/vault_registry.hpp"
 #include "core/account_store/store.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/dpapi.hpp"
 #include "platform/fs.hpp"
@@ -82,12 +83,12 @@ VaultWork load_remembered_work(const std::filesystem::path& vault_file, const st
         work.message = ex.what();
         if (dynamic_cast<const sam::core::store::WrongPassword*>(&ex) != nullptr) {
             work.outcome = UnlockOutcome::WrongPassword;
-            work.cache_note = "The remembered master password no longer opens this vault. Enter the current one.";
+            work.cache_note = en("The remembered master password no longer opens this vault. Enter the current one.");
         } else if (dynamic_cast<const sam::platform::dpapi::DpapiError*>(&ex) != nullptr) {
-            work.cache_note = "Windows could not decrypt the remembered master password for this user. Enter it "
-                              "once to remember it again.";
+            work.cache_note = en("Windows could not decrypt the remembered master password for this user. Enter it "
+                                 "once to remember it again.");
         } else {
-            work.cache_note = std::string{"The remembered master password could not be used: "} + ex.what();
+            work.cache_note = en("The remembered master password could not be used: {error}", ex.what());
         }
     }
     return work;
@@ -118,7 +119,7 @@ void adopt_opened_vault(app::AppState& state, VaultWork&& work) {
 void adopt_first_vault(app::AppState& state, const std::string& name, VaultWork&& work) {
     const auto id = sam::platform::active_vault_id();
     if (!state.vault_registry.find(id)) {
-        app::add_vault_entry(state.vault_registry, id, name.empty() ? "My Vault" : name, kDefaultVaultColor);
+        app::add_vault_entry(state.vault_registry, id, name.empty() ? tr("My vault") : name, kDefaultVaultColor);
     }
     adopt_opened_vault(state, std::move(work));
 }
@@ -126,7 +127,7 @@ void adopt_first_vault(app::AppState& state, const std::string& name, VaultWork&
 void adopt_new_vault(app::AppState& state, const std::string& id, const std::string& name, std::uint32_t color,
                      VaultWork&& work) {
     sam::platform::set_active_vault_id(id);
-    app::add_vault_entry(state.vault_registry, id, name.empty() ? "New Vault" : name, color);
+    app::add_vault_entry(state.vault_registry, id, name.empty() ? tr("New vault") : name, color);
     adopt_opened_vault(state, std::move(work));
 }
 
@@ -199,7 +200,7 @@ bool create_separate_vault(app::AppState& state, const std::string& name, std::u
         sam::core::store::create_new_vault(app::vault_path(), sam::crypto::make_secure(password));
         state.vault = {};
         state.master_password = sam::crypto::make_secure(password);
-        app::add_vault_entry(state.vault_registry, id, name.empty() ? "New Vault" : name, color);
+        app::add_vault_entry(state.vault_registry, id, name.empty() ? tr("New vault") : name, color);
         if (state.settings.remember_master_password) write_active_cache(password);
         enter_session(state);
         err.clear();

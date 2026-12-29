@@ -99,7 +99,7 @@ cs2_gc::Snapshot demo_snapshot(bool reward_available) {
         snap.reward.claimed_names = {"MP9 | Glass Meadow (Minimal Wear)", "Sticker | Paper Kite"};
     }
     snap.progress = {.valid = true, .level = 23, .xp_in_level = 3240, .xp_per_level = 5000};
-    snap.mission = {.valid = true, .progress = 7, .target = 12, .xp = 1500, .name = "Win rounds in Premier"};
+    snap.mission = {.valid = true, .progress = 7, .target = 12, .xp = 1500, .name = "Round wins in Premier"};
     for (int i = 0; i < 5; ++i) {
         cs2_gc::DisplayItem m;
         m.id = static_cast<std::uint64_t>(4500 + i);

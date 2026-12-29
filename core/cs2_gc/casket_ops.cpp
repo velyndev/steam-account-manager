@@ -5,6 +5,7 @@
 
 #include "core/cs2_gc/gc_emsg.hpp"
 #include "core/cs2_gc/gc_session.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_auth/gen/econ_gcmessages.pb.h"
 
@@ -41,7 +42,7 @@ bool load_unit(GcSession& gc, std::uint64_t unit_id, std::vector<EconItem>& out,
     req.set_casket_item_id(unit_id);
     req.set_item_item_id(unit_id);
     if (!gc.send_gc(GcMsg::CasketItemLoadContents, req)) {
-        error = "failed to request storage unit contents";
+        error = en("The contents of the storage unit could not be requested.");
         return false;
     }
 
@@ -60,7 +61,7 @@ bool load_unit(GcSession& gc, std::uint64_t unit_id, std::vector<EconItem>& out,
         if (expected >= 0 && count_in_unit(gc, unit_id) >= expected) break;
         if (expected < 0 && contents_notified) break;
         if (!gc.pump(500)) {
-            error = "connection dropped while loading contents";
+            error = en("The connection dropped while the storage unit was loading.");
             return false;
         }
     }
@@ -79,7 +80,7 @@ bool move_in(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::s
     req.set_casket_item_id(unit_id);
     req.set_item_item_id(item_id);
     if (!gc.send_gc(GcMsg::CasketItemAdd, req)) {
-        error = "failed to send move-in request";
+        error = en("The request to move the item could not be sent.");
         return false;
     }
 
@@ -88,7 +89,7 @@ bool move_in(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::s
         GcNotification n;
         while (gc.pop_notification(n)) {
             if (n.request == NotifyCasketTooFull) {
-                error = "the storage unit is full";
+                error = en("The storage unit is full.");
                 return false;
             }
             if (n.request == NotifyCasketAdded && contains(n.item_ids, item_id)) return true;
@@ -96,11 +97,11 @@ bool move_in(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::s
         const auto it = gc.inventory().find(item_id);
         if (it == gc.inventory().end() || it->second.casket_id != 0) return true;
         if (!gc.pump(500)) {
-            error = "connection dropped during move-in";
+            error = en("The connection dropped while the item was being moved.");
             return false;
         }
     }
-    error = "timed out waiting for the item to move in";
+    error = en("Moving the item timed out.");
     return false;
 }
 
@@ -111,7 +112,7 @@ bool move_out(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::
     req.set_casket_item_id(unit_id);
     req.set_item_item_id(item_id);
     if (!gc.send_gc(GcMsg::CasketItemExtract, req)) {
-        error = "failed to send move-out request";
+        error = en("The request to move the item could not be sent.");
         return false;
     }
 
@@ -120,7 +121,7 @@ bool move_out(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::
         GcNotification n;
         while (gc.pop_notification(n)) {
             if (n.request == NotifyCasketInvFull) {
-                error = "your inventory is full";
+                error = en("The inventory is full.");
                 return false;
             }
             if (n.request == NotifyCasketRemoved && contains(n.item_ids, item_id)) return true;
@@ -128,11 +129,11 @@ bool move_out(GcSession& gc, std::uint64_t unit_id, std::uint64_t item_id, std::
         const auto it = gc.inventory().find(item_id);
         if (it != gc.inventory().end() && it->second.casket_id == 0) return true;
         if (!gc.pump(500)) {
-            error = "connection dropped during move-out";
+            error = en("The connection dropped while the item was being moved.");
             return false;
         }
     }
-    error = "timed out waiting for the item to move out";
+    error = en("Moving the item timed out.");
     return false;
 }
 

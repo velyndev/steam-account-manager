@@ -9,6 +9,7 @@
 
 #include "core/cs2_gc/gc_emsg.hpp"
 #include "core/cs2_gc/gc_message.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_auth/gen/base_gcmessages.pb.h"
 #include "core/steam_auth/gen/cstrike15_gcmessages.pb.h"
@@ -24,11 +25,11 @@ using clock = std::chrono::steady_clock;
 namespace {
 std::string handshake_drop_reason(int logoff_eresult) {
     if (logoff_eresult == 6)
-        return "this account is signed in elsewhere. An hourboost (or the Steam client) is holding "
-               "the CS2 session; stop it for this account, then reconnect.";
+        return en("This account is signed in elsewhere. An hour booster or the Steam client is using its CS2 session. "
+                  "Stop it, then connect again.");
     if (logoff_eresult != 0)
-        return "Steam ended the session (EResult " + std::to_string(logoff_eresult) + ")";
-    return "connection dropped during the CS2 handshake";
+        return en("Steam ended the session (code {code}).", logoff_eresult);
+    return en("The connection dropped while CS2 was connecting.");
 }
 
 std::string hex_dump(const std::string& data) {
@@ -87,13 +88,15 @@ std::string title_case(std::string s) {
     return s;
 }
 
-std::string action_label(const std::string& expr) {
+// The mission in English, such as "Kills in Deathmatch, Inferno"; the UI translates it.
+std::string mission_title(const std::string& expr, const std::string& place) {
     const std::string base = expr.substr(0, expr.find_first_of(" \t&|!["));
-    if (base == "act_win_round") return "Round Wins";
-    if (base == "act_kill_human") return "Kills";
-    if (base == "act_kill_chicken") return "Chicken Kills";
-    std::string e = base.rfind("act_", 0) == 0 ? base.substr(4) : base;
-    return title_case(e);
+    if (base == "act_win_round") return place.empty() ? en("Round wins") : en("Round wins in {place}", place);
+    if (base == "act_kill_human") return place.empty() ? en("Kills") : en("Kills in {place}", place);
+    if (base == "act_kill_chicken") return place.empty() ? en("Chicken kills") : en("Chicken kills in {place}", place);
+    const std::string action = title_case(base.rfind("act_", 0) == 0 ? base.substr(4) : base);
+    if (action.empty()) return place;
+    return place.empty() ? action : place + ", " + action;
 }
 
 std::string map_label(std::string m) {
@@ -151,8 +154,8 @@ bool GcSession::launch(std::string& error) {
         }
     }
     if (!welcome_received_) {
-        error = "CS2's Game Coordinator did not respond. The account may not own CS2, "
-                "or the GC is busy; try again.";
+        error = en("CS2's Game Coordinator did not respond. The account may not own CS2, or the servers are busy. Try "
+                   "again.");
         return false;
     }
     SAM_LOG_INFO("gc: welcome after {} hello(s), {} ms", hello_count,
@@ -240,11 +243,9 @@ MissionInfo GcSession::current_mission() const {
                        ? recurring_mission_.progress
                        : 0;
 
-    std::string name;
-    if (!gamemode.empty()) name = title_case(gamemode);
-    if (!map.empty()) name += (name.empty() ? "" : " - ") + map_label(map);
-    if (!expr.empty()) name += (name.empty() ? "" : " - ") + action_label(expr);
-    out.name = std::move(name);
+    std::string place = title_case(gamemode);
+    if (!map.empty()) place += (place.empty() ? "" : ", ") + map_label(map);
+    out.name = mission_title(expr, place);
     return out;
 }
 
@@ -484,7 +485,7 @@ void GcSession::on_gc_message(std::uint32_t gc_emsg, const std::string& body) {
                     if (own_penalty_.seen) {
                         r.cooldown_expires_unix = own_penalty_.expires;
                         r.cooldown_reason =
-                            own_penalty_.expires > 0 ? "Competitive cooldown" : "";
+                            own_penalty_.expires > 0 ? N_("Competitive cooldown") : "";
                     }
                     ++so_seq_;
                 }

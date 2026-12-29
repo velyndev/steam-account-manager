@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/fs.hpp"
 
@@ -188,7 +189,7 @@ void ItemCatalog::store_app(std::uint32_t app_id, CatalogApp app) {
 std::string ItemCatalog::app_name(std::uint32_t app_id) const {
     if (const auto it = apps.find(app_id); it != apps.end() && !it->second.name.empty()) return it->second.name;
     if (const char* known = known_app_name(app_id)) return known;
-    return "App " + std::to_string(app_id);
+    return en("App {id}", app_id);
 }
 
 void ItemCatalog::store_failure(const std::string& account_id, CheckResult result, std::string error,

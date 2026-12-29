@@ -20,6 +20,7 @@
 #include "core/crypto/aead.hpp"
 #include "core/crypto/kdf.hpp"
 #include "core/crypto/rng.hpp"
+#include "core/i18n/i18n.hpp"
 #include "platform/fs.hpp"
 
 namespace sam::core {
@@ -462,7 +463,7 @@ std::uint32_t read_u32(const std::uint8_t* p) {
 std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
-        throw std::runtime_error("vault: open for read failed");
+        throw std::runtime_error(en("The file could not be opened."));
     }
     f.seekg(0, std::ios::end);
     const auto size = f.tellg();
@@ -519,26 +520,26 @@ Vault decrypt_vault(const std::vector<std::uint8_t>& file,
     constexpr std::size_t header_min =
         kMagic.size() + 4 + 4 + 4 + kSaltLen + kNonceLen + kTagLen + 4;
     if (file.size() < header_min) {
-        throw CorruptVault("vault: file truncated");
+        throw CorruptVault(en("the file is cut off"));
     }
 
     if (!std::equal(kMagic.begin(), kMagic.end(), file.begin())) {
-        throw CorruptVault("vault: bad magic");
+        throw CorruptVault(en("it does not start like a vault file"));
     }
     std::size_t off = kMagic.size();
 
     const std::uint32_t schema = read_u32(&file[off]); off += 4;
     if (schema > kSchemaVersion) {
-        throw UnsupportedVersion("vault: schema_version newer than this build");
+        throw UnsupportedVersion(en("A newer version of the app wrote this file. Update the app, then open it again."));
     }
 
     const std::uint32_t kdf_id = read_u32(&file[off]); off += 4;
     const std::uint32_t iterations = read_u32(&file[off]); off += 4;
     if (kdf_id != kKdfPbkdf2Sha256) {
-        throw CorruptVault("vault: unknown kdf_id");
+        throw CorruptVault(en("its encryption settings are not valid"));
     }
     if (iterations == 0 || iterations > 10'000'000) {
-        throw CorruptVault("vault: implausible iteration count");
+        throw CorruptVault(en("its encryption settings are not valid"));
     }
 
     std::span<const std::uint8_t> salt{&file[off], kSaltLen};       off += kSaltLen;
@@ -547,7 +548,7 @@ Vault decrypt_vault(const std::vector<std::uint8_t>& file,
 
     const std::uint32_t ct_len = read_u32(&file[off]); off += 4;
     if (off + ct_len != file.size()) {
-        throw CorruptVault("vault: trailing bytes or truncated ciphertext");
+        throw CorruptVault(en("its size does not match its contents"));
     }
     std::span<const std::uint8_t> ciphertext{&file[off], ct_len};
 
@@ -558,7 +559,7 @@ Vault decrypt_vault(const std::vector<std::uint8_t>& file,
         plain = crypto::aes256_gcm_decrypt(key, nonce, {}, ciphertext, tag);
     } catch (const crypto::AeadDecryptError&) {
         crypto::zero_buffer(key.data(), key.size());
-        throw WrongPassword("vault: master password incorrect");
+        throw WrongPassword("vault: master password incorrect");  // i18n: not shown
     }
     crypto::zero_buffer(key.data(), key.size());
 
@@ -567,7 +568,7 @@ Vault decrypt_vault(const std::vector<std::uint8_t>& file,
         Vault v = j.get<Vault>();
         return v;
     } catch (const std::exception& ex) {
-        throw CorruptVault(std::string("vault: cbor decode failed: ") + ex.what());
+        throw CorruptVault(en("its contents cannot be read: {error}", ex.what()));
     }
 }
 

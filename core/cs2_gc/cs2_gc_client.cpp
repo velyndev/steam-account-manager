@@ -14,6 +14,7 @@
 #include "core/cs2_gc/free_reward.hpp"
 #include "core/cs2_gc/gc_session.hpp"
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_cm/cm_session.hpp"
 
@@ -196,15 +197,14 @@ void Cs2GcClient::run() {
     bool established = false;
     for (int attempt = 1; attempt <= kMaxAttempts && !stop_.load(); ++attempt) {
         if (cb_.on_status)
-            cb_.on_status(attempt == 1 ? "Signing in to Steam"
-                                       : "CS2 busy on another session, retrying (" +
-                                             std::to_string(attempt) + "/" +
-                                             std::to_string(kMaxAttempts) + ")");
+            cb_.on_status(attempt == 1 ? en("Signing in to Steam")
+                                       : en("CS2 busy on another session, retrying ({attempt} of {total})", attempt,
+                                            kMaxAttempts));
         gc_ptr.reset();
         cm_ptr = std::make_unique<steam_cm::CmSession>(&stop_);
         if (cm_ptr->connect(creds_.refresh_token, creds_.steam_id, err)) {
             if (cb_.on_status)
-                cb_.on_status("Connecting to CS2 (taking over the game session, up to a minute)");
+                cb_.on_status(en("Connecting to CS2 (taking over the game session, up to a minute)"));
             gc_ptr = std::make_unique<GcSession>(*cm_ptr, &stop_);
             if (gc_ptr->launch(err)) {
                 established = true;
@@ -223,7 +223,7 @@ void Cs2GcClient::run() {
 
     if (stop_.load()) return;
     if (!established) {
-        if (cb_.on_error) cb_.on_error("CS2 unavailable: " + err);
+        if (cb_.on_error) cb_.on_error(en("CS2 is not available: {error}", err));
         return;
     }
 
@@ -234,7 +234,7 @@ void Cs2GcClient::run() {
     redeemed_gen_time_ = creds_.claimed_generation;
     redeemed_names_ = creds_.claimed_names;
     post_snapshot(gc);
-    if (cb_.on_status) cb_.on_status("Ready");
+    if (cb_.on_status) cb_.on_status(N_("Ready"));
 
     while (!stop_.load()) {
         Command cmd;
@@ -252,7 +252,7 @@ void Cs2GcClient::run() {
         }
         if (!have) {
             if (!gc.pump(400)) {
-                if (cb_.on_error) cb_.on_error("Connection to Steam was lost");
+                if (cb_.on_error) cb_.on_error(N_("Connection to Steam was lost"));
                 break;
             }
 
@@ -413,7 +413,7 @@ void Cs2GcClient::run() {
     }
 
     cm.disconnect();
-    if (cb_.on_status) cb_.on_status("Disconnected");
+    if (cb_.on_status) cb_.on_status(N_("Disconnected"));
 }
 
 namespace {

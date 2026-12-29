@@ -8,6 +8,7 @@
 #include "app/job_pump.hpp"
 #include "core/cleaner/profiles.hpp"
 #include "core/cleaner/steam_scan.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/first_login_reapply.hpp"
 #include "core/launch/steam_launcher.hpp"
 #include "core/log.hpp"
@@ -125,12 +126,11 @@ void run_async(AppState& state, Trigger why) {
     }
     const bool measure = (why == Trigger::Manual);
     const int toast_seconds = state.settings.notifications.toast_duration_seconds;
-    const char* tag = trigger_name(why);
-    SAM_LOG_INFO("cleaner: {} run starting", tag);
+    SAM_LOG_INFO("cleaner: {} run starting", trigger_name(why));
 
-    job_pump::submit([&state, snapshot, measure, toast_seconds, tag] {
+    job_pump::submit([&state, snapshot, measure, toast_seconds] {
         auto result = run_blocking(snapshot, false, measure);
-        state.post_ui_callback([&state, result = std::move(result), toast_seconds, tag] {
+        state.post_ui_callback([&state, result = std::move(result), toast_seconds] {
             state.cleaner_busy.store(false);
             if (!result) return;
             state.cleaner_last = result;
@@ -139,12 +139,11 @@ void run_async(AppState& state, Trigger why) {
 
             ui::widgets::ToastItem t;
             t.id = "cleaner";
-            t.message = "Cleaner (" + std::string{tag} + "): " +
-                        std::to_string(result->succeeded) + " removed";
-            if (result->failed > 0) {
-                t.message += ", " + std::to_string(result->failed) + " failed";
-                t.is_warning = true;
-            }
+            const std::string removed = en_n("{n} entry", "{n} entries", result->succeeded);
+            t.is_warning = result->failed > 0;
+            t.message = t.is_warning
+                ? en("The cleaner removed {items}. Failed: {failed}.", removed, result->failed)
+                : en("The cleaner removed {items}", removed);
             t.expires_at_unix = now_unix() + toast_seconds;
             state.toasts.push(std::move(t));
         });

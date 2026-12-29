@@ -81,10 +81,13 @@
     <ClCompile Include="app\item_catalog.cpp"><Filter>app</Filter></ClCompile>
     <ClCompile Include="app\item_prices.cpp"><Filter>app</Filter></ClCompile>
     <ClCompile Include="app\app_state_items.cpp"><Filter>app</Filter></ClCompile>
+    <ClCompile Include="app\translations.cpp"><Filter>app</Filter></ClCompile>
 
     <ClCompile Include="core\time_aligner.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\log.cpp"><Filter>core</Filter></ClCompile>
     <ClCompile Include="core\update_check.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\i18n\i18n.cpp"><Filter>core</Filter></ClCompile>
+    <ClCompile Include="core\i18n\po.cpp"><Filter>core</Filter></ClCompile>
 
     <ClCompile Include="core\sda\totp.cpp"><Filter>core\sda</Filter></ClCompile>
     <ClCompile Include="core\sda\confirmation.cpp"><Filter>core\sda</Filter></ClCompile>
@@ -216,6 +219,7 @@
     <ClCompile Include="ui\main_window.cpp"><Filter>ui</Filter></ClCompile>
     <ClCompile Include="ui\stb_impl.cpp"><Filter>ui</Filter></ClCompile>
     <ClCompile Include="ui\theme.cpp"><Filter>ui</Filter></ClCompile>
+    <ClCompile Include="ui\language.cpp"><Filter>ui</Filter></ClCompile>
     <ClCompile Include="ui\util.cpp"><Filter>ui</Filter></ClCompile>
     <ClCompile Include="ui\kit\account.cpp"><Filter>ui\kit</Filter></ClCompile>
     <ClCompile Include="ui\kit\actions.cpp"><Filter>ui\kit</Filter></ClCompile>
@@ -227,6 +231,7 @@
     <ClCompile Include="ui\kit\row_line.cpp"><Filter>ui\kit</Filter></ClCompile>
     <ClCompile Include="ui\kit\secrets.cpp"><Filter>ui\kit</Filter></ClCompile>
     <ClCompile Include="ui\kit\standing.cpp"><Filter>ui\kit</Filter></ClCompile>
+    <ClCompile Include="ui\kit\table.cpp"><Filter>ui\kit</Filter></ClCompile>
     <ClCompile Include="ui\kit\transient.cpp"><Filter>ui\kit</Filter></ClCompile>
     <ClCompile Include="ui\shell\activity.cpp"><Filter>ui\shell</Filter></ClCompile>
     <ClCompile Include="ui\shell\capture_kit.cpp"><Filter>ui\shell</Filter></ClCompile>
@@ -305,6 +310,8 @@
     <ClCompile Include="ui\widgets\avatar_cache.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\bundle_dialogs.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\rank_image.cpp"><Filter>ui\widgets</Filter></ClCompile>
+    <ClCompile Include="ui\widgets\flags.cpp"><Filter>ui\widgets</Filter></ClCompile>
+    <ClCompile Include="ui\widgets\translations.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\toast_stack.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="ui\widgets\export_accounts.cpp"><Filter>ui\widgets</Filter></ClCompile>
     <ClCompile Include="core\steam_store\prices.cpp"><Filter>core\steam_store</Filter></ClCompile>
@@ -617,6 +624,7 @@
     <ClInclude Include="ui\kit\row_line.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\kit\secrets.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\kit\standing.hpp"><Filter>ui\kit</Filter></ClInclude>
+    <ClInclude Include="ui\kit\table.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\kit\transient.hpp"><Filter>ui\kit</Filter></ClInclude>
     <ClInclude Include="ui\shell\shell.hpp"><Filter>ui\shell</Filter></ClInclude>
     <ClInclude Include="ui\screens\accounts_screen.hpp"><Filter>ui\screens</Filter></ClInclude>

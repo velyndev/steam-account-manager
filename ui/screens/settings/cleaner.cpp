@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cstdint>
 #include <cstdio>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,8 +25,10 @@
 #include "app/job_pump.hpp"
 #include "core/cleaner/profiles.hpp"
 #include "core/cleaner/steam_scan.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/settings/categories.hpp"
 #include "ui/util.hpp"
 
@@ -34,29 +37,37 @@ namespace sam::ui::screens::settings {
 namespace {
 
 std::string format_bytes(std::uint64_t bytes) {
-    static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
     double v = static_cast<double>(bytes);
     int u = 0;
     while (v >= 1024.0 && u < 4) {
         v /= 1024.0;
         ++u;
     }
-    char buf[48];
-    std::snprintf(buf, sizeof(buf), u == 0 ? "%.0f %s" : "%.1f %s", v, units[u]);
-    return buf;
+    char size[32];
+    std::snprintf(size, sizeof(size), u == 0 ? "%.0f" : "%.1f", v);
+    switch (u) {
+        case 0: return trf("{size} B", size);
+        case 1: return trf("{size} KB", size);
+        case 2: return trf("{size} MB", size);
+        case 3: return trf("{size} GB", size);
+        default: return trf("{size} TB", size);
+    }
 }
+
+// The names of the profiles, in the order of app::CleanerProfile.
+constexpr const char* kProfileNames[] = {N_("Quick clean"), N_("Account reset"), N_("Full wipe")};
 
 const char* op_kind_label(cleaner::OpKind k) {
     switch (k) {
-        case cleaner::OpKind::RemoveFile: return "File";
-        case cleaner::OpKind::RemoveTree: return "Folder";
-        case cleaner::OpKind::RemoveRegistryValue: return "Registry value";
-        case cleaner::OpKind::RemoveRegistryKey: return "Registry key";
-        case cleaner::OpKind::WriteRegistryString: return "Registry write";
-        case cleaner::OpKind::VdfRemoveChild: return "VDF entry";
-        case cleaner::OpKind::VdfSetValue: return "VDF value";
+        case cleaner::OpKind::RemoveFile: return tr("File");
+        case cleaner::OpKind::RemoveTree: return tr("Folder");
+        case cleaner::OpKind::RemoveRegistryValue: return tr("Registry value");
+        case cleaner::OpKind::RemoveRegistryKey: return tr("Registry key");
+        case cleaner::OpKind::WriteRegistryString: return tr("Registry write");
+        case cleaner::OpKind::VdfRemoveChild: return tr("VDF entry");
+        case cleaner::OpKind::VdfSetValue: return tr("VDF value");
     }
-    return "Other";
+    return tr("Other");
 }
 
 struct KeepRow {
@@ -69,7 +80,7 @@ struct CleanerState {
     bool scanned = false;
     std::vector<cleaner::AccountInfo> disk_accounts;  // Steam logins found on this PC
     bool previewing = false;
-    std::string preview_error;
+    bool no_steam = false;  // the last preview found no Steam on this PC
     bool full_wipe_open = false;
     bool run_open = false;
 };
@@ -102,7 +113,7 @@ std::vector<KeepRow> keep_rows(const app::AppState& state) {
         KeepRow r;
         r.steam_id = a.steam_id_64;
         r.name = kit::display_name(state, a);
-        r.detail = r.steam_id == 0 ? "No Steam ID yet: refresh it to be able to keep it" : kit::login_text(state, a);
+        r.detail = r.steam_id == 0 ? tr("No Steam ID yet: refresh it to be able to keep it") : kit::login_text(state, a);
         rows.push_back(std::move(r));
     }
     for (const auto& acc : cleaner_state().disk_accounts) {
@@ -114,9 +125,9 @@ std::vector<KeepRow> keep_rows(const app::AppState& state) {
         KeepRow r;
         r.steam_id = sid;
         r.name = to_utf8(acc.persona_name);
-        if (r.name.empty()) r.name = "Unnamed Steam account";
-        r.detail = (state.settings.privacy_mode ? std::string(kit::kHiddenLogin) : to_utf8(acc.account_name)) +
-                   ", on this PC, not in the vault";
+        if (r.name.empty()) r.name = tr("Unnamed Steam account");
+        r.detail = trf("{login}, on this PC, not in the vault",
+                       state.settings.privacy_mode ? std::string(tr(kit::kHiddenLogin)) : to_utf8(acc.account_name));
         rows.push_back(std::move(r));
     }
     return rows;
@@ -139,27 +150,28 @@ void set_kept(app::Settings& s, std::uint64_t id, bool keep) {
 void draw_profile(Page& p) {
     auto& cfg = p.s.cleaner;
     CleanerState& c = cleaner_state();
-    section(p, "Profile", "Each profile deletes everything the one before it does, and more.");
-    if (!block(p, "Cleanup profile", "Quick clean, account reset or full wipe.", "profile quick clean account reset full wipe")) {
+    section(p, N_("Profile"), N_("Each profile deletes everything the one before it does, and more."));
+    if (!block(p, N_("Cleanup profile"), N_("Quick clean, account reset or full wipe."),
+               "profile quick clean account reset full wipe")) {  // i18n: not shown
         return;
     }
     // What each profile does to the user, in sentence case; the exact files are behind the
     // disclosure under the cards.
-    static const facet::OptionCard kCards[] = {
-        {.label = "Quick clean",
-         .description = "Deletes caches, logs and crash dumps. No account is signed out, so it is safe before "
-                        "every launch."},
-        {.label = "Account reset",
-         .description = "Quick clean, and signs out every Steam account on this PC that is not on your keep "
-                        "list."},
-        {.label = "Full wipe",
-         .description = "Account reset, and deletes those accounts' game data: cloud saves, game settings, CS2 "
-                        "configs and screenshots.",
-         .badge = "Not undoable"},
+    const facet::OptionCard cards[] = {
+        {.label = trl(kProfileNames[0]),
+         .description = tr("Deletes caches, logs and crash dumps. No account is signed out, so it is safe before "
+                           "every launch.")},
+        {.label = trl(kProfileNames[1]),
+         .description = tr("Quick clean, and signs out every Steam account on this PC that is not on your keep "
+                           "list.")},
+        {.label = trl(kProfileNames[2]),
+         .description = tr("Account reset, and deletes those accounts' game data: cloud saves, game settings, CS2 "
+                           "configs and screenshots."),
+         .badge = tr("Cannot be undone")},
     };
     const auto profiles = cleaner::built_in_profiles();
     int index = static_cast<int>(cfg.profile);
-    if (facet::OptionCardGroup("##profile", &index, kCards, {.cardWidth = 220.0F, .readOnly = p.controls_disabled})) {
+    if (facet::OptionCardGroup("##profile", &index, cards, {.cardWidth = 220.0F, .readOnly = p.controls_disabled})) {
         const auto slot = static_cast<std::size_t>(index);
         if (slot < profiles.size() && profiles[slot].requires_confirmation) {
             c.full_wipe_open = true;
@@ -169,12 +181,11 @@ void draw_profile(Page& p) {
         }
     }
     static bool details_open = false;
-    if (facet::BeginDisclosure("Exactly what each profile deletes", &details_open)) {
-        for (const auto& pr : profiles) {
-            const std::string name = to_utf8(pr.name);
-            const std::string text = to_utf8(pr.description);
-            facet::Text(facet::TextStyle::Headline, "%s", name.c_str());
-            facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+    if (facet::BeginDisclosure(trl("Exactly what each profile deletes"), &details_open)) {
+        for (std::size_t i = 0; i < profiles.size() && i < std::size(kProfileNames); ++i) {
+            facet::Text(facet::TextStyle::Headline, "%s", tr(kProfileNames[i]));
+            facet::StyledText(tr(profiles[i].description),
+                              {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
         }
         facet::EndDisclosure();
     }
@@ -183,34 +194,36 @@ void draw_profile(Page& p) {
 void draw_triggers(Page& p) {
     auto& cfg = p.s.cleaner;
     const auto& d = p.d.cleaner;
-    section(p, "Run automatically", "Run the cleaner below works whatever these say.");
-    toggle_row(p, "Before signing an account in", &cfg.run_before_launch, d.run_before_launch,
-               "Cleans while the launch already has Steam closed. Costs a few seconds and never gets in the way "
-               "of the sign-in, so this is the safe trigger.",
-               "trigger before launch sign in automatic");
-    toggle_row(p, "When the vault is unlocked", &cfg.run_on_unlock, d.run_on_unlock,
-               "Runs once per unlock. Closes Steam, which signs out anyone not on the keep list.",
-               "trigger unlock open vault automatic");
-    toggle_row(p, "When the app closes", &cfg.run_on_exit, d.run_on_exit,
-               "Leaves the PC clean on exit. Closes Steam, which ends any open game.", "trigger exit close quit automatic");
+    section(p, N_("Run automatically"), N_("The \"Run the cleaner\" button below works whatever these say."));
+    toggle_row(p, N_("Before signing an account in"), &cfg.run_before_launch, d.run_before_launch,
+               N_("Cleans while the launch already has Steam closed. Costs a few seconds and never gets in the way "
+                  "of the sign-in, so this is the safe trigger."),
+               "trigger before launch sign in automatic");  // i18n: not shown
+    toggle_row(p, N_("When the vault is unlocked"), &cfg.run_on_unlock, d.run_on_unlock,
+               N_("Runs once per unlock. Closes Steam, which signs out anyone not on the keep list."),
+               "trigger unlock open vault automatic");  // i18n: not shown
+    toggle_row(p, N_("When the app closes"), &cfg.run_on_exit, d.run_on_exit,
+               N_("Leaves the PC clean on exit. Closes Steam, which ends any open game."),
+               "trigger exit close quit automatic");  // i18n: not shown
 }
 
 // Why a searchable checklist: the keep list can hold every account of the vault plus the Steam
 // logins on the PC, and finding one by name is the task.
 void draw_keep_list(Page& p) {
     CleanerState& c = cleaner_state();
-    section(p, "Accounts to keep");
-    if (!block(p, "Accounts to keep", "The accounts every clean spares.", "keep preserve spare accounts list whitelist")) {
+    section(p, N_("Accounts to keep"));
+    if (!block(p, N_("Accounts to keep"), N_("The accounts every clean spares."),
+               "keep preserve spare accounts list whitelist")) {  // i18n: not shown
         return;
     }
     if (!c.scanned) rescan();
     facet::InlineAlert("##keep-warning", nullptr,
                        p.s.cleaner.profile == app::CleanerProfile::QuickClean
-                           ? "Quick Clean never touches account data, so this list only matters for the other "
-                             "profiles."
-                           : "Only the accounts ticked here survive a clean. Every other Steam account on this PC "
-                             "is signed out and loses its saved login, including the one you are about to launch "
-                             "and the one signed in now.",
+                           ? tr("Quick clean never touches account data, so this list only matters for the other "
+                                "profiles.")
+                           : tr("Only the accounts ticked here survive a clean. Every other Steam account on this PC "
+                                "is signed out and loses its saved login, including the one you are about to launch "
+                                "and the one signed in now."),
                        {.tone = p.s.cleaner.profile == app::CleanerProfile::QuickClean ? facet::Tone::Neutral
                                                                                         : facet::Tone::Destructive});
     const std::vector<KeepRow> rows = keep_rows(p.state);
@@ -221,24 +234,24 @@ void draw_keep_list(Page& p) {
         checked[i] = rows[i].steam_id != 0 && is_kept(p.s, rows[i].steam_id);
     }
     if (facet::SearchableChecklist("##keep", std::span<bool>(checked.get(), rows.size()), items,
-                                   {.placeholder = "Filter accounts",
+                                   {.placeholder = tr("Filter accounts"),
                                     .checkedFirst = true,
                                     .visibleRows = 7,
-                                    .emptyText = "No accounts in this vault or on this PC.",
+                                    .emptyText = tr("No accounts in this vault or on this PC."),
                                     .readOnly = p.controls_disabled})) {
         for (std::size_t i = 0; i < rows.size(); ++i) {
             if (rows[i].steam_id != 0) set_kept(p.s, rows[i].steam_id, checked[i]);
         }
         p.state.cleaner_preview.reset();
     }
-    if (fit_button("Rescan this PC", {.icon = facet::Icon("refresh")})) rescan();
-    facet::ItemTooltip("Reads Steam's logins again, so accounts signed in since then show up.");
+    if (fit_button(trl("Rescan this PC"), {.icon = facet::Icon("refresh")})) rescan();
+    facet::ItemTooltip("%s", tr("Finds accounts that signed in to Steam since the last scan."));
 }
 
 void build_preview(app::AppState& state) {
     CleanerState& c = cleaner_state();
     c.previewing = true;
-    c.preview_error.clear();
+    c.no_steam = false;
     const app::Settings snapshot = state.settings;
     app::AppState* st = &state;
     app::job_pump::submit([st, snapshot] {
@@ -246,23 +259,27 @@ void build_preview(app::AppState& state) {
         st->post_ui_callback([st, plan = std::move(plan)] {
             CleanerState& cs = cleaner_state();
             cs.previewing = false;
-            if (!plan) cs.preview_error = "Steam is not installed on this PC, so there is nothing to clean.";
+            cs.no_steam = !plan;
             st->cleaner_preview = plan;
         });
     });
 }
 
 void draw_plan_table(const cleaner::Plan& plan) {
-    char summary[160];
-    std::snprintf(summary, sizeof(summary), "%zu steps, %s in %llu files", plan.steps.size(),
-                  format_bytes(plan.total_bytes).c_str(), static_cast<unsigned long long>(plan.total_file_count));
-    facet::Text(facet::TextStyle::Headline, "%s", summary);
-    static const facet::DataTableColumn kColumns[] = {
-        {.label = "What", .width = 120.0F}, {.label = "Where"}, {.label = "Size", .width = 90.0F, .align = facet::Align::End}};
+    const std::string summary =
+        trf("{steps}, {size} in {files}",
+            trn("{n} step", "{n} steps", static_cast<std::int64_t>(plan.steps.size())),
+            format_bytes(plan.total_bytes),
+            trn("{n} file", "{n} files", static_cast<std::int64_t>(plan.total_file_count)));
+    facet::Text(facet::TextStyle::Headline, "%s", summary.c_str());
+    const facet::DataTableColumn columns[] = {{.label = trl("What"), .width = 120.0F},
+                                              {.label = trl("Where")},
+                                              {.label = trl("Size"), .width = 90.0F, .align = facet::Align::End}};
     const int count = static_cast<int>(plan.steps.size());
-    if (facet::BeginDataTable("##plan", kColumns, count, nullptr,
+    kit::refit_columns("##plan", columns);
+    if (facet::BeginDataTable("##plan", columns, count, nullptr,
                               {.rowHeight = 32.0F,
-                               .emptyText = "Nothing to delete: this PC is already clean for this profile.",
+                               .emptyText = tr("Nothing to delete: this PC is already clean for this profile."),
                                .height = count == 0 ? 120.0F : 44.0F + 32.0F * static_cast<float>(std::min(count, 8))})) {
         facet::RowRange range;
         while (facet::NextVisibleRows(&range)) {
@@ -290,21 +307,21 @@ void draw_plan_table(const cleaner::Plan& plan) {
 void draw_last_run(const app::AppState& state) {
     if (!state.cleaner_last) return;
     const auto& r = *state.cleaner_last;
-    facet::SectionHeader("Last run");
+    facet::SectionHeader(trl("Last run"));
     // The counts a run is judged by, as tiles.
     facet::BeginGrid("##last-run", {.minCellWidth = 140.0F, .maxColumns = 3});
     facet::GridNext();
-    facet::StatTile("Removed", static_cast<double>(r.succeeded));
+    facet::StatTile(trl("Removed"), static_cast<double>(r.succeeded));
     facet::GridNext();
-    facet::StatTile("Failed", static_cast<double>(r.failed));
+    facet::StatTile(trl("Failed"), static_cast<double>(r.failed));
     facet::EndGrid();
     if (r.bytes_freed > 0) {
-        const std::string freed = format_bytes(r.bytes_freed) + " freed";
+        const std::string freed = trf("{size} freed", format_bytes(r.bytes_freed));
         facet::StyledText(freed.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     }
     if (r.failure_messages.empty()) return;
     std::vector<std::string> texts;
-    for (const auto& m : r.failure_messages) texts.push_back(to_utf8(m));
+    for (const auto& m : r.failure_messages) texts.push_back(tr_msg(to_utf8(m)));
     std::vector<facet::LogEntry> entries;
     for (const auto& t : texts) entries.push_back({.text = t, .level = facet::LogLevel::Error});
     facet::LogView("##failures", entries, {.autoScroll = false, .timestamps = false, .height = 16.0F + 26.0F * static_cast<float>(std::min<std::size_t>(entries.size(), 6))});
@@ -315,50 +332,53 @@ void draw_last_run(const app::AppState& state) {
 void draw_preview_run(Page& p) {
     app::AppState& state = p.state;
     CleanerState& c = cleaner_state();
-    section(p, "Preview and run", "Nothing is backed up and a clean cannot be undone.");
-    if (!block(p, "Preview and run", "See what the profile deletes, then run it.", "preview run now clean delete plan")) {
+    section(p, N_("Preview and run"), N_("Nothing is backed up and a clean cannot be undone."));
+    if (!block(p, N_("Preview and run"), N_("See what the profile deletes, then run it."),
+               "preview run now clean delete plan")) {  // i18n: not shown
         return;
     }
     const bool busy = c.previewing || state.cleaner_busy.load();
 
-    facet::Text(facet::TextStyle::Headline, "1. Preview");
+    facet::Text(facet::TextStyle::Headline, "%s", tr("1. Preview"));
     ImGui::BeginDisabled(busy || p.controls_disabled);
-    if (fit_button(state.cleaner_preview ? "Build the preview again" : "Preview what will be deleted",
+    if (fit_button(state.cleaner_preview ? trl("Build the preview again") : trl("Preview what will be deleted"),
                       {.variant = facet::ButtonVariant::Primary, .loading = c.previewing})) {
         build_preview(state);
     }
     ImGui::EndDisabled();
-    if (!c.preview_error.empty()) {
-        facet::InlineAlert("##preview-error", nullptr, c.preview_error.c_str(), {.tone = facet::Tone::Destructive});
+    if (c.no_steam) {
+        facet::InlineAlert("##preview-error", nullptr,
+                           tr("Steam is not installed on this PC, so there is nothing to clean."),
+                           {.tone = facet::Tone::Destructive});
     }
     if (c.previewing) {
-        facet::ProgressBar("Measuring what the profile would delete", facet::kIndeterminate);
+        facet::ProgressBar(trl("Measuring what the profile would delete"), facet::kIndeterminate);
     } else if (state.cleaner_preview) {
         draw_plan_table(*state.cleaner_preview);
     } else {
-        facet::StyledText("Lists every file, folder and registry entry the profile would touch, with sizes. Nothing "
-                          "is deleted.",
+        facet::StyledText(tr("Lists every file, folder and registry entry the profile would touch, with sizes. Nothing "
+                             "is deleted."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     }
 
     ImGui::Spacing();
-    facet::Text(facet::TextStyle::Headline, "2. Run");
+    facet::Text(facet::TextStyle::Headline, "%s", tr("2. Run"));
     // A run uses the saved cleaner settings only: with unsaved cleaner edits it waits for Save.
     const bool pending = cleaner_settings_pending(state);
     ImGui::BeginDisabled(busy || !state.cleaner_preview || pending || p.controls_disabled);
-    if (kit::quiet_destructive_button("Run the cleaner", facet::Icon("trash"))) c.run_open = true;
+    if (kit::quiet_destructive_button(trl("Run the cleaner"), facet::Icon("trash"))) c.run_open = true;
     ImGui::EndDisabled();
     if (state.cleaner_busy.load()) {
-        facet::ProgressBar("Cleaning. Steam is closed first.", facet::kIndeterminate, {.tone = facet::Tone::Warning});
+        facet::ProgressBar(trl("Cleaning. Steam is closed first."), facet::kIndeterminate, {.tone = facet::Tone::Warning});
     } else if (p.controls_disabled) {
-        facet::StyledText("Turn on Use the cleaner first.", {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::StyledText(tr("Turn the cleaner on first."), {.style = facet::TextStyle::Footnote, .secondary = true});
     } else if (pending) {
-        facet::StyledText("Save or discard your cleaner changes first, so the run uses what you see.",
+        facet::StyledText(tr("Save or discard your cleaner changes first, so the run uses what you see."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     } else if (!state.cleaner_preview) {
-        facet::StyledText("Build the preview first.", {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::StyledText(tr("Build the preview first."), {.style = facet::TextStyle::Footnote, .secondary = true});
     } else {
-        facet::StyledText("Closes Steam, then deletes what the preview lists.",
+        facet::StyledText(tr("Closes Steam, then deletes what the preview lists."),
                           {.style = facet::TextStyle::Footnote, .secondary = true});
     }
     draw_last_run(state);
@@ -367,21 +387,20 @@ void draw_preview_run(Page& p) {
 void draw_dialogs(Page& p) {
     CleanerState& c = cleaner_state();
     auto& cfg = p.s.cleaner;
-    if (facet::ConfirmDialog("Use the full wipe profile?", &c.full_wipe_open,
-                             "Full wipe also deletes the whole userdata folder of every account not on the keep "
-                             "list: cloud saves, game settings, CS2 configs and launch options, controller "
-                             "bindings, screenshots and non-Steam shortcuts. None of it is backed up.",
-                             {.confirmLabel = "Use full wipe", .destructive = true}) == facet::DialogResult::Confirmed) {
+    if (facet::ConfirmDialog(trl("Use the full wipe profile?"), &c.full_wipe_open,
+                             tr("Full wipe also deletes the whole userdata folder of every account not on the keep "
+                                "list: cloud saves, game settings, CS2 configs and launch options, controller "
+                                "bindings, screenshots and non-Steam shortcuts. None of it is backed up."),
+                             {.confirmLabel = trl("Use full wipe"), .destructive = true}) == facet::DialogResult::Confirmed) {
         cfg.profile = app::CleanerProfile::FullWipe;
         p.state.cleaner_preview.reset();
     }
-    const auto profiles = cleaner::built_in_profiles();
-    const auto slot = static_cast<std::size_t>(cfg.profile);
-    const std::string name = slot < profiles.size() ? to_utf8(profiles[slot].name) : std::string{"selected"};
-    const std::string message = "This closes Steam and runs the " + name +
-                                " profile now. Everything in the preview is deleted at once and cannot be restored.";
-    if (facet::ConfirmDialog("Run the cleaner?", &c.run_open, message.c_str(),
-                             {.confirmLabel = "Close Steam and clean", .destructive = true}) ==
+    const auto slot = std::min(static_cast<std::size_t>(cfg.profile), std::size(kProfileNames) - 1);
+    const std::string message = trf("This closes Steam and runs the profile {profile} now. Everything in the preview is "
+                                    "deleted at once and cannot be restored.",
+                                    tr(kProfileNames[slot]));
+    if (facet::ConfirmDialog(trl("Run the cleaner?"), &c.run_open, message.c_str(),
+                             {.confirmLabel = trl("Close Steam and clean"), .destructive = true}) ==
         facet::DialogResult::Confirmed) {
         app::cleaner_runner::run_async(p.state, app::cleaner_runner::Trigger::Manual);
     }
@@ -391,13 +410,13 @@ void draw_dialogs(Page& p) {
 
 void draw_cleaner(Page& p) {
     auto& cfg = p.s.cleaner;
-    ban_risk_banner(p, "The cleaner deletes what Steam leaves on this PC: caches and logs, and with the larger "
-                       "profiles saved logins, login tokens and per-account data. Nothing is backed up, and safe "
-                       "mode hides it.");
+    ban_risk_banner(p, tr("The cleaner deletes what Steam leaves on this PC: caches and logs, and with the larger "
+                          "profiles saved logins, sign-in tokens and per-account data. Nothing is backed up, and safe "
+                          "mode hides it."));
     section(p, nullptr);
-    toggle_row(p, "Use the cleaner", &cfg.enabled, p.d.cleaner.enabled,
-               "Allows cleaning. Off, nothing below runs, automatically or by hand. Safe mode also stops it.",
-               "cleaner tracer enable switch use");
+    toggle_row(p, N_("Use the cleaner"), &cfg.enabled, p.d.cleaner.enabled,
+               N_("Allows cleaning. Off, nothing below runs, automatically or by hand. Safe mode also stops it."),
+               "cleaner tracer enable switch use");  // i18n: not shown
     // Why only the controls are disabled while it is off: the profile texts and triggers are what
     // you read to decide whether to turn it on.
     p.controls_disabled = !cfg.enabled;

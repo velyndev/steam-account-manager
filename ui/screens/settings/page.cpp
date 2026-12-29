@@ -22,6 +22,7 @@
 #include <facet/widgets/overlays.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "platform/process.hpp"
 #include "ui/kit/navigation.hpp"
@@ -60,6 +61,7 @@ void visit_pending(app::Settings& a, const app::Settings& b, F&& f) {
     SAM_PENDING(sign_in_method);
     SAM_PENDING(web_api_key);
     SAM_PENDING(check_updates_on_launch);
+    SAM_PENDING(update_translations);
     SAM_PENDING(theme_mode);
     SAM_PENDING(ui_accent);
     SAM_PENDING(ui_scale);
@@ -224,8 +226,8 @@ void reveal(Page& p) {
         p.section_shown = true;
         if (!p.first_section) vertical_gap(facet::T().spacing.xl);
         p.first_section = false;
-        facet::SectionHeader(p.section_title,
-                             {.description = p.searching ? nullptr : p.section_description});
+        facet::SectionHeader(trl(p.section_title),
+                             {.description = p.searching ? nullptr : tr(p.section_description)});
     }
 }
 
@@ -263,12 +265,19 @@ OpenRow& open_row() {
 bool begin_row(Page& p, const char* label, const RowSpec& spec_in) {
     OpenRow& row = open_row();
     row.description.clear();
-    if (spec_in.description != nullptr) row.description = spec_in.description;
-    if (spec_in.immediate) row.description += row.description.empty() ? kImmediateNote : std::string(" ") + kImmediateNote;
+    if (spec_in.description != nullptr) row.description = tr(spec_in.description);
+    if (spec_in.immediate) row.description += (row.description.empty() ? "" : " ") + std::string(tr(kImmediateNote));
     RowSpec spec = spec_in;
     spec.description = row.description.empty() ? nullptr : row.description.c_str();
+    std::string keywords = spec_in.keywords != nullptr ? spec_in.keywords : "";
+    if (i18n::current_language() != "en") {
+        // The English words keep finding a row, for someone following an English guide.
+        keywords.append(" ").append(label);
+        if (spec_in.description != nullptr) keywords.append(" ").append(spec_in.description);
+    }
+    label = trl(label);
     if (!facet::SettingsSearchMatch(label, {.description = spec.description,
-                                            .keywords = spec.keywords,
+                                            .keywords = keywords.c_str(),
                                             .section = p.category_title})) {
         return false;
     }
@@ -297,7 +306,7 @@ bool end_row() {
     bool pressed = false;
     if (row.reset && row.modified && !row.disabled) {
         ImGui::SameLine();
-        pressed = facet::IconButton("Reset to the default##row-reset", facet::Icon("reset"),
+        pressed = facet::IconButton(trl("Reset to the default##row-reset"), facet::Icon("reset"),
                                     {.size = facet::ControlSize::Small});
     }
     facet::EndSettingsRow();
@@ -311,7 +320,7 @@ bool end_row() {
         const float label_w = facet::MeasureText(facet::TextStyle::Body, row.label.c_str(), end).x;
         ImGui::SetCursorScreenPos(ImVec2(row_min.x + label_w, row_min.y));
         ImGui::Dummy(ImVec2(facet::Px(16.0F), facet::ControlHeight(facet::ControlSize::Inherit)));
-        facet::ItemTooltip("Changed from the default");
+        facet::ItemTooltip("%s", tr("Changed from the default"));
         ImGui::SetCursorScreenPos(ImVec2(resume.x, resume.y - ImGui::GetStyle().ItemSpacing.y));
         ImGui::Dummy(ImVec2(0.0F, 0.0F));
     }
@@ -325,7 +334,7 @@ bool block(Page& p, const char* label, const char* description, const char* keyw
         return true;
     }
     if (begin_row(p, label, {.description = description, .keywords = keywords})) {
-        const std::string button = std::string("Show in ") + p.category_title;
+        const std::string button = trf("Show in {category}", p.category_title) + "###show-in-category";
         if (fit_button(button.c_str())) p.open_category = static_cast<int>(p.category);
         end_row();
     }
@@ -355,11 +364,13 @@ bool number_row(Page& p, const char* label, int* value, int def, int min, int ma
                              .keywords = keywords,
                              .modified = *value != def,
                              .reset = true})) {
+        // Room for the number and its step buttons beside the unit, which is a long word in some languages.
+        const float unit_width = facet::MeasureText(facet::TextStyle::Body, tr(unit)).x / facet::Px(1.0F);
         written = facet::NumberInput("##value", value,
                                      {.min = static_cast<double>(min),
                                       .max = static_cast<double>(max),
-                                      .unit = unit,
-                                      .width = 180.0F});
+                                      .unit = tr(unit),
+                                      .width = cap(std::max(180.0F, 120.0F + unit_width))});
         if (end_row()) {
             *value = def;
             written = true;
@@ -372,6 +383,14 @@ float cap(float units) {
     return std::max(40.0F, std::min(units, facet::AvailableWidthUnits()));
 }
 
+float dropdown_width(std::span<const char* const> labels, float units) {
+    // A button with an icon is as wide as the label with the arrow of the dropdown.
+    for (const char* label : labels) {
+        units = std::max(units, fit_width(label, facet::ControlSize::Inherit, true) + facet::T().spacing.sm);
+    }
+    return cap(units);
+}
+
 void align_trailing(float total_units) {
     const float x = ImGui::GetContentRegionAvail().x - facet::Px(total_units);
     if (x > 0.0F) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + x);
@@ -379,8 +398,8 @@ void align_trailing(float total_units) {
 
 void ban_risk_banner(Page& p, const char* message) {
     if (p.searching) return;
-    if (facet::Banner("Ban risk##ban-risk", nullptr, message,
-                      {.tone = facet::Tone::Warning, .primaryAction = "Turn on safe mode"}) ==
+    if (facet::Banner(trl("Ban risk##ban-risk"), nullptr, message,
+                      {.tone = facet::Tone::Warning, .primaryAction = trl("Turn on safe mode")}) ==
         facet::BannerAction::Primary) {
         p.s.safe_mode = true;
         commit_now(p.state);

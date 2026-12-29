@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/cleaner/vdf_tree.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/fs.hpp"
 #include "platform/registry.hpp"
@@ -56,13 +57,32 @@ vdf::Node* walk_to_parent(vdf::Node& root, const std::wstring& path, std::wstrin
     }
 }
 
-bool execute_one(const PlanStep& step, std::wstring& err_out) {
+std::string to_utf8(std::wstring_view s) {
+    if (s.empty()) return {};
+    const int size = static_cast<int>(s.size());
+    const int n = ::WideCharToMultiByte(CP_UTF8, 0, s.data(), size, nullptr, 0, nullptr, nullptr);
+    std::string out(static_cast<std::size_t>(n > 0 ? n : 0), '\0');
+    if (n > 0) ::WideCharToMultiByte(CP_UTF8, 0, s.data(), size, out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+std::wstring to_wide(std::string_view s) {
+    if (s.empty()) return {};
+    const int size = static_cast<int>(s.size());
+    const int n = ::MultiByteToWideChar(CP_UTF8, 0, s.data(), size, nullptr, 0);
+    std::wstring out(static_cast<std::size_t>(n > 0 ? n : 0), L'\0');
+    if (n > 0) ::MultiByteToWideChar(CP_UTF8, 0, s.data(), size, out.data(), n);
+    return out;
+}
+
+// On failure err_out holds the English message, which the UI translates when it draws it.
+bool execute_one(const PlanStep& step, std::string& err_out) {
     const auto& op = step.op;
     switch (op.kind) {
         case OpKind::RemoveFile: {
             const fs::path p{op.target};
             if (!platform::delete_file_forced(p)) {
-                err_out = L"DeleteFile failed: " + p.wstring();
+                err_out = en("The file could not be deleted: {path}", to_utf8(op.target));
                 return false;
             }
             return true;
@@ -70,7 +90,7 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
         case OpKind::RemoveTree: {
             const fs::path p{op.target};
             if (!platform::delete_directory_recursive(p)) {
-                err_out = L"DeleteDirectory failed: " + p.wstring();
+                err_out = en("The folder could not be deleted: {path}", to_utf8(op.target));
                 return false;
             }
             return true;
@@ -78,11 +98,11 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
         case OpKind::RemoveRegistryValue: {
             ParsedRegPath rp;
             if (!parse_reg_path(op.target, rp)) {
-                err_out = L"Invalid registry path: " + op.target;
+                err_out = en("The registry path is not valid: {path}", to_utf8(op.target));
                 return false;
             }
             if (!platform::registry::delete_value(rp.root, rp.subkey, op.value_name)) {
-                err_out = L"DeleteRegistryValue failed: " + op.target + L" :: " + op.value_name;
+                err_out = en("The registry value could not be deleted: {path}", to_utf8(op.target + L"\\" + op.value_name));
                 return false;
             }
             return true;
@@ -90,11 +110,11 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
         case OpKind::RemoveRegistryKey: {
             ParsedRegPath rp;
             if (!parse_reg_path(op.target, rp)) {
-                err_out = L"Invalid registry path: " + op.target;
+                err_out = en("The registry path is not valid: {path}", to_utf8(op.target));
                 return false;
             }
             if (!platform::registry::delete_key_recursive(rp.root, rp.subkey)) {
-                err_out = L"DeleteRegistryKey failed: " + op.target;
+                err_out = en("The registry key could not be deleted: {path}", to_utf8(op.target));
                 return false;
             }
             return true;
@@ -102,11 +122,11 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
         case OpKind::WriteRegistryString: {
             ParsedRegPath rp;
             if (!parse_reg_path(op.target, rp)) {
-                err_out = L"Invalid registry path: " + op.target;
+                err_out = en("The registry path is not valid: {path}", to_utf8(op.target));
                 return false;
             }
             if (!platform::registry::write_string(rp.root, rp.subkey, op.value_name, op.payload)) {
-                err_out = L"WriteRegistryString failed: " + op.target + L" :: " + op.value_name;
+                err_out = en("The registry value could not be written: {path}", to_utf8(op.target + L"\\" + op.value_name));
                 return false;
             }
             return true;
@@ -115,11 +135,11 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
             const fs::path p{op.target};
             auto doc = vdf::load(p);
             if (!doc) {
-                err_out = L"VDF parse failed: " + p.wstring();
+                err_out = en("The file could not be read: {path}", to_utf8(op.target));
                 return false;
             }
             if (!doc->root || !doc->root->is_object()) {
-                err_out = L"VDF root is not an object: " + p.wstring();
+                err_out = en("The file could not be read: {path}", to_utf8(op.target));
                 return false;
             }
             std::wstring leaf;
@@ -127,7 +147,7 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
             if (parent == nullptr) return true;
             parent->remove(leaf);
             if (!vdf::save(*doc, p)) {
-                err_out = L"VDF save failed: " + p.wstring();
+                err_out = en("The file could not be saved: {path}", to_utf8(op.target));
                 return false;
             }
             return true;
@@ -136,11 +156,11 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
             const fs::path p{op.target};
             auto doc = vdf::load(p);
             if (!doc) {
-                err_out = L"VDF parse failed: " + p.wstring();
+                err_out = en("The file could not be read: {path}", to_utf8(op.target));
                 return false;
             }
             if (!doc->root || !doc->root->is_object()) {
-                err_out = L"VDF root is not an object: " + p.wstring();
+                err_out = en("The file could not be read: {path}", to_utf8(op.target));
                 return false;
             }
             std::wstring leaf;
@@ -152,13 +172,13 @@ bool execute_one(const PlanStep& step, std::wstring& err_out) {
             }
             parent->set(leaf, std::make_unique<vdf::Node>(op.payload));
             if (!vdf::save(*doc, p)) {
-                err_out = L"VDF save failed: " + p.wstring();
+                err_out = en("The file could not be saved: {path}", to_utf8(op.target));
                 return false;
             }
             return true;
         }
     }
-    err_out = L"Unknown OpKind";
+    err_out = "unknown step";  // i18n: not shown
     return false;
 }
 
@@ -170,13 +190,13 @@ CleanResult execute(const Plan& plan, const CleanOptions& opts) {
     int done = 0;
 
     for (const auto& step : plan.steps) {
-        std::wstring err;
+        std::string err;
         if (execute_one(step, err)) {
             ++result.succeeded;
             result.bytes_freed += step.op.size_bytes;
         } else {
             ++result.failed;
-            result.failure_messages.push_back(err);
+            result.failure_messages.push_back(to_wide(err));
             SAM_LOG_WARN("cleaner: FAIL [{}] {}", step.target_id,
                          fs::path{step.op.target}.string());
         }

@@ -6,7 +6,6 @@
 #include <chrono>
 #include <cstdint>
 #include <cstddef>
-#include <cstdio>
 #include <iterator>
 #include <mutex>
 #include <string>
@@ -15,6 +14,7 @@
 #include <vector>
 
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/sda/confirmation.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/screens/confirmations/view.hpp"
@@ -39,16 +39,16 @@ bool session_looks_unusable(const core::Account& a) {
 bool is_session_error(const std::string& err) {
     if (err.empty()) return false;
 
-    if (err.find("missing maFile data") != std::string::npos) return false;
-    if (err == "account has no active session") return true;
-    if (err == "http 401" || err == "http 403") return true;
-    if (err.find("session expired") != std::string::npos) return true;
+    if (err.find("missing maFile data") != std::string::npos) return false;  // i18n: not shown
+    if (err == "account has no active session") return true;  // i18n: not shown
+    if (err == "http 401" || err == "http 403") return true;  // i18n: not shown
+    if (err.find("session expired") != std::string::npos) return true;  // i18n: not shown
     if (err.find("needauth")        != std::string::npos) return true;
 
     std::string lower(err);
     std::transform(lower.begin(), lower.end(), lower.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (lower.find("oh nooooooes") != std::string::npos) return true;
+    if (lower.find("oh nooooooes") != std::string::npos) return true;  // i18n: not shown
 
     if (err == sda::kRespondSuccessFalse) return true;
 
@@ -56,9 +56,7 @@ bool is_session_error(const std::string& err) {
 }
 
 std::string rate_limited_text(std::int64_t cd) {
-    char buf[96];
-    std::snprintf(buf, sizeof(buf), "login rate-limited, try again in %lld s", static_cast<long long>(cd));
-    return buf;
+    return en_n("login rate-limited, try again in {n} s", "login rate-limited, try again in {n} s", cd);
 }
 
 void apply_refreshed_tokens(app::AppState& state, const core::Account& creds) {
@@ -160,13 +158,13 @@ void submit_single(app::AppState& state, const core::Account& a, const sda::Conf
                     err.clear();
                     ok = sda::respond_to_confirmation(cap_a, cap_c, allow, &err);
                 } else {
-                    err = "auto-relogin failed: " + relogin_err;
+                    err = en("auto-relogin failed: {error}", relogin_err);
                 }
             }
         }
         if (!ok) {
             std::lock_guard lk(g_mtx);
-            g_lists[cap_a.id].last_error = err.empty() ? std::string{"respond failed"} : err;
+            g_lists[cap_a.id].last_error = err.empty() ? std::string{N_("respond failed")} : err;
         }
     });
 }
@@ -187,13 +185,13 @@ void respond_bulk_now(app::AppState& state, core::Account& account, const std::v
                 err.clear();
                 ok = sda::respond_bulk(account, items, allow, &err);
             } else {
-                err = "auto-relogin failed: " + relogin_err;
+                err = en("auto-relogin failed: {error}", relogin_err);
             }
         }
     }
     if (!ok) {
         std::lock_guard lk(g_mtx);
-        g_lists[account.id].last_error = err.empty() ? std::string{"bulk respond failed"} : err;
+        g_lists[account.id].last_error = err.empty() ? std::string{N_("bulk respond failed")} : err;
     }
 }
 
@@ -215,7 +213,7 @@ void submit_account_refresh(app::AppState& state, const core::Account& seed) {
         std::lock_guard lk(g_mtx);
         auto& pl = g_lists[seed.id];
         pl.refreshing = false;
-        pl.last_error = "no stored password, open Add Account and run the full login";
+        pl.last_error = N_("no stored password, sign in with the password on Add account");
         return;
     }
 
@@ -251,7 +249,7 @@ void submit_account_refresh(app::AppState& state, const core::Account& seed) {
                     result = sda::fetch_confirmations(creds);
                 } else {
                     result.ok = false;
-                    result.error = "auto-relogin failed: " + relogin_err;
+                    result.error = en("auto-relogin failed: {error}", relogin_err);
                     result.items.clear();
                 }
             }
@@ -304,10 +302,8 @@ void submit_account_refresh(app::AppState& state, const core::Account& seed) {
                 const int now_count = state.pending_confirmations_count.load(std::memory_order_relaxed);
                 const int delta = now_count - baseline;
                 if (delta > 0 && state.settings.confirmations.toast_on_new_confirmations) {
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf), delta == 1 ? "%d new confirmation" : "%d new confirmations",
-                                  delta);
-                    kit::show_toast(state, buf, {.id = "conf-new-" + std::to_string(done_unix), .seconds = 6});
+                    kit::show_toast(state, trn("{n} new confirmation", "{n} new confirmations", delta),
+                                    {.id = "conf-new-" + std::to_string(done_unix), .seconds = 6});
                 }
                 state.conf_refresh_all_total.store(0, std::memory_order_relaxed);
             }

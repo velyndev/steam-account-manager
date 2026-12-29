@@ -7,6 +7,8 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::ui {
 
 std::string to_utf8(const std::wstring& w) {
@@ -42,13 +44,13 @@ std::string format_date(std::int64_t unix_seconds) {
 }
 
 std::string format_relative(std::int64_t unix_seconds) {
-    if (unix_seconds <= 0) return "never";
+    if (unix_seconds <= 0) return tr("never");
     const auto delta = now_seconds() - unix_seconds;
-    if (delta < 0)        return "in the future";
-    if (delta < 60)       return std::to_string(delta) + "s ago";
-    if (delta < 3600)     return std::to_string(delta / 60) + "m ago";
-    if (delta < 86400)    return std::to_string(delta / 3600) + "h ago";
-    if (delta < 86400*30) return std::to_string(delta / 86400) + "d ago";
+    if (delta < 0)        return tr("in the future");
+    if (delta < 60)       return trn("{n} s ago", "{n} s ago", delta);
+    if (delta < 3600)     return trn("{n} min ago", "{n} min ago", delta / 60);
+    if (delta < 86400)    return trn("{n} h ago", "{n} h ago", delta / 3600);
+    if (delta < 86400*30) return trn("{n} day ago", "{n} days ago", delta / 86400);
     return format_date(unix_seconds);
 }
 

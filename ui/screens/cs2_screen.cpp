@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include <imgui.h>
 
@@ -23,10 +23,12 @@
 #include <facet/widgets/overlays.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/registry.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
+#include "ui/kit/format.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/transient.hpp"
@@ -52,49 +54,51 @@ void center_next(float width) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + pad);
 }
 
-// "under a minute", "12 min", "2 h 5 min".
-std::string duration_text(std::int64_t seconds) {
-    if (seconds < 60) return "under a minute";
+// How long the session is up: "For less than a minute", "For 12 min", "For 2 h 5 min".
+std::string connected_text(std::int64_t seconds) {
     const std::int64_t minutes = seconds / 60;
-    char buf[48];
-    if (minutes < 60) {
-        std::snprintf(buf, sizeof(buf), "%lld min", static_cast<long long>(minutes));
-    } else {
-        std::snprintf(buf, sizeof(buf), "%lld h %lld min", static_cast<long long>(minutes / 60),
-                      static_cast<long long>(minutes % 60));
-    }
-    return buf;
+    if (minutes < 1) return tr("For less than a minute");
+    if (minutes < 60) return trf("For {minutes} min", minutes);
+    return trf("For {hours} h {minutes} min", minutes / 60, minutes % 60);
+}
+
+// The width in units of a closed "Details" link: its text and the arrow after it.
+float details_link_width() {
+    constexpr float kArrowUnits = 21.0F;
+    return facet::MeasureText(facet::TextStyle::Body, tr("Details")).x / facet::Px(1.0F) + kArrowUnits;
 }
 
 // The step of the connect the client's stage text belongs to (see Cs2GcClient::run).
 const char* connect_step_text(const Cs2ScreenState& s) {
-    if (s.has_snapshot) return "Step 3 of 3: loading the inventory";
-    if (s.status.starts_with("Connecting to CS2")) return "Step 2 of 3: starting the CS2 session";
-    if (s.status.starts_with("CS2 busy")) return "Step 1 of 3: CS2 is busy elsewhere, retrying";
-    return "Step 1 of 3: signing in to Steam";
+    if (s.has_snapshot) return tr("Step 3 of 3: loading the inventory");
+    if (s.status.starts_with(cs2::kStageStartingCs2)) return tr("Step 2 of 3: starting the CS2 session");
+    if (s.status.starts_with(cs2::kStageBusy)) return tr("Step 1 of 3: CS2 is busy elsewhere, retrying");
+    return tr("Step 1 of 3: signing in to Steam");
 }
 
-// What a failed connect means for the user, from the client's error text: a heading, one
-// plain sentence with the likely cause and what to do, and whether renewing the sign-in helps.
+// What a failed connect means for the user, from the client's error text (English in every
+// language): a heading as a widget label, one plain sentence with the likely cause and what to
+// do, and whether renewing the sign-in helps.
 struct FailureText {
     const char* title;
     const char* hint;
     bool token_problem;
 };
 FailureText describe_failure(const std::string& err) {
-    if (err.find("signed in elsewhere") != std::string::npos)
-        return {"The account is playing elsewhere",
-                "Steam or an hour booster is using this account's CS2 session. Stop it there, then try again.",
+    const auto says = [&err](std::string_view part) { return err.find(part) != std::string::npos; };
+    if (says("signed in elsewhere"))  // i18n: not shown
+        return {trl("The account is playing elsewhere"),
+                tr("Steam or an hour booster is using this account's CS2 session. Stop it there, then try again."),
                 false};
-    if (err.find("logon rejected") != std::string::npos || err.find("no refresh token") != std::string::npos)
-        return {"Steam did not accept the CS2 sign-in",
-                "The sign-in has probably expired. Renew it, then connect again.", true};
-    if (err.find("did not respond") != std::string::npos || err.find("timed out") != std::string::npos)
-        return {"CS2's servers did not answer",
-                "They are often slow or busy for a minute. Wait a moment, then try again.", false};
-    if (err.find("lost") != std::string::npos || err.find("dropped") != std::string::npos)
-        return {"The connection dropped", "Steam ended the session. Connect again to continue.", false};
-    return {"Could not connect to CS2", "Something went wrong while connecting. Try again in a moment.", false};
+    if (says("logon rejected") || says("no refresh token"))  // i18n: not shown
+        return {trl("Steam did not accept the CS2 sign-in"),
+                tr("The sign-in has probably expired. Renew it, then connect again."), true};
+    if (says("did not respond") || says("timed out"))  // i18n: not shown
+        return {trl("CS2's servers did not answer"),
+                tr("They are often slow or busy for a minute. Wait a moment, then try again."), false};
+    if (says("lost") || says("dropped"))
+        return {trl("The connection dropped"), tr("Steam ended the session. Connect again to continue."), false};
+    return {trl("Could not connect to CS2"), tr("Something went wrong while connecting. Try again in a moment."), false};
 }
 
 // Whether Steam on this PC is signed in to the account. Read at most once a second, since it
@@ -150,44 +154,44 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
     drop(t.metrics.controlHeight);
     (void)kit::account_picker("##cs2-account", state, &state.selected_account_id,
                               {.filter = &kit::has_steam_id,
-                               .placeholder = "Choose an account",
-                               .empty_text = "No account has a Steam ID yet. Refresh all accounts first.",
+                               .placeholder = tr("Choose an account"),
+                               .empty_text = tr("No account has a Steam ID yet. Refresh all accounts first."),
                                .width = picker_w});
     facet::EndStack();
 
     // The state column: a vertical stack of fixed width (pill over caption).
     facet::BeginStack("##conn-state", {.gap = facet::Gap::Tight, .width = state_col});
-    const char* detail = "";
-    std::string detail_buf;
+    std::string detail;
     if (s == nullptr) {
-        facet::StatusPill("No account", {.icon = facet::Icon("info")});
+        facet::StatusPill(trl("No account"), {.icon = facet::Icon("info")});
     } else {
         switch (s->phase) {
             case Cs2Phase::Idle:
-                facet::StatusPill("Not connected", {.icon = facet::Icon("info")});
-                detail = s->status == "Disconnected" ? "Disconnected" : "";
+                facet::StatusPill(trl("Not connected"), {.icon = facet::Icon("info")});
+                if (s->status == cs2::kStageDisconnected) detail = tr("Disconnected");
                 break;
             case Cs2Phase::Connecting:
-                facet::StatusPill("Connecting", {.tone = facet::Tone::Accent, .liveDot = true});
+                facet::StatusPill(trl("Connecting"), {.tone = facet::Tone::Accent, .liveDot = true});
                 detail = connect_step_text(*s);
                 break;
             case Cs2Phase::Connected:
-                facet::StatusPill("Connected", {.tone = facet::Tone::Success, .liveDot = true});
+                facet::StatusPill(trl("Connected"), {.tone = facet::Tone::Success, .liveDot = true});
                 if (cs2::batch_running(*s)) {
-                    detail_buf = "Moving items, " + std::to_string(cs2::ops_finished(*s)) + " of " +
-                                 std::to_string(s->ops.size()) + " done";
+                    detail = trf("Moving items: {count} of {total} done", kit::format_count(cs2::ops_finished(*s)),
+                                 kit::format_count(static_cast<std::int64_t>(s->ops.size())));
                 } else {
-                    detail_buf = "For " + duration_text(now_seconds() - s->connected_since);
+                    detail = connected_text(now_seconds() - s->connected_since);
                 }
-                detail = detail_buf.c_str();
                 break;
             case Cs2Phase::Failed:
-                facet::StatusPill("Connection failed", {.tone = facet::Tone::Destructive, .icon = facet::Icon("error")});
+                facet::StatusPill(trl("Connection failed"), {.tone = facet::Tone::Destructive, .icon = facet::Icon("error")});
                 break;
         }
     }
-    // A caption line is always there, so the column keeps its height.
-    cs2::note("%s", detail[0] != '\0' ? detail : " ");
+    // A caption line is always there, so the column keeps its height; one too long for the column
+    // is cut, with the whole text as its tooltip.
+    facet::TruncatedText(detail.empty() ? " " : detail.c_str(),
+                         {.style = facet::TextStyle::Footnote, .secondary = true, .width = state_col});
     facet::EndStack();
 
     // On one row the buttons sit in a column cell moved down like the picker, side by side; in a
@@ -200,13 +204,13 @@ void connection_card(app::AppState& state, core::Account* acct, Cs2ScreenState* 
             x1 = ImGui::GetItemRectMax().x;
         };
         if (s != nullptr && s->phase == Cs2Phase::Connecting) {
-            if (facet::Button("Cancel connecting")) cs2::disconnect(*s);
+            if (facet::Button(trl("Cancel connecting"))) cs2::disconnect(*s);
             track();
         } else if (s != nullptr && s->phase == Cs2Phase::Connected) {
-            if (facet::Button("Refresh", {.icon = facet::Icon("refresh")})) cs2::refresh(*s);
+            if (facet::Button(trl("Refresh"), {.icon = facet::Icon("refresh")})) cs2::refresh(*s);
             track();
             ImGui::SameLine(0.0F, facet::Px(t.spacing.lg));
-            if (facet::Button("Disconnect", {.icon = facet::Icon("close")})) cs2::disconnect(*s);
+            if (facet::Button(trl("Disconnect"), {.icon = facet::Icon("close")})) cs2::disconnect(*s);
             track();
         } else {
             ImGui::Dummy(ImVec2(0.0F, facet::Px(t.metrics.controlHeight)));
@@ -236,36 +240,36 @@ bool draw_gate(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
     const TokenState token = cs2::token_state(acct, now_seconds());
     if (token == TokenState::Ready || s.phase != Cs2Phase::Idle) return false;
 
-    const char* title = "Set up the CS2 sign-in";
+    const char* title = trl("Set up CS2 sign-in");
     const char* message =
-        "CS2 needs its own sign-in for this account. The app signs in once with the stored password and "
-        "fills in the Steam Guard code from the authenticator.";
+        tr("CS2 needs its own sign-in for this account. The app signs in once with the stored password and "
+           "fills in the Steam Guard code from the authenticator.");
     if (token == TokenState::Expired) {
-        title = "The CS2 sign-in has expired";
-        message = "Renew it once with the stored password. The Steam Guard code is filled in from the authenticator.";
+        title = trl("The CS2 sign-in has expired");
+        message = tr("Renew it once with the stored password. The Steam Guard code is filled in from the authenticator.");
     } else if (token == TokenState::Revoked) {
-        title = "The CS2 sign-in no longer works";
-        message = "Steam stopped accepting it. Renew it once with the stored password.";
+        title = trl("The CS2 sign-in no longer works");
+        message = tr("Steam stopped accepting it. Renew it once with the stored password.");
     }
     if (acct.password.empty() || token == TokenState::NoPassword) {
         center_next(kBlockWidth);
-        if (kit::empty_state("CS2 sign-in needs the password",
-                             {.message = "This account has no stored password, so the app cannot sign it in to CS2. "
-                                         "Add the account again with a full login.",
+        if (kit::empty_state(trl("CS2 sign-in needs the password"),
+                             {.message = tr("This account has no stored password, so the app cannot sign it in to CS2. "
+                                            "Add the account again with its password."),
                               .icon = icons::token,
-                              .action_label = "Show on Accounts",
+                              .action_label = trl("Show on Accounts"),
                               .width = kBlockWidth}))
             kit::open_account(state, acct.id);
         return true;
     }
-    const char* action = token == TokenState::NeedsSetup ? "Set up CS2 sign-in" : "Renew CS2 sign-in";
+    const char* action = token == TokenState::NeedsSetup ? trl("Set up CS2 sign-in") : trl("Renew CS2 sign-in");
     center_next(kBlockWidth);
     if (s.acquiring) {
-        (void)kit::empty_state(title, {.message = "Signing in to Steam. This takes a few seconds.",
+        (void)kit::empty_state(title, {.message = tr("Signing in to Steam. This takes a few seconds."),
                                        .icon = icons::token,
                                        .width = kBlockWidth});
         center_next(16.0F);
-        facet::Spinner("Signing in", {.tone = facet::Tone::Accent});
+        facet::Spinner(trl("Signing in"), {.tone = facet::Tone::Accent});
     } else if (kit::empty_state(title, {.message = message,
                                         .icon = icons::token,
                                         .action_label = action,
@@ -274,14 +278,14 @@ bool draw_gate(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
     }
     if (!s.signin_error.empty()) {
         center_next(kBlockWidth);
-        (void)facet::InlineAlert("The sign-in did not work", nullptr,
-                                 "Check that the stored password and the authenticator still belong to this "
-                                 "account, then try again.",
+        (void)facet::InlineAlert(trl("The sign-in did not work"), nullptr,
+                                 tr("Check that the stored password and the authenticator still belong to this "
+                                    "account, then try again."),
                                  {.tone = facet::Tone::Destructive, .width = kBlockWidth});
-        center_next(s.details_open ? kBlockWidth : 64.0F);
+        center_next(s.details_open ? kBlockWidth : details_link_width());
         ImGui::BeginGroup();
-        if (facet::BeginDisclosure("Details###signin-details", &s.details_open, {.style = facet::DisclosureStyle::Link})) {
-            cs2::note_wrapped("%s", s.signin_error.c_str());
+        if (facet::BeginDisclosure(trl("Details###signin-details"), &s.details_open, {.style = facet::DisclosureStyle::Link})) {
+            cs2::note_wrapped(tr_msg(s.signin_error));
             facet::EndDisclosure();
         }
         ImGui::EndGroup();
@@ -293,18 +297,18 @@ bool draw_gate(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
 // warning about this PC's Steam goes under it, so the heading never moves.
 void draw_not_connected(app::AppState& state, core::Account& acct) {
     center_next(kBlockWidth);
-    if (kit::empty_state("Not connected to CS2",
-                         {.message = "Connecting signs this account in to CS2 from this app. If it is in a match "
-                                     "right now it leaves that match, and an account connected here before is "
-                                     "disconnected.",
+    if (kit::empty_state(trl("Not connected to CS2"),
+                         {.message = tr("Connecting signs this account in to CS2 from this app. If it is in a match "
+                                        "right now it leaves that match, and an account connected here before is "
+                                        "disconnected."),
                           .icon = icons::crosshair,
-                          .action_label = "Connect to CS2",
+                          .action_label = trl("Connect to CS2"),
                           .width = kBlockWidth}))
         cs2::connect(state, acct);
     if (is_active_steam_user(acct)) {
         center_next(kBlockWidth);
-        (void)facet::InlineAlert("Steam on this PC is signed in to this account", nullptr,
-                                 "If CS2 is running here, connecting ends that game.",
+        (void)facet::InlineAlert(trl("Steam on this PC is signed in to this account"), nullptr,
+                                 tr("If CS2 is running here, connecting ends that game."),
                                  {.tone = facet::Tone::Warning, .width = kBlockWidth});
     }
 }
@@ -316,7 +320,7 @@ void draw_failed(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
     center_next(kBlockWidth);
     if (kit::empty_state(f.title, {.message = f.hint,
                                    .icon = facet::Icon("error"),
-                                   .action_label = "Try again",
+                                   .action_label = trl("Try again"),
                                    .action_icon = facet::Icon("refresh"),
                                    .tone = facet::Tone::Destructive,
                                    .width = kBlockWidth}))
@@ -324,17 +328,17 @@ void draw_failed(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
     if (f.token_problem && !acct.password.empty()) {
         center_next(kBlockWidth);
         facet::BeginStack("##renew", {.align = facet::LayoutAlign::Center, .width = kBlockWidth});
-        if (facet::Button("Renew CS2 sign-in", {.variant = facet::ButtonVariant::Plain, .loading = s.acquiring})) {
+        if (facet::Button(trl("Renew CS2 sign-in"), {.variant = facet::ButtonVariant::Plain, .loading = s.acquiring})) {
             cs2::disconnect(s);
             s.connection_error.clear();
             cs2::start_signin(state, acct);
         }
         facet::EndStack();
     }
-    center_next(s.details_open ? kBlockWidth : 64.0F);
+    center_next(s.details_open ? kBlockWidth : details_link_width());
     ImGui::BeginGroup();
-    if (facet::BeginDisclosure("Details###failure-details", &s.details_open, {.style = facet::DisclosureStyle::Link})) {
-        cs2::note_wrapped("%s", s.connection_error.c_str());
+    if (facet::BeginDisclosure(trl("Details###failure-details"), &s.details_open, {.style = facet::DisclosureStyle::Link})) {
+        cs2::note_wrapped(tr_msg(s.connection_error));
         facet::EndDisclosure();
     }
     ImGui::EndGroup();
@@ -342,7 +346,7 @@ void draw_failed(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
 
 struct TabDef {
     int id;
-    const char* label;
+    const char* label;  // as a widget label
 };
 
 // Tabs in the order of how often each is the reason for a visit: the weekly state first, then
@@ -352,9 +356,9 @@ void draw_tabs(app::AppState& state, core::Account& acct, Cs2ScreenState& s) {
     TabDef defs[3];
     facet::ChoiceItem tabs[3];
     int n = 0;
-    defs[n++] = {0, "Overview"};
-    if (gc.show_inventory) defs[n++] = {1, "Inventory"};
-    if (gc.show_storage_units) defs[n++] = {2, "Storage units"};
+    defs[n++] = {0, trl("Overview")};
+    if (gc.show_inventory) defs[n++] = {1, trl("Inventory")};
+    if (gc.show_storage_units) defs[n++] = {2, trl("Storage units")};
     for (int i = 0; i < n; ++i) tabs[i] = {.label = defs[i].label};
     int current = 0;
     for (int i = 0; i < n; ++i)
@@ -395,8 +399,9 @@ void discard_cs2_client(app::AppState& state) {
 void draw_cs2(app::AppState& state) {
     kit::PageScope page("cs2", {.scroll = false});
     {
-        kit::PageHeaderScope header("CS2", {.context = "Weekly drop, inventory and storage units of one account"});
-        if (facet::Button("Find items on every account", {.icon = facet::Icon("search")})) {
+        kit::PageHeaderScope header(kit::screen_title(app::Screen::Cs2),
+                                    {.context = tr("Weekly drop, inventory and storage units of one account")});
+        if (facet::Button(trl("Find items on every account"), {.icon = facet::Icon("search")})) {
             inventory::InventoryState& inv = inventory::inventory_state();
             inv.game = 730;
             inv.view = 0;
@@ -422,9 +427,9 @@ void draw_cs2(app::AppState& state) {
     if (acct == nullptr) {
         discard_cs2_client(state);
         center_next(kBlockWidth);
-        (void)kit::empty_state("Choose an account",
-                               {.message = "Pick an account in the card above to see its weekly drop and mission, "
-                                           "its inventory and its storage units.",
+        (void)kit::empty_state(trl("Choose an account"),
+                               {.message = tr("Pick an account in the card above to see its weekly drop and mission, "
+                                              "its inventory and its storage units."),
                                 .icon = icons::crosshair,
                                 .width = kBlockWidth});
         return;
@@ -432,11 +437,11 @@ void draw_cs2(app::AppState& state) {
     if (acct->steam_id_64 == 0) {
         discard_cs2_client(state);
         center_next(kBlockWidth);
-        if (kit::empty_state("This account has no Steam ID yet",
-                             {.message = "Refresh it on the Accounts screen so the app learns its Steam ID, then come "
-                                         "back to connect.",
+        if (kit::empty_state(trl("This account has no Steam ID yet"),
+                             {.message = tr("Refresh it on the Accounts screen so the app learns its Steam ID, then come "
+                                            "back to connect."),
                               .icon = icons::crosshair,
-                              .action_label = "Show on Accounts",
+                              .action_label = trl("Show on Accounts"),
                               .width = kBlockWidth}))
             kit::open_account(state, acct->id);
         return;

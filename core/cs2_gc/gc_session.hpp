@@ -80,7 +80,7 @@ struct RecurringMission {
 // belongs to an older period, i.e. nothing earned yet this week).
 struct MissionInfo {
     bool valid = false;
-    std::string name;          // e.g. "Competitive - Train - Round Wins"
+    std::string name;          // e.g. "Round wins in Competitive, Train"
     std::uint32_t progress = 0;
     std::uint32_t target = 0;   // rounds/kills to finish (the last point tier)
     std::uint32_t xp = 0;       // total XP across tiers

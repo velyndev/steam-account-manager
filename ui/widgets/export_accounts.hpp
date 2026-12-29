@@ -43,7 +43,8 @@ bool working();
 bool finished();
 // The dialog as it looks while the worker encrypts, and once it is done (no file is written).
 void show_working();
-void show_done(const std::filesystem::path& saved, int written, int failed, std::vector<std::string> problems);
+void show_done(const std::filesystem::path& saved, int written, int failed, std::string failed_login = {},
+               std::string problem = {});
 }  // namespace export_capture
 #endif
 

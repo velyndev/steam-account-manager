@@ -35,7 +35,7 @@ struct VaultWork {
     core::Vault vault;              // Opened: the vault as loaded, empty for a new one
     crypto::SecureString password;  // Opened: the master password that opens it
     bool from_cache = false;        // the password came from the remembered-password cache
-    std::string cache_note;         // from_cache and not Opened: one sentence for the user
+    std::string cache_note;         // from_cache and not Opened: one English sentence for the user (tr_msg)
 };
 
 // The slow halves. They read and write files and derive the key, and touch no app state, so
@@ -52,11 +52,11 @@ VaultWork create_vault_work(const std::filesystem::path& vault_file, const std::
 // state throws.
 // The active vault was opened.
 void adopt_opened_vault(app::AppState& state, VaultWork&& work);
-// The file of the active vault id was created: also registers it under `name` ("My Vault" when
+// The file of the active vault id was created: also registers it under `name` ("My vault" when
 // empty) when the registry has no entry for it yet.
 void adopt_first_vault(app::AppState& state, const std::string& name, VaultWork&& work);
 // The file of the new vault `id` was created: makes it active and registers it under `name`
-// ("New Vault" when empty) and `color`.
+// ("New vault" when empty) and `color`.
 void adopt_new_vault(app::AppState& state, const std::string& id, const std::string& name, std::uint32_t color,
                      VaultWork&& work);
 
@@ -92,7 +92,7 @@ bool create_active_vault(app::AppState& state, const std::string& name, const st
                          std::string& err);
 
 // Creates a vault in a new folder with a new id, makes it active, registers it under `name`
-// ("New Vault" when empty) and `color`, writes the remembered-password cache when the setting
+// ("New vault" when empty) and `color`, writes the remembered-password cache when the setting
 // is on, and enters the session. The body of screens::create_and_open_vault, unchanged.
 bool create_separate_vault(app::AppState& state, const std::string& name, std::uint32_t color,
                            const std::string& password, std::string& err);

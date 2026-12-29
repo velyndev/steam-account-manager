@@ -7,6 +7,7 @@
 #include <sstream>
 #include <system_error>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/registry.hpp"
 
@@ -77,7 +78,7 @@ void copy_tree(const fs::path& src, const fs::path& dst, CopyStats& st) {
         const fs::path rel = fs::relative(it->path(), src, item_ec);
         if (item_ec || rel.empty()) {
             ++st.errors;
-            if (st.first_error.empty()) st.first_error = "could not resolve relative path";
+            if (st.first_error.empty()) st.first_error = en("The path of a file could not be read.");
             continue;
         }
         const fs::path target = dst / rel;
@@ -161,19 +162,19 @@ DeployResult deploy_video_config(std::uint64_t steam_id_64,
     DeployResult out;
 
     if (steam_id_64 == 0) {
-        out.message = "account has no resolved SteamID";
+        out.message = en("This account has no Steam ID yet. Refresh it first.");
         return out;
     }
 
     std::error_code ec;
     if (!fs::exists(template_path, ec)) {
-        out.message = "no video config selected";
+        out.message = en("No CS2 video.txt is chosen in Settings.");
         return out;
     }
 
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return out;
     }
 
@@ -184,7 +185,7 @@ DeployResult deploy_video_config(std::uint64_t steam_id_64,
 
     fs::create_directories(target.parent_path(), ec);
     if (ec) {
-        out.message = "could not create cfg folder: " + ec.message();
+        out.message = en("The folder could not be created: {error}", ec.message());
         return out;
     }
 
@@ -193,19 +194,19 @@ DeployResult deploy_video_config(std::uint64_t steam_id_64,
         bak += L".bak." + timestamp_suffix();
         fs::copy_file(target, bak, fs::copy_options::overwrite_existing, ec);
         if (ec) {
-            out.message = "backup of existing cs2_video.txt failed: " + ec.message();
+            out.message = en("The backup of {file} failed: {error}", "cs2_video.txt", ec.message());
             return out;
         }
     }
 
     fs::copy_file(template_path, target, fs::copy_options::overwrite_existing, ec);
     if (ec) {
-        out.message = "copy failed: " + ec.message();
+        out.message = en("The files could not be copied: {error}", ec.message());
         return out;
     }
 
     out.ok = true;
-    out.message = "Video config applied";
+    out.message = "Video config applied";  // i18n: not shown
     SAM_LOG_INFO("cs2 video config: applied to userdata/{}/730/local/cfg/cs2_video.txt",
                  account_id);
     return out;
@@ -216,19 +217,19 @@ DeployResult deploy_730_folder(std::uint64_t steam_id_64,
     DeployResult out;
 
     if (steam_id_64 == 0) {
-        out.message = "account has no resolved SteamID";
+        out.message = en("This account has no Steam ID yet. Refresh it first.");
         return out;
     }
 
     std::error_code ec;
     if (!fs::is_directory(template_dir, ec)) {
-        out.message = "no 730 folder selected";
+        out.message = en("No CS2 730 folder is chosen in Settings.");
         return out;
     }
 
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return out;
     }
 
@@ -237,13 +238,13 @@ DeployResult deploy_730_folder(std::uint64_t steam_id_64,
     out.target = dst_root;
 
     if (paths_overlap(template_dir, dst_root)) {
-        out.message = "source folder overlaps the destination";
+        out.message = en("The chosen folder and the account's own folder overlap.");
         return out;
     }
 
     fs::create_directories(dst_root, ec);
     if (ec) {
-        out.message = "could not create 730 folder: " + ec.message();
+        out.message = en("The folder could not be created: {error}", ec.message());
         return out;
     }
 
@@ -251,15 +252,15 @@ DeployResult deploy_730_folder(std::uint64_t steam_id_64,
     copy_tree(template_dir, dst_root, st);
 
     if (st.files_copied == 0) {
-        out.message = st.errors > 0 ? ("730 copy failed: " + st.first_error)
-                                    : "730 folder is empty; nothing to copy";
+        out.message = st.errors > 0 ? en("The files could not be copied: {error}", st.first_error)
+                                    : en("The folder is empty.");
         return out;
     }
 
     out.ok = true;
     out.message = st.errors == 0
-        ? ("CS2 730 folder applied (" + std::to_string(st.files_copied) + " files)")
-        : ("CS2 730 folder applied (" + std::to_string(st.files_copied) + " files, " +
+        ? ("CS2 730 folder applied (" + std::to_string(st.files_copied) + " files)")  // i18n: not shown
+        : ("CS2 730 folder applied (" + std::to_string(st.files_copied) + " files, " +  // i18n: not shown
            std::to_string(st.errors) + " skipped)");
     SAM_LOG_INFO("cs2 730 folder: copied {} files, {} dirs, {} errors -> userdata/{}/730",
                  st.files_copied, st.dirs_made, st.errors, account_id);
@@ -272,12 +273,12 @@ DeployResult import_730_template(const fs::path& src, const fs::path& dst) {
 
     std::error_code ec;
     if (!fs::is_directory(src, ec)) {
-        out.message = "not a folder";
+        out.message = en("The folder does not exist.");
         return out;
     }
 
     if (paths_overlap(src, dst)) {
-        out.message = "source folder overlaps the snapshot location";
+        out.message = en("The folder overlaps the app's data folder. Choose another one.");
         return out;
     }
 
@@ -285,7 +286,7 @@ DeployResult import_730_template(const fs::path& src, const fs::path& dst) {
     ec.clear();
     fs::create_directories(dst, ec);
     if (ec) {
-        out.message = "could not create snapshot folder: " + ec.message();
+        out.message = en("The folder could not be created: {error}", ec.message());
         return out;
     }
 
@@ -293,8 +294,8 @@ DeployResult import_730_template(const fs::path& src, const fs::path& dst) {
     copy_tree(src, dst, st);
 
     if (st.files_copied == 0) {
-        out.message = st.errors > 0 ? ("import failed: " + st.first_error)
-                                    : "folder is empty; nothing imported";
+        out.message = st.errors > 0 ? en("The files could not be copied: {error}", st.first_error)
+                                    : en("The folder is empty.");
         return out;
     }
 
@@ -311,12 +312,12 @@ DeployResult import_userdata_template(const fs::path& src, const fs::path& dst) 
 
     std::error_code ec;
     if (!fs::is_directory(src, ec)) {
-        out.message = "not a folder";
+        out.message = en("The folder does not exist.");
         return out;
     }
 
     if (paths_overlap(src, dst)) {
-        out.message = "source folder overlaps the snapshot location";
+        out.message = en("The folder overlaps the app's data folder. Choose another one.");
         return out;
     }
 
@@ -324,7 +325,7 @@ DeployResult import_userdata_template(const fs::path& src, const fs::path& dst) 
     ec.clear();
     fs::create_directories(dst, ec);
     if (ec) {
-        out.message = "could not create snapshot folder: " + ec.message();
+        out.message = en("The folder could not be created: {error}", ec.message());
         return out;
     }
 
@@ -334,8 +335,8 @@ DeployResult import_userdata_template(const fs::path& src, const fs::path& dst) 
 
     if (st.files_copied == 0) {
         out.message = st.errors > 0
-            ? ("import failed: " + st.first_error)
-            : "no game folders found in that userdata folder";
+            ? en("The files could not be copied: {error}", st.first_error)
+            : en("The folder holds no game folders.");
         return out;
     }
 
@@ -352,19 +353,19 @@ DeployResult deploy_userdata_folder(std::uint64_t steam_id_64,
     DeployResult out;
 
     if (steam_id_64 == 0) {
-        out.message = "account has no resolved SteamID";
+        out.message = en("This account has no Steam ID yet. Refresh it first.");
         return out;
     }
 
     std::error_code ec;
     if (!fs::is_directory(template_dir, ec)) {
-        out.message = "no userdata folder selected";
+        out.message = en("No userdata folder is chosen in Settings.");
         return out;
     }
 
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return out;
     }
 
@@ -373,13 +374,13 @@ DeployResult deploy_userdata_folder(std::uint64_t steam_id_64,
     out.target = dst_root;
 
     if (paths_overlap(template_dir, dst_root)) {
-        out.message = "source folder overlaps the destination";
+        out.message = en("The chosen folder and the account's own folder overlap.");
         return out;
     }
 
     fs::create_directories(dst_root, ec);
     if (ec) {
-        out.message = "could not create userdata folder: " + ec.message();
+        out.message = en("The folder could not be created: {error}", ec.message());
         return out;
     }
 
@@ -388,14 +389,14 @@ DeployResult deploy_userdata_folder(std::uint64_t steam_id_64,
     copy_appid_folders(template_dir, dst_root, st, appids);
 
     if (st.files_copied == 0) {
-        out.message = st.errors > 0 ? ("userdata copy failed: " + st.first_error)
-                                    : "no game folders to copy";
+        out.message = st.errors > 0 ? en("The files could not be copied: {error}", st.first_error)
+                                    : en("The folder holds no game folders.");
         return out;
     }
 
     out.ok = true;
-    out.message = "Game folders applied (" + std::to_string(st.files_copied) +
-                  " files across " + std::to_string(appids.size()) + " games)";
+    out.message = "Game folders applied (" + std::to_string(st.files_copied) +  // i18n: not shown
+                  " files across " + std::to_string(appids.size()) + " games)";  // i18n: not shown
     if (st.errors > 0) {
         out.message += " (" + std::to_string(st.errors) + " skipped)";
     }

@@ -13,6 +13,7 @@
 #include <mbedtls/ssl.h>
 #include <psa/crypto.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::mail {
@@ -48,12 +49,12 @@ std::wstring widen(const std::string& s) {
 // The chain the server sent, checked by Windows for a trusted root, validity and the host name.
 bool windows_trusts(const mbedtls_x509_crt* chain, const std::string& host, std::string* error) {
     if (chain == nullptr) {
-        *error = "The server sent no certificate.";
+        *error = en("The server sent no certificate.");
         return false;
     }
     HCERTSTORE store = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, nullptr);
     if (store == nullptr) {
-        *error = "Windows could not check the server certificate.";
+        *error = en("Windows could not check the server's certificate.");
         return false;
     }
     PCCERT_CONTEXT leaf = nullptr;
@@ -88,24 +89,24 @@ bool windows_trusts(const mbedtls_x509_crt* chain, const std::string& host, std:
                 switch (static_cast<HRESULT>(status.dwError)) {
                     case S_OK: trusted = true; break;
                     case CERT_E_CN_NO_MATCH:
-                        *error = "The server's certificate is for another name than " + host + ".";
+                        *error = en("The server's certificate is for another name than {host}.", host);
                         break;
-                    case CERT_E_EXPIRED: *error = "The server's certificate has expired."; break;
+                    case CERT_E_EXPIRED: *error = en("The server's certificate has expired."); break;
                     case CERT_E_UNTRUSTEDROOT:
-                        *error = "Windows does not trust the server's certificate.";
+                        *error = en("Windows does not trust the server's certificate.");
                         break;
-                    default: *error = "Windows did not accept the server's certificate."; break;
+                    default: *error = en("Windows did not accept the server's certificate."); break;
                 }
             } else {
-                *error = "Windows could not check the server certificate.";
+                *error = en("Windows could not check the server's certificate.");
             }
             CertFreeCertificateChain(ctx);
         } else {
-            *error = "Windows could not build the server's certificate chain.";
+            *error = en("Windows could not check the server's certificate.");
         }
         CertFreeCertificateContext(leaf);
     } else {
-        *error = "The server's certificate could not be read.";
+        *error = en("The server's certificate could not be read.");
     }
     CertCloseStore(store, 0);
     return trusted;
@@ -149,7 +150,7 @@ bool TlsConnection::connect(const std::string& host, int port, int read_timeout_
     std::lock_guard lk(tls_lock());
     impl_.reset();
     if (!psa_ready()) {
-        *error = "The TLS library could not start.";
+        *error = en("The secure connection could not be set up.");
         return false;
     }
     auto impl = std::make_unique<Impl>();
@@ -157,20 +158,21 @@ bool TlsConnection::connect(const std::string& host, int port, int read_timeout_
     int rc = mbedtls_ctr_drbg_seed(&impl->drbg, mbedtls_entropy_func, &impl->entropy,
                                    reinterpret_cast<const unsigned char*>(pers), std::char_traits<char>::length(pers));
     if (rc != 0) {
-        *error = "The TLS library could not start: " + mbedtls_text(rc);
+        *error = en("The secure connection could not be set up: {error}", mbedtls_text(rc));
         return false;
     }
     const std::string port_text = std::to_string(port);
     rc = mbedtls_net_connect(&impl->net, host.c_str(), port_text.c_str(), MBEDTLS_NET_PROTO_TCP);
     if (rc != 0) {
-        *error = rc == MBEDTLS_ERR_NET_UNKNOWN_HOST ? "The server " + host + " was not found."
-                                                    : "Could not connect to " + host + ":" + port_text + ".";
+        *error = rc == MBEDTLS_ERR_NET_UNKNOWN_HOST ? en("The server {host} was not found.", host)
+                                                    : en("The server {host} did not accept a connection on port {port}.",
+                                                         host, port_text);
         return false;
     }
     rc = mbedtls_ssl_config_defaults(&impl->conf, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM,
                                      MBEDTLS_SSL_PRESET_DEFAULT);
     if (rc != 0) {
-        *error = "TLS setup failed: " + mbedtls_text(rc);
+        *error = en("The secure connection could not be set up: {error}", mbedtls_text(rc));
         return false;
     }
     // Trust is decided by Windows once the handshake has the chain (see the header).
@@ -180,7 +182,7 @@ bool TlsConnection::connect(const std::string& host, int port, int read_timeout_
     rc = mbedtls_ssl_setup(&impl->ssl, &impl->conf);
     if (rc == 0) rc = mbedtls_ssl_set_hostname(&impl->ssl, host.c_str());
     if (rc != 0) {
-        *error = "TLS setup failed: " + mbedtls_text(rc);
+        *error = en("The secure connection could not be set up: {error}", mbedtls_text(rc));
         return false;
     }
     mbedtls_ssl_set_bio(&impl->ssl, &impl->net, mbedtls_net_send, nullptr, mbedtls_net_recv_timeout);
@@ -188,9 +190,10 @@ bool TlsConnection::connect(const std::string& host, int port, int read_timeout_
     while ((rc = mbedtls_ssl_handshake(&impl->ssl)) != 0) {
         if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
         SAM_LOG_WARN("mail: TLS handshake with {} failed: {}", host, mbedtls_text(rc));
-        *error = rc == MBEDTLS_ERR_SSL_TIMEOUT ? "The server did not answer the TLS handshake in time."
-                                               : "The TLS handshake with " + host + " failed (" + mbedtls_text(rc) +
-                                                     "). Check the server name and port.";
+        *error = rc == MBEDTLS_ERR_SSL_TIMEOUT ? en("The server did not answer in time.")
+                                               : en("The secure connection to {host} failed ({error}). Check the server "
+                                                    "name and the port.",
+                                                    host, mbedtls_text(rc));
         return false;
     }
     if (!windows_trusts(mbedtls_ssl_get_peer_cert(&impl->ssl), host, error)) {
@@ -205,14 +208,14 @@ bool TlsConnection::connect(const std::string& host, int port, int read_timeout_
 bool TlsConnection::write_all(std::string_view data, std::string* error) {
     std::lock_guard lk(tls_lock());
     if (!impl_ || !impl_->open) {
-        if (error != nullptr) *error = "Not connected.";
+        if (error != nullptr) *error = en("The mailbox is not connected.");
         return false;
     }
     while (!data.empty()) {
         const int rc = mbedtls_ssl_write(&impl_->ssl, reinterpret_cast<const unsigned char*>(data.data()), data.size());
         if (rc == MBEDTLS_ERR_SSL_WANT_READ || rc == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
         if (rc <= 0) {
-            if (error != nullptr) *error = "The connection broke: " + mbedtls_text(rc);
+            if (error != nullptr) *error = en("The connection broke: {error}", mbedtls_text(rc));
             impl_->open = false;
             return false;
         }
@@ -224,7 +227,7 @@ bool TlsConnection::write_all(std::string_view data, std::string* error) {
 int TlsConnection::read_some(char* buffer, std::size_t size, std::string* error) {
     std::lock_guard lk(tls_lock());
     if (!impl_ || !impl_->open) {
-        if (error != nullptr) *error = "Not connected.";
+        if (error != nullptr) *error = en("The mailbox is not connected.");
         return -1;
     }
     for (;;) {
@@ -238,8 +241,8 @@ int TlsConnection::read_some(char* buffer, std::size_t size, std::string* error)
             return 0;
         }
         if (error != nullptr) {
-            *error = rc == MBEDTLS_ERR_SSL_TIMEOUT ? "The server did not answer in time."
-                                                   : "The connection broke: " + mbedtls_text(rc);
+            *error = rc == MBEDTLS_ERR_SSL_TIMEOUT ? en("The server did not answer in time.")
+                                                   : en("The connection broke: {error}", mbedtls_text(rc));
         }
         if (rc != MBEDTLS_ERR_SSL_TIMEOUT) impl_->open = false;
         return -1;

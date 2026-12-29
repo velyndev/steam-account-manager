@@ -2,6 +2,7 @@
 // passphrase, review the accounts in it, and see what was imported. All on the page, in the same
 // flow shell as the other methods.
 
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -23,9 +24,9 @@
 
 #include "app/app_state.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "platform/file_dialog.hpp"
 #include "ui/kit/feedback.hpp"
-#include "ui/kit/format.hpp"
 #include "ui/screens/add_account/bulk.hpp"
 #include "ui/screens/add_account_detail.hpp"
 #include "ui/util.hpp"
@@ -39,11 +40,11 @@ namespace sam::ui::screens::add_account_detail {
 
 namespace {
 
-constexpr const char* kSteps[] = {"Choose a bundle", "Unlock", "Review", "Done"};
+constexpr const char* kSteps[] = {N_("Choose a bundle"), N_("Unlock"), N_("Review"), N_("Done")};
 
 struct BundleFlow {
     std::string path;
-    std::string path_error;
+    std::string path_error;  // in English; empty for none
     widgets::ImportBundleState dialog;
 };
 
@@ -59,11 +60,11 @@ void open_bundle(BundleFlow& f) {
     const std::filesystem::path p = core::store::bundle_in(given);
     std::error_code ec;
     if (p.empty()) {
-        f.path_error = "This folder holds no .samvault file.";
+        f.path_error = N_("No .samvault file in this folder.");
         return;
     }
     if (!std::filesystem::is_regular_file(p, ec)) {
-        f.path_error = "No file at this path.";
+        f.path_error = N_("Nothing exists at this path.");
         return;
     }
     widgets::request_import_bundle(f.dialog, p);
@@ -72,8 +73,9 @@ void open_bundle(BundleFlow& f) {
 void pick(app::AppState& state, BundleFlow& f) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Import bundle";
-    opts.filters = {{L"Steam Account Manager bundle (*.samvault)", L"*.samvault"}, {L"All files (*.*)", L"*.*"}};
+    opts.title = to_wide(tr("Choose a bundle"));
+    opts.filters = {{to_wide(tr("Steam Account Manager bundle (*.samvault)")), L"*.samvault"},
+                    {to_wide(tr("All files (*.*)")), L"*.*"}};
     const auto picked = platform::file_dialog::open_file(opts);
     if (picked.ok) {
         f.path = to_utf8(picked.path.wstring());
@@ -89,24 +91,25 @@ void back_to_choose(BundleFlow& f) {
 void draw_choose(app::AppState& state, BundleFlow& f) {
     const facet::Theme& t = facet::T();
     begin_flow("##bundle", kSteps, 0, kFormWidth);
-    begin_step_card("##bundle-card", "Choose a bundle",
-                    "A bundle is an encrypted .samvault file exported from this app. You see every account in it "
-                    "before anything is written.");
-    static const char* const kAccept[] = {"SAM_FILES"};
-    if (facet::DropZone("Choose a bundle##bundle-zone", kAccept,
-                        {.hint = "Click to choose a .samvault file", .icon = facet::Icon("upload")}) ==
+    begin_step_card("##bundle-card", tr("Choose a bundle"),
+                    tr("A bundle is an encrypted .samvault file exported from this app. You see every account in it "
+                       "before anything is written."));
+    static const char* const kAccept[] = {"SAM_FILES"};  // i18n: not shown
+    if (facet::DropZone(trl("Choose a bundle##bundle-zone"), kAccept,
+                        {.hint = tr("Click to choose a .samvault file"), .icon = facet::Icon("upload")}) ==
         facet::DropZoneAction::Activated) {
         pick(state, f);
     }
     gap(t.spacing.lg);
-    facet::PathField("Or a path", &f.path,
+    const std::string path_error = tr_msg(f.path_error);
+    facet::PathField(trl("Or a path"), &f.path,
                      {.placeholder = "steam-accounts-2026-01-01.samvault",
-                      .error = f.path_error.empty() ? nullptr : f.path_error.c_str()});
+                      .error = path_error.empty() ? nullptr : path_error.c_str()});
     if (facet::PathFieldBrowsePressed()) pick(state, f);
     end_step_card();
     begin_commit_bar();
     ImGui::BeginDisabled(trim_path(f.path).empty());
-    if (facet::Button("Open bundle", {.variant = facet::ButtonVariant::Primary})) open_bundle(f);
+    if (facet::Button(trl("Open bundle"), {.variant = facet::ButtonVariant::Primary})) open_bundle(f);
     ImGui::EndDisabled();
     end_flow();
 }
@@ -115,16 +118,16 @@ void draw_unlock(app::AppState& state, BundleFlow& f) {
     const facet::Theme& t = facet::T();
     auto& d = f.dialog;
     begin_flow("##bundle", kSteps, 1, kFormWidth);
-    begin_step_card("##bundle-unlock", "Unlock the bundle",
-                    "Its passphrase was chosen when it was exported. It is not your master password.");
+    begin_step_card("##bundle-unlock", tr("Unlock the bundle"),
+                    tr("Its passphrase was chosen when it was exported. It is not your master password."));
     facet::BeginKeyValueList("##file");
-    facet::KeyValue("File", to_utf8(d.picked_path.filename().wstring()).c_str());
-    facet::KeyValue("Folder", to_utf8(d.picked_path.parent_path().wstring()).c_str());
+    facet::KeyValue(trl("File"), to_utf8(d.picked_path.filename().wstring()).c_str());
+    facet::KeyValue(trl("Folder"), to_utf8(d.picked_path.parent_path().wstring()).c_str());
     facet::EndKeyValueList();
     gap(t.spacing.md);
     ImGui::BeginDisabled(d.unlocking);
-    if (facet::SecureField("Passphrase", d.passphrase_buf.data(), d.passphrase_buf.size(),
-                           {.error = d.wrong_passphrase ? "This passphrase does not open the bundle." : nullptr})) {
+    if (facet::SecureField(trl("Passphrase"), d.passphrase_buf.data(), d.passphrase_buf.size(),
+                           {.error = d.wrong_passphrase ? tr("This passphrase does not open the bundle.") : nullptr})) {
         d.wrong_passphrase = false;
     }
     ImGui::EndDisabled();
@@ -132,16 +135,16 @@ void draw_unlock(app::AppState& state, BundleFlow& f) {
     bool choose_other = false;
     if (!d.error.empty()) {
         gap(t.spacing.md);
-        choose_other = flow_error("open-error", "The bundle could not be opened", d.error.c_str(), d.error_raw,
-                                  "Choose another file");
+        choose_other = flow_error("open-error", tr("The bundle could not be opened"), tr_msg(d.error).c_str(),
+                                  d.error_raw, trl("Choose another file"));
     }
     end_step_card();
     begin_commit_bar();
     ImGui::BeginDisabled(d.unlocking);
-    if (facet::Button("Choose another file")) choose_other = true;
+    if (facet::Button(trl("Choose another file"))) choose_other = true;
     ImGui::EndDisabled();
     ImGui::BeginDisabled(d.passphrase_buf[0] == 0 && !d.unlocking);
-    const bool unlock = facet::Button("Unlock bundle", {.variant = facet::ButtonVariant::Primary,
+    const bool unlock = facet::Button(trl("Unlock bundle"), {.variant = facet::ButtonVariant::Primary,
                                                          .icon = facet::Icon("unlock"),
                                                          .loading = d.unlocking});
     ImGui::EndDisabled();
@@ -156,44 +159,42 @@ void draw_review(app::AppState& state, BundleFlow& f) {
     begin_flow("##bundle", kSteps, 2, kWideWidth);
     begin_step_card("##bundle-review", nullptr, nullptr, true);
     const auto n = static_cast<std::int64_t>(d.preview_vault.accounts.size());
-    const std::string title = kit::format_count(n) + (n == 1 ? " account in this bundle" : " accounts in this bundle");
-    bulk_header(title.c_str(), d.rows, false);
+    bulk_header(trn("{n} account in this bundle", "{n} accounts in this bundle", n).c_str(), d.rows, false);
     if (d.preview_report.overwritten > 0) {
-        hint("An account that updates one in the vault takes the bundle's login, password, secrets and notes, and "
-             "keeps its place in the vault.");
+        hint(tr("An account that updates one in the vault takes the bundle's login, password, secrets and notes, and "
+                "keeps its place in the vault."));
         gap(t.spacing.sm);
     }
     // A bundle from Export everything carries the settings and the mailbox of the PC it came from.
     const bool has_settings = !d.preview_vault.settings.empty();
     const bool has_mailbox = d.preview_vault.mailbox.configured();
     if (has_settings || has_mailbox) {
-        facet::StyledText("Also in this bundle", {.style = facet::TextStyle::Headline});
+        facet::StyledText(tr("Also in this bundle"), {.style = facet::TextStyle::Headline});
         gap(t.spacing.xs);
         if (has_settings) {
-            facet::Checkbox("Take over its settings (they replace the settings of this vault)", &d.take_settings);
+            facet::Checkbox(trl("Take over its settings (they replace the settings of this vault)"), &d.take_settings);
         }
         if (has_mailbox) {
-            facet::Checkbox("Take over its mailbox for email codes (it replaces the one set up here)",
+            facet::Checkbox(trl("Take over its mailbox for email codes (it replaces the one set up here)"),
                             &d.take_mailbox);
         }
         gap(t.spacing.md);
     }
     select_all_box("##select", d.rows);
     gap(t.spacing.sm);
-    bulk_table("##bundle-rows", d.rows, {.hide_names = state.settings.privacy_mode, .source_header = "Login"});
+    bulk_table("##bundle-rows", d.rows, {.hide_names = state.settings.privacy_mode, .source_header = trl("Login")});
     if (!d.error.empty()) {
         gap(t.spacing.sm);
-        (void)flow_error("import-error", "Nothing was imported", d.error.c_str(), d.error_raw);
+        (void)flow_error("import-error", tr("Nothing was imported"), tr_msg(d.error).c_str(), d.error_raw);
     }
     end_step_card();
-    const std::string status = selection_status(d.rows) + ". Nothing is written until you import.";
+    const std::string status = selection_status(d.rows) + " " + tr("Nothing is written until you import.");
     begin_commit_bar(status.c_str());
-    const bool other = facet::Button("Choose another file");
+    const bool other = facet::Button(trl("Choose another file"));
     const int picked = selected_count(d.rows);
-    char label[64];
-    std::snprintf(label, sizeof(label), picked == 1 ? "Import 1 account" : "Import %s accounts", kit::format_count(picked).c_str());
+    const std::string label = trn("Import {n} account", "Import {n} accounts", picked) + "###import";
     ImGui::BeginDisabled(picked == 0);
-    const bool import = facet::Button(label, {.variant = facet::ButtonVariant::Primary});
+    const bool import = facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary});
     ImGui::EndDisabled();
     end_flow();
     if (import) widgets::bundle_import(state, d);
@@ -207,18 +208,21 @@ void draw_done(app::AppState& state, BundleFlow& f) {
     kit::web_api_key_notice(state, {.compact = true});
     if (state.settings.web_api_key.empty()) gap(t.spacing.sm);
     begin_step_card("##bundle-done", nullptr, nullptr, true);
-    bulk_header("Bundle imported", d.rows, true);
+    bulk_header(tr("Bundle imported"), d.rows, true);
     bulk_table("##bundle-results", d.rows,
-               {.selectable = false, .hide_names = state.settings.privacy_mode, .source_header = "Login"});
+               {.selectable = false, .hide_names = state.settings.privacy_mode, .source_header = trl("Login")});
     if (!d.taken.empty()) {
         gap(t.spacing.sm);
-        std::string taken;
-        for (std::size_t i = 0; i < d.taken.size(); ++i) taken += (i == 0 ? "" : " and the ") + d.taken[i];
-        hint(("Also took over the " + taken + " of the bundle.").c_str());
+        const auto took = [&d](const char* what) { return std::find(d.taken.begin(), d.taken.end(), what) != d.taken.end(); };
+        const bool settings = took("settings");
+        const bool mailbox = took("mailbox");
+        hint(settings && mailbox ? tr("Also took over the settings and the mailbox of the bundle.")
+             : settings          ? tr("Also took over the settings of the bundle.")
+                                 : tr("Also took over the mailbox of the bundle."));
     }
     end_step_card();
     begin_commit_bar();
-    if (facet::Button("Import another bundle")) {
+    if (facet::Button(trl("Import another bundle"))) {
         back_to_choose(f);
         f.path.clear();
     } else {
@@ -267,7 +271,7 @@ void setup_bundle(app::AppState& state) {
     mark_seeded(state);
 }
 
-constexpr const char* kDemoBundle = "C:\\Users\\Demo\\Desktop\\steam-accounts-2026-11-01.samvault";
+constexpr const char* kDemoBundle = "C:\\Users\\Demo\\Desktop\\steam-accounts-2026-11-01.samvault";  // i18n: not shown
 
 // A bundle from another PC: three accounts this vault already has and five new ones, seeded in
 // memory without a file.
@@ -293,7 +297,7 @@ void seed_preview(app::AppState& state, bool done) {
     if (done) {
         for (auto& r : f.dialog.rows) {
             if (!r.checked) continue;
-            r.note = r.status == RowStatus::Update ? "Replaced the account in the vault." : r.note;
+            r.note = r.status == RowStatus::Update ? N_("Replaced the account in the vault.") : r.note;
             r.status = r.status == RowStatus::Update ? RowStatus::Updated : RowStatus::Imported;
         }
         finish_rows(f.dialog.rows);

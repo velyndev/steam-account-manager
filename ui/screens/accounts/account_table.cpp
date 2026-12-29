@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,11 +22,14 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/overlays.h>
 
+#include "app/library_prices.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/row.hpp"
 #include "ui/kit/standing.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/accounts/accounts_internal.hpp"
 #include "ui/util.hpp"
 
@@ -136,9 +139,16 @@ void text_cell(const char* text, bool secondary = false) {
 std::string spend_cell(const core::Account& a) {
     const long long cents = a.funds.total_spend_usd_cents;
     if (!a.funds.currency_is_usd) return kit::format_count(cents / 100) + " " + a.funds.currency;
-    char tail[8];
-    std::snprintf(tail, sizeof(tail), ".%02lld", cents % 100);
-    return "$" + kit::format_count(cents / 100) + tail;
+    return app::format_money(cents, "USD");  // i18n: not shown
+}
+
+// The time left of an active cooldown; the column header already says what it is.
+std::string cooldown_left(const core::Account& a, std::int64_t now) {
+    if (a.cs2.cooldown_expires_unix == core::kCooldownNever) return tr("Permanent");
+    const std::int64_t left = a.cs2.cooldown_expires_unix - now;
+    if (left >= 86400) return trf("{days}d {hours}h", left / 86400, (left % 86400) / 3600);
+    if (left >= 3600) return trf("{hours}h {minutes}m", left / 3600, (left % 3600) / 60);
+    return trf("{minutes}m", std::max<std::int64_t>(1, left / 60));
 }
 
 void cells(app::AppState& state, core::Account& a, std::int64_t now) {
@@ -153,7 +163,7 @@ void cells(app::AppState& state, core::Account& a, std::int64_t now) {
         cell.next();
         kit::account_row(state, a, {.layout = kit::AccountRowOptions::Layout::OneLine,
                                     .show_login = !state.settings.list_view.hide_account_name,
-                                    .detail = state.refreshing_ids.count(a.id) != 0 ? "refreshing" : nullptr});
+                                    .detail = state.refreshing_ids.count(a.id) != 0 ? tr("Refreshing") : nullptr});
     }
     if (ImGui::TableNextColumn() && kit::any_ban(state, a)) {
         kit::RowCell cell;
@@ -163,12 +173,12 @@ void cells(app::AppState& state, core::Account& a, std::int64_t now) {
     }
     if (ImGui::TableNextColumn() && kit::cooldown_active(a, now)) {
         kit::RowCell cell;
-        std::string text = kit::cooldown_text(a, now);
-        if (text.rfind("Cooldown ", 0) == 0) text = text.substr(9);
-        text += "###cooldown";
+        const std::string text = cooldown_left(a, now) + "###cooldown";
         facet::StatusPill(text.c_str(), {.tone = facet::Tone::Warning, .icon = facet::Icon("clock"),
                                          .size = facet::ControlSize::Small});
-        if (!a.cs2.cooldown_reason.empty()) facet::ItemTooltip("Reason: %s", a.cs2.cooldown_reason.c_str());
+        if (!a.cs2.cooldown_reason.empty()) {
+            facet::ItemTooltip("%s", trf("Reason: {reason}", tr_msg(a.cs2.cooldown_reason)).c_str());
+        }
     }
     if (ImGui::TableNextColumn()) number_cell(a.cs2.premier_rating);
     if (ImGui::TableNextColumn()) number_cell(a.cs2.wingman_rank);
@@ -179,16 +189,16 @@ void cells(app::AppState& state, core::Account& a, std::int64_t now) {
         // Exact only once the account itself has connected to the Game Coordinator; the
         // estimate from level and XP reads as one and says how to check it.
         kit::RowCell cell;
-        facet::StyledText(a.cs2.prime_confirmed ? "Prime" : "Likely", {.secondary = !a.cs2.prime_confirmed});
+        facet::StyledText(a.cs2.prime_confirmed ? tr("Prime") : tr("Likely"), {.secondary = !a.cs2.prime_confirmed});
         if (!a.cs2.prime_confirmed) facet::ItemTooltip("%s", kit::prime_estimate_hint(state).c_str());
     }
     if (ImGui::TableNextColumn() && kit::weekly_drop_claimed(a, now)) {
         kit::RowCell cell;
-        facet::Badge("Claimed", {.tone = facet::Tone::Success, .icon = icons::weekly_drop});
+        facet::Badge(tr("Claimed"), {.tone = facet::Tone::Success, .icon = icons::weekly_drop});
     }
     if (ImGui::TableNextColumn()) {
         if (a.last_login_unix > 0) text_cell(format_relative(a.last_login_unix).c_str());
-        else text_cell("Never", true);
+        else text_cell(tr("Never"), true);
     }
     if (ImGui::TableNextColumn() && a.funds.total_spend_usd_cents >= 0) {
         const std::string text = spend_cell(a);
@@ -200,50 +210,70 @@ void cells(app::AppState& state, core::Account& a, std::int64_t now) {
     if (ImGui::TableNextColumn()) {
         if (const app::LibraryValue* v = state.library_value_of(a.id); v != nullptr && v->known()) {
             const std::string text = v->paid > 0   ? app::format_money(v->total, v->currency)
-                                     : v->free > 0 ? std::string("Free only")
-                                                   : std::string("No prices");
+                                     : v->free > 0 ? std::string(tr("Free only"))
+                                                   : std::string(tr("No prices"));
             const float w = facet::MeasureText(facet::TextStyle::Body, text.c_str()).x;
             const float avail = ImGui::GetContentRegionAvail().x;
             if (avail > w) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - w);
             text_cell(text.c_str(), v->paid == 0);
-            facet::ItemTooltip("%d paid, %d free, %d without a store price", v->paid, v->free, v->no_price);
+            facet::ItemTooltip("%s", library_counts(*v).c_str());
         }
     }
     if (ImGui::TableNextColumn() && a.trust != core::TrustLabel::Unset) {
         switch (a.trust) {
-            case core::TrustLabel::Green: text_cell("Green"); break;
-            case core::TrustLabel::Yellow: text_cell("Yellow"); break;
-            case core::TrustLabel::Red: text_cell("Red"); break;
+            case core::TrustLabel::Green: text_cell(tr("Green")); break;
+            case core::TrustLabel::Yellow: text_cell(tr("Yellow")); break;
+            case core::TrustLabel::Red: text_cell(tr("Red")); break;
             case core::TrustLabel::Unset: break;
         }
     }
 }
 
-// Column widths in units and the order in which they give way when the table is narrow (lower
-// priority goes first). Account always stays.
+// Least column widths in units and the order in which they give way when the table is narrow
+// (lower priority goes first). Account always stays.
 struct ColumnSpec {
-    const char* label;
+    const char* label;  // English
     float width;
     facet::Align align;
     int priority;
 };
 
 constexpr ColumnSpec kColumns[kColumnCount] = {
-    {"Account", 220.0F, facet::Align::Start, 100},
-    {"Standing", 132.0F, facet::Align::Start, 90},
-    {"Cooldown", 112.0F, facet::Align::Start, 85},
-    {"Premier", 76.0F, facet::Align::End, 80},
-    {"Wingman", 76.0F, facet::Align::End, 40},
-    {"CS2 level", 76.0F, facet::Align::End, 50},
-    {"Steam level", 84.0F, facet::Align::End, 45},
-    {"Games", 64.0F, facet::Align::End, 20},
-    {"Prime", 64.0F, facet::Align::Start, 60},
-    {"Weekly drop", 100.0F, facet::Align::Start, 55},
-    {"Last sign-in", 108.0F, facet::Align::Start, 70},
-    {"Spent", 88.0F, facet::Align::End, 30},
-    {"Library", 96.0F, facet::Align::End, 35},
-    {"Trust", 72.0F, facet::Align::Start, 25},
+    {N_("Account"), 220.0F, facet::Align::Start, 100},
+    {N_("Standing"), 132.0F, facet::Align::Start, 90},
+    {N_("Cooldown"), 112.0F, facet::Align::Start, 85},
+    {N_("Premier"), 76.0F, facet::Align::End, 80},
+    {N_("Wingman"), 76.0F, facet::Align::End, 40},
+    {N_("CS2 level"), 76.0F, facet::Align::End, 50},
+    {N_("Steam level"), 84.0F, facet::Align::End, 45},
+    {N_("Games"), 64.0F, facet::Align::End, 20},
+    {N_("Prime"), 64.0F, facet::Align::Start, 60},
+    {N_("Weekly drop"), 100.0F, facet::Align::Start, 55},
+    {N_("Last sign-in"), 108.0F, facet::Align::Start, 70},
+    {N_("Spent"), 88.0F, facet::Align::End, 30},
+    {N_("Library"), 96.0F, facet::Align::End, 35},
+    {N_("Trust"), 72.0F, facet::Align::Start, 25},
 };
+
+// The width of a column in the current language, wide enough for its header and its fixed words.
+float width_of(int column) {
+    const char* header = tr(kColumns[column].label);
+    const float units = kColumns[column].width;
+    switch (column) {
+        case kPrime: return kit::column_units(header, units, {tr("Prime"), tr("Likely")});
+        case kLastSignIn: return kit::column_units(header, units, {tr("Never")});
+        case kLibrary: return kit::column_units(header, units, {tr("Free only"), tr("No prices")});
+        case kTrust: return kit::column_units(header, units, {tr("Green"), tr("Yellow"), tr("Red")});
+        case kDrop: {
+            // The badge around the word: its padding, the icon and the gap after it.
+            const facet::Spacing& space = facet::T().spacing;
+            const facet::TextStyle style = facet::TextStyle::Footnote;
+            const float badge = facet::MeasureText(style, tr("Claimed")).x + facet::MeasureText(style, "").y;
+            return std::max(kit::column_units(header, units), badge / facet::Scale() + space.sm * 2.0F + space.xs);
+        }
+        default: return kit::column_units(header, units);
+    }
+}
 
 ImGuiTableColumnFlags shown_if(bool on) {
     return on ? ImGuiTableColumnFlags_None : ImGuiTableColumnFlags_Disabled;
@@ -271,9 +301,11 @@ void draw_table(app::AppState& state, const std::vector<std::size_t>& visible) {
                                   info.show_external_funds,
                                   info.show_library_value && info.show_owned_games,
                                   true};
+    float widths[kColumnCount];
     float used = 0.0F;
     for (int i = 0; i < kColumnCount; ++i) {
-        if (enabled[i]) used += kColumns[i].width + 12.0F;
+        widths[i] = width_of(i);
+        if (enabled[i]) used += widths[i] + 12.0F;
     }
     const float room = facet::AvailableWidthUnits() - 8.0F;
     while (used > room) {
@@ -283,12 +315,12 @@ void draw_table(app::AppState& state, const std::vector<std::size_t>& visible) {
         }
         if (drop < 0) break;
         enabled[drop] = false;
-        used -= kColumns[drop].width + 12.0F;
+        used -= widths[drop] + 12.0F;
     }
     facet::DataTableColumn columns[kColumnCount];
     for (int i = 0; i < kColumnCount; ++i) {
-        columns[i].label = kColumns[i].label;
-        columns[i].width = kColumns[i].width;
+        columns[i].label = trl(kColumns[i].label);
+        columns[i].width = widths[i];
         columns[i].align = kColumns[i].align;
         columns[i].flags = i == 0 ? (ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_NoHide)
                                   : shown_if(enabled[i]);
@@ -309,6 +341,7 @@ void draw_table(app::AppState& state, const std::vector<std::size_t>& visible) {
     s.table_selection.AdapterIndexToStorageId = &table_key;
 
     const std::int64_t now = now_unix();
+    kit::refit_columns("##accounts-table", columns);
     if (facet::BeginDataTable("##accounts-table", columns, static_cast<int>(rows.accounts.size()), &s.table_selection,
                               {.sortable = true, .hideable = true, .frozenColumns = 1})) {
         if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsDirty) {
@@ -379,7 +412,7 @@ void draw_table_view(app::AppState& state, const std::vector<std::size_t>& visib
         const float button = facet::ControlHeight(facet::ControlSize::Small);
         ImGui::SetCursorScreenPos(ImVec2(top.x + ImGui::GetContentRegionAvail().x - button - facet::Px(t.spacing.sm),
                                          top.y + facet::Px(t.spacing.sm)));
-        if (facet::IconButton("Close the details", facet::Icon("close"),
+        if (facet::IconButton(trl("Close the details"), facet::Icon("close"),
                               {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
             s.inspector_open = false;
         }

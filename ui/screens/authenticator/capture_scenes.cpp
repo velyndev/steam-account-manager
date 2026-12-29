@@ -103,7 +103,7 @@ void setup_link_working(AppState& state) {
 
 void setup_link_intro_error(AppState& state) {
     auto& s = link_on(state, kUnlinked);
-    s.error = "Steam refused to add an authenticator (status 29).";
+    s.error = "Steam did not add an authenticator to this account. Try again in a few minutes.";
 }
 
 // The revocation and activation steps need a stored authenticator: use a linked demo account
@@ -126,8 +126,7 @@ void setup_link_error(AppState& state) {
     if (a != nullptr) a->sda->fully_enrolled = false;
     auth::request_link(state, demo_account_id(kLinked));
     auto& s = auth::dialogs().link;
-    s.error = "Steam reports no mobile authenticator on this account, so this maFile cannot be marked as linked. "
-              "It may have been removed, or its activation was never finished.";
+    s.error = "Steam could not be reached to check the authenticator. Try again in a few minutes.";
 }
 
 void setup_link_done(AppState& state) {

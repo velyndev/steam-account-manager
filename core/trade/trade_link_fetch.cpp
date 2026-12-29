@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::core::trade {
@@ -88,7 +89,7 @@ std::string fetch_trade_link(const core::Account& a, std::string* err) {
     if (a.steam_id_64 == 0 || a.session_id.empty() || a.steam_login_secure.empty()) {
         SAM_LOG_WARN("tradelink: missing session (steam_id={} sessionid_set={} steam_login_secure_set={})",
                      a.steam_id_64, !a.session_id.empty(), !a.steam_login_secure.empty());
-        return fail("no session");
+        return fail(en("The sign-in to Steam failed."));
     }
 
     std::map<std::string, std::string> jar{
@@ -123,7 +124,7 @@ std::string fetch_trade_link(const core::Account& a, std::string* err) {
         if (resp.transport_error) {
             SAM_LOG_WARN("tradelink: transport error for steam_id={}: {}",
                          a.steam_id_64, resp.error_message);
-            return fail(resp.error_message.empty() ? "request failed" : resp.error_message);
+            return fail(resp.error_message);
         }
 
         for (const auto& sc : resp.set_cookies) {
@@ -141,7 +142,7 @@ std::string fetch_trade_link(const core::Account& a, std::string* err) {
         const std::string next = resolve_location(url, trim(it->second));
         if (!is_steam_host(host_of(next))) {
             SAM_LOG_WARN("tradelink: refusing off-Steam redirect to '{}'", next);
-            return fail("unexpected redirect");
+            return fail(en("Steam sent an unexpected response."));
         }
         url = next;
     }
@@ -149,12 +150,11 @@ std::string fetch_trade_link(const core::Account& a, std::string* err) {
     if (resp.status != 200) {
         SAM_LOG_WARN("tradelink: ended on status {} for steam_id={}",
                      resp.status, a.steam_id_64);
-        return fail(resp.status == 0 ? "too many redirects"
-                                     : "status " + std::to_string(resp.status));
+        return fail(en("Steam answered with HTTP {status}.", resp.status));
     }
 
     const std::string token = extract_token(resp.body);
-    if (token.empty()) return fail("not signed in");
+    if (token.empty()) return fail(en("Steam Community did not accept the saved sign-in."));
 
     const auto id32 = static_cast<std::uint32_t>(a.steam_id_64 & 0xFFFFFFFFull);
     return "https://steamcommunity.com/tradeoffer/new/?partner=" +

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 
@@ -17,6 +18,7 @@
 #include <facet/widgets/overlays.h>
 
 #include "app/vault_registry.hpp"
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/navigation.hpp"
@@ -38,7 +40,7 @@ void nav_item(app::AppState& app, app::Screen screen, int badge = 0) {
     // In the rail the count sits on the icon's corner: a solid accent disc reads as a count there,
     // a grey one reads as a stray superscript. Beside a label the quiet grey count is enough.
     options.badgeTone = state().rail ? facet::Tone::Accent : facet::Tone::Neutral;
-    if (facet::SidebarItem(kit::screen_title(screen), kit::screen_icon(screen), options)) kit::go_to(app, screen);
+    if (facet::SidebarItem(kit::screen_label(screen), kit::screen_icon(screen), options)) kit::go_to(app, screen);
 }
 
 const app::VaultInfo* active_vault(const app::AppState& app) {
@@ -49,14 +51,14 @@ const app::VaultInfo* active_vault(const app::AppState& app) {
 // in the vault's color (the accent pushed to that color), so the vault reads as itself and not
 // as a generic menu. Returns true when activated (with `activatable`).
 bool vault_avatar(const app::VaultInfo* vault, float diameter_units, bool activatable) {
-    const std::string name = vault != nullptr ? vault->name : std::string("Vault");
+    const std::string name = vault != nullptr ? vault->name : std::string(tr("Vault"));
     if (vault != nullptr && !vault->icon_file.empty()) {
         const std::filesystem::path file = app::vault_dir_for(vault->id) / vault->icon_file;
         if (auto* srv = widgets::texture_for_file(to_utf8(file.wstring()))) {
             const float d = facet::Px(diameter_units);
             facet::Image(srv, ImVec2(d, d), {.fit = facet::ImageFit::Cover, .radius = d * 0.5F, .showStates = false});
             const bool clicked = activatable && ImGui::IsItemClicked();
-            facet::ItemTooltip("%s", name.c_str());
+            if (state().rail) facet::ItemTooltip("%s", name.c_str());
             return clicked;
         }
     }
@@ -72,7 +74,7 @@ bool vault_avatar(const app::VaultInfo* vault, float diameter_units, bool activa
 void vault_menu(app::AppState& app) {
     State& st = state();
     const std::string active = platform::active_vault_id();
-    facet::Text(facet::TextStyle::Footnote, "Switch vault");
+    facet::Text(facet::TextStyle::Footnote, "%s", tr("Switch vault"));
     for (const app::VaultInfo& v : app.vault_registry.vaults) {
         ImGui::PushID(v.id.c_str());
         int selection = v.id == active ? 0 : -1;
@@ -83,7 +85,7 @@ void vault_menu(app::AppState& app) {
         ImGui::PopID();
     }
     facet::Separator();
-    if (facet::MenuItem("Manage vaults", {.icon = facet::Icon("settings")})) {
+    if (facet::MenuItem(trl("Manage vaults"), {.icon = facet::Icon("settings")})) {
         st.vault_menu_open = false;
         kit::open_settings(app, screens::SettingsCategory::Vaults);
     }
@@ -101,14 +103,10 @@ void vault_switcher(app::AppState& app, bool rail) {
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, (ImGui::GetContentRegionAvail().x - d) * 0.5F));
         if (vault_avatar(vault, kVaultAvatarUnits, several)) st.vault_menu_open = !st.vault_menu_open;
     } else {
-        const std::string name = vault != nullptr ? vault->name : std::string("Vault");
-        const int count = static_cast<int>(app.vault_registry.vaults.size());
-        char sub[48];
-        if (count > 1) {
-            std::snprintf(sub, sizeof(sub), "Vault, %d in total", count);
-        } else {
-            std::snprintf(sub, sizeof(sub), "Vault");
-        }
+        const std::string name = vault != nullptr ? vault->name : std::string(tr("Vault"));
+        const auto count = static_cast<std::int64_t>(app.vault_registry.vaults.size());
+        const std::string sub =
+            count > 1 ? trn("Vault, {n} in total", "Vault, {n} in total", count) : std::string(tr("Vault"));
         facet::BeginStack("##vault-row", {.orientation = facet::Orientation::Horizontal,
                                           .gap = facet::Gap::Item,
                                           .align = facet::LayoutAlign::Center,
@@ -118,11 +116,11 @@ void vault_switcher(app::AppState& app, bool rail) {
                                                 (several ? facet::T().metrics.controlHeight + facet::T().spacing.sm : 0.0F));
         facet::BeginStack("##vault-names", {.gap = facet::Gap::None, .width = name_w});
         facet::TruncatedText(name.c_str(), {.style = facet::TextStyle::Headline});
-        facet::StyledText(sub, {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::TruncatedText(sub.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
         facet::EndStack();
         if (several) {
             facet::StackSpacer();
-            if (facet::IconButton("Switch vault", facet::Icon("chevrons-up-down"), {.selected = st.vault_menu_open})) {
+            if (facet::IconButton(trl("Switch vault"), facet::Icon("chevrons-up-down"), {.selected = st.vault_menu_open})) {
                 st.vault_menu_open = !st.vault_menu_open;
             }
         }
@@ -153,12 +151,12 @@ void draw_sidebar(app::AppState& app, float height) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.md)));
 
     nav_item(app, app::Screen::Accounts);
-    if (facet::BeginSidebarSection("Steam Guard")) {
+    if (facet::BeginSidebarSection(trl("Steam Guard"))) {
         nav_item(app, app::Screen::Authenticator);
         nav_item(app, app::Screen::Confirmations, app.pending_confirmations_count.load(std::memory_order_relaxed));
         facet::EndSidebarSection();
     }
-    if (facet::BeginSidebarSection("Trading")) {
+    if (facet::BeginSidebarSection(trl("Trading"))) {
         nav_item(app, app::Screen::TradeOffers, app.pending_trade_offers_count.load(std::memory_order_relaxed));
         nav_item(app, app::Screen::Inventory);
         if (kit::screen_available(app, app::Screen::Cs2)) nav_item(app, app::Screen::Cs2);
@@ -177,10 +175,10 @@ void draw_sidebar(app::AppState& app, float height) {
     if (rail) {
         const float control = facet::ControlHeight(facet::ControlSize::Inherit);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, (ImGui::GetContentRegionAvail().x - control) * 0.5F));
-        if (facet::IconButton("Add account", facet::Icon("plus"), {.variant = facet::ButtonVariant::Secondary})) {
+        if (facet::IconButton(trl("Add account"), facet::Icon("plus"), {.variant = facet::ButtonVariant::Secondary})) {
             kit::go_to(app, app::Screen::AddAccount);
         }
-    } else if (facet::Button("Add account", {.icon = facet::Icon("plus"), .width = facet::kFill})) {
+    } else if (facet::Button(trl("Add account"), {.icon = facet::Icon("plus"), .width = facet::kFill})) {
         kit::go_to(app, app::Screen::AddAccount);
     }
     // A button and a list row are different kinds of control: without a gap the row's hover

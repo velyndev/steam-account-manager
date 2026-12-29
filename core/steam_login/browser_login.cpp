@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::steam_login {
 
 namespace {
@@ -47,9 +49,10 @@ std::string build_login_html(const std::vector<TransferTarget>& targets,
 
     std::string html;
     html += "<!doctype html>\n";
-    html += "<html><head><meta charset=\"utf-8\"><title>Signing in...</title></head>\n";
+    const std::string text = html_attr_escape(tr("Signing in to Steam"));
+    html += "<html><head><meta charset=\"utf-8\"><title>" + text + "</title></head>\n";
     html += "<body style=\"font-family:sans-serif;background:#1b2838;color:#c7d5e0\">\n";
-    html += "<p style=\"margin:24px\">Signing in to Steam...</p>\n";
+    html += "<p style=\"margin:24px\">" + text + "</p>\n";
 
     for (std::size_t i = 0; i < targets.size(); ++i) {
         const std::string idx    = std::to_string(i);

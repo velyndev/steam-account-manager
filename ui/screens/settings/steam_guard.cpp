@@ -14,6 +14,7 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/screens/settings/categories.hpp"
 
 namespace sam::ui::screens::settings {
@@ -62,8 +63,8 @@ std::uint32_t to_mods(ImGuiKeyChord chord) {
 
 void draw_hotkey(Page& p) {
     auto& sda = p.s.sda;
-    if (begin_row(p, "Global copy shortcut",
-                  {.description = "Copies the selected account's code from any app, without switching to this one.",
+    if (begin_row(p, N_("Global copy shortcut"),
+                  {.description = N_("Copies the selected account's code from any app, without switching to this one."),
                    .keywords = "hotkey shortcut global keyboard copy code keybind",
                    .modified = sda.global_hotkey_enabled != p.d.sda.global_hotkey_enabled,
                    .immediate = true})) {
@@ -74,23 +75,26 @@ void draw_hotkey(Page& p) {
         end_row();
     }
 
-    static const char* s_error = nullptr;
+    static const char* s_error = nullptr;  // in English, translated where it is drawn
     if (begin_dependent(p, "##hotkey", sda.global_hotkey_enabled)) {
-        if (begin_row(p, "Shortcut",
-                      {.description = "Click, then press the new keys: a letter, digit or F key, usually with Ctrl, "
-                                      "Shift, Alt or Win.",
+        if (begin_row(p, N_("Shortcut"),
+                      {.description = N_("Click, then press the new keys: a letter, digit or F key, usually with Ctrl, "
+                                         "Shift, Alt or Win."),
                        .keywords = "hotkey shortcut keys binding ctrl shift",
                        .immediate = true})) {
             facet::Keybind bind{.primary = to_chord(sda.global_hotkey_mods, sda.global_hotkey_vk)};
-            if (bind.primary == ImGuiKey_None) s_error = "The stored shortcut uses a key this field cannot show. Press new keys.";
-            if (facet::KeybindCapture("##value", &bind, {.allowMouse = false, .width = cap(240.0F), .error = s_error})) {
+            if (bind.primary == ImGuiKey_None) {
+                s_error = N_("The stored shortcut uses a key this field cannot show. Press new keys.");
+            }
+            if (facet::KeybindCapture("##value", &bind,
+                                      {.allowMouse = false, .width = cap(240.0F), .error = tr(s_error)})) {
                 const auto key = static_cast<ImGuiKey>(bind.primary & ~ImGuiMod_Mask_);
                 const auto vk = key_to_vk(key);
                 const std::uint32_t mods = to_mods(bind.primary);
                 if (bind.primary == ImGuiKey_None) {
-                    s_error = "The shortcut cannot be empty. Turn it off above instead.";
+                    s_error = N_("The shortcut cannot be empty. Turn it off above instead.");
                 } else if (!vk) {
-                    s_error = "Use a letter, a digit or an F key.";
+                    s_error = N_("Use a letter, a digit or an F key.");
                 } else {
                     sda.global_hotkey_mods = (sda.global_hotkey_mods & ~kModMask) | mods;
                     sda.global_hotkey_vk = *vk;
@@ -106,72 +110,76 @@ void draw_hotkey(Page& p) {
 }
 
 void draw_authenticator(Page& p) {
-    section(p, "Authenticator");
+    section(p, N_("Authenticator"));
     auto& sda = p.s.sda;
     const auto& d = p.d.sda;
-    toggle_row(p, "Copy the code when an account is selected", &sda.auto_copy_on_select, d.auto_copy_on_select,
-               "Selecting an account on Authenticator puts its current code on the clipboard.",
-               "auto copy code select clipboard");
-    toggle_row(p, "Show the next code", &sda.show_next_code, d.show_next_code,
-               "Shows the code of the next 30 second window under the current one.", "next code preview upcoming");
-    toggle_row(p, "Hide the current code", &sda.hide_current_code, d.hide_current_code,
-               "Shows dots until you click the code, which reveals it for 5 seconds.",
-               "hide code reveal click dots privacy");
+    toggle_row(p, N_("Copy the code when an account is selected"), &sda.auto_copy_on_select, d.auto_copy_on_select,
+               N_("Selecting an account on Authenticator puts its current code on the clipboard."),
+               "auto copy code select clipboard");  // i18n: not shown
+    toggle_row(p, N_("Show the next code"), &sda.show_next_code, d.show_next_code,
+               N_("Shows the code of the next 30 second window under the current one."),
+               "next code preview upcoming");  // i18n: not shown
+    toggle_row(p, N_("Hide the current code"), &sda.hide_current_code, d.hide_current_code,
+               N_("Shows dots until you click the code, which reveals it for 5 seconds."),
+               "hide code reveal click dots privacy");  // i18n: not shown
     draw_hotkey(p);
 }
 
 void draw_confirmations(Page& p) {
-    section(p, "Confirmations", "Limits that keep Steam from rate limiting you.");
+    section(p, N_("Confirmations"), N_("Limits that keep Steam from rate limiting you."));
     auto& c = p.s.confirmations;
     const auto& d = p.d.confirmations;
-    number_row(p, "Wait between refreshes of one account", &c.per_account_cooldown_seconds,
-               d.per_account_cooldown_seconds, 0, 300, "s",
-               "The shortest gap between two refreshes of the same account.", "cooldown refresh rate limit seconds");
-    number_row(p, "Gap between accounts in Refresh all", &c.refresh_stagger_ms, d.refresh_stagger_ms, 0, 2000, "ms",
-               "Spreads Refresh all out, so Steam does not rate limit your whole IP.",
-               "stagger refresh all delay milliseconds rate limit");
-    number_row(p, "Skip an account after", &c.permanent_failure_threshold, d.permanent_failure_threshold, 1, 10,
-               "errors",
-               "Session errors in a row before batch refreshes skip the account. A manual refresh still works "
-               "and clears the mark.",
-               "permanent failure errors skip threshold session");
-    toggle_row(p, "Check for new confirmations in the background", &c.background_poll_enabled,
-               d.background_poll_enabled, "Runs Refresh all on a timer, skipping accounts marked as failing.",
-               "background poll timer check new");
+    number_row(p, N_("Wait between refreshes of one account"), &c.per_account_cooldown_seconds,
+               d.per_account_cooldown_seconds, 0, 300, N_("s"),
+               N_("The shortest gap between two refreshes of the same account."),
+               "cooldown refresh rate limit seconds");  // i18n: not shown
+    number_row(p, N_("Gap between accounts when refreshing all"), &c.refresh_stagger_ms, d.refresh_stagger_ms, 0, 2000, N_("ms"),
+               N_("Spreads a refresh of all accounts out, so Steam does not rate limit your whole IP."),
+               "stagger refresh all delay milliseconds rate limit");  // i18n: not shown
+    number_row(p, N_("Skip an account after"), &c.permanent_failure_threshold, d.permanent_failure_threshold, 1, 10,
+               N_("errors"),
+               N_("Session errors in a row before batch refreshes skip the account. A manual refresh still works "
+                  "and clears the mark."),
+               "permanent failure errors skip threshold session");  // i18n: not shown
+    toggle_row(p, N_("Check for new confirmations in the background"), &c.background_poll_enabled,
+               d.background_poll_enabled, N_("Refreshes all accounts on a timer, skipping those marked as failing."),
+               "background poll timer check new");  // i18n: not shown
     if (begin_dependent(p, "##conf-poll", c.background_poll_enabled)) {
-        number_row(p, "Check every##conf", &c.background_poll_minutes, d.background_poll_minutes, 1, 120, "min",
-                   "How often the background check runs.", "poll interval minutes");
+        number_row(p, N_("Check every##conf"), &c.background_poll_minutes, d.background_poll_minutes, 1, 120, N_("min"),
+                   N_("How often the background check runs."), "poll interval minutes");  // i18n: not shown
         end_dependent(p);
     }
-    toggle_row(p, "Account search above the list", &c.show_account_search, d.show_account_search,
-               "Shows a search field over the account filter on Confirmations.", "search field account filter list");
-    number_row(p, "Keep the decision history for", &c.audit_retention_days, d.audit_retention_days, 1, 730, "days",
-               "Approved and denied confirmations older than this are removed from the history.",
-               "audit log history retention days");
+    toggle_row(p, N_("Account search above the list"), &c.show_account_search, d.show_account_search,
+               N_("Shows a search field over the account filter on Confirmations."),
+               "search field account filter list");  // i18n: not shown
+    number_row(p, N_("Keep the decision history for"), &c.audit_retention_days, d.audit_retention_days, 1, 730, N_("days"),
+               N_("Approved and denied confirmations older than this are removed from the history."),
+               "audit log history retention days");  // i18n: not shown
 }
 
 // Why the warning sits above the switch: the consequence has to be read before turning it on.
 void draw_auto_approve(Page& p) {
-    section(p, "Auto-approve");
+    section(p, N_("Auto-approve"));
     auto& c = p.s.confirmations;
     const auto& d = p.d.confirmations;
     if (!p.searching) {
         reveal(p);
-        facet::InlineAlert("Approved without asking##auto-approve", nullptr,
-                           "Confirmations of the kinds below are approved as soon as they are fetched, with no "
-                           "chance to check them. Trade confirmations are never approved automatically, and "
-                           "nothing is ever denied automatically.",
+        facet::InlineAlert(trl("Approved without asking##auto-approve"), nullptr,
+                           tr("Confirmations of the kinds below are approved as soon as they are fetched, with no "
+                              "chance to check them. Trade confirmations are never approved automatically, and "
+                              "nothing is ever denied automatically."),
                            {.tone = facet::Tone::Warning});
     }
-    toggle_row(p, "Auto-approve", &c.auto_approve_enabled, d.auto_approve_enabled,
-               "Approves the kinds below without asking whenever confirmations are fetched.",
-               "auto approve automatic accept confirm market phone");
+    toggle_row(p, N_("Auto-approve"), &c.auto_approve_enabled, d.auto_approve_enabled,
+               N_("Approves the kinds below without asking whenever confirmations are fetched."),
+               "auto approve automatic accept confirm market phone");  // i18n: not shown
     if (begin_dependent(p, "##auto-approve-kinds", c.auto_approve_enabled)) {
-        toggle_row(p, "Market listings", &c.auto_approve_market, d.auto_approve_market,
-                   "Confirms your own Community Market listings as they are created.",
-                   "market listing sell auto approve");
-        toggle_row(p, "Phone number changes", &c.auto_approve_phone_change, d.auto_approve_phone_change,
-                   "Only turn this on while you are changing the number yourself.", "phone number change auto approve");
+        toggle_row(p, N_("Market listings"), &c.auto_approve_market, d.auto_approve_market,
+                   N_("Confirms your own Community Market listings as they are created."),
+                   "market listing sell auto approve");  // i18n: not shown
+        toggle_row(p, N_("Phone number changes"), &c.auto_approve_phone_change, d.auto_approve_phone_change,
+                   N_("Only turn this on while you are changing the number yourself."),
+                   "phone number change auto approve");  // i18n: not shown
         end_dependent(p);
     }
 }

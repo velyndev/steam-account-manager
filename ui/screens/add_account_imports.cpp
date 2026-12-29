@@ -27,13 +27,14 @@
 #include "core/account_store/store.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/sda/info_dat.hpp"
 #include "core/sda/mafile.hpp"
 #include "core/steam_local/loginusers.hpp"
 #include "core/steam_login/session.hpp"
 #include "platform/file_dialog.hpp"
 #include "ui/kit/account.hpp"
-#include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/screens/add_account/bulk.hpp"
 #include "ui/util.hpp"
 
@@ -47,9 +48,19 @@ namespace {
 
 using namespace add_account_detail;
 
-constexpr const char* kNoSteamIdNote = "No Steam ID yet: its data stays empty until it signs in to Steam on this PC.";
-constexpr const char* kUnreadableMafile = "Not a readable maFile: the file is damaged or in another format.";
-constexpr const char* kUnreadableInfoDat = "Not a readable info.dat: the file is damaged or in another format.";
+// The notes and errors the flows keep; translated where they are drawn.
+constexpr const char* kNoSteamIdNote =
+    N_("No Steam ID yet: its data stays empty until it signs in to Steam on this PC.");
+constexpr const char* kUnreadableMafile = N_("Not a readable maFile: the file is damaged or in another format.");
+constexpr const char* kUnreadableInfoDat = N_("Not a readable info.dat: the file is damaged or in another format.");
+constexpr const char* kNoSuchPath = N_("Nothing exists at this path.");
+constexpr const char* kNeedsFilePassword = N_("Encrypted: needs the file password.");
+constexpr const char* kWrongFilePassword = N_("The file password is wrong.");
+constexpr const char* kAddsAuthenticator = N_("Adds the authenticator to the account in the vault.");
+constexpr const char* kAddedAuthenticator = N_("Added the authenticator to the account in the vault.");
+constexpr const char* kNoToken = N_("Paste a token first.");
+constexpr const char* kNotAToken =
+    N_("This is not a Steam token: its expiry date could not be read. Paste the whole line from where you copied it.");
 
 void wipe(std::string& s) {
     crypto::zero_buffer(s.data(), s.size());
@@ -76,7 +87,7 @@ std::vector<std::filesystem::path> gather(const std::string& typed_raw, const st
         } else if (std::filesystem::exists(p, ec)) {
             batch.push_back(p);
         } else {
-            *path_error = "Nothing exists at this path.";
+            *path_error = kNoSuchPath;
         }
     }
     for (const auto& s : queued) batch.emplace_back(to_wide(s));
@@ -167,9 +178,9 @@ MafileImportResult import_one_mafile(app::AppState& state, const std::filesystem
         }
         r.ok = true;
     } catch (const sam::sda::MafileEncrypted&) {
-        r.error = "Encrypted: enter the file password and scan again.";
+        r.error = kNeedsFilePassword;
     } catch (const sam::sda::MafileWrongPassword&) {
-        r.error = "The file password is wrong.";
+        r.error = kWrongFilePassword;
     } catch (const std::exception& ex) {
         r.error = kUnreadableMafile;
         r.raw = ex.what();
@@ -211,7 +222,7 @@ void scan_mafiles(app::AppState& state, MafileFlow& f) {
     f.encrypted = 0;
     if (!f.path_error.empty()) return;
     if (f.files.empty()) {
-        f.path_error = "No .maFile files in this folder.";
+        f.path_error = N_("No .maFile files in this folder.");
         return;
     }
     for (std::size_t i = 0; i < f.files.size(); ++i) {
@@ -231,16 +242,14 @@ void scan_mafiles(app::AppState& state, MafileFlow& f) {
             const bool exists =
                 core::store::find_existing_account(state.vault, sid, loaded.guard.account_name) != nullptr;
             row.status = exists ? RowStatus::Update : RowStatus::New;
-            row.note = exists ? "Adds the authenticator to the account in the vault."
-                       : sid == 0 ? kNoSteamIdNote
-                                  : "";
+            row.note = exists ? kAddsAuthenticator : sid == 0 ? kNoSteamIdNote : "";
         } catch (const sam::sda::MafileEncrypted&) {
             row.status = RowStatus::Blocked;
-            row.note = "Encrypted: needs the file password.";
+            row.note = kNeedsFilePassword;
             ++f.encrypted;
         } catch (const sam::sda::MafileWrongPassword&) {
             row.status = RowStatus::Blocked;
-            row.note = "The file password is wrong.";
+            row.note = kWrongFilePassword;
             ++f.encrypted;
         } catch (const std::exception& ex) {
             row.status = RowStatus::Blocked;
@@ -269,7 +278,7 @@ void import_mafiles(app::AppState& state, MafileFlow& f) {
         if (!r.login.empty()) row.name = r.login;
         const core::Account* a = state.find_account(r.account_id);
         row.note = (a != nullptr && a->steam_id_64 == 0) ? kNoSteamIdNote
-                   : r.merged                              ? "Added the authenticator to the account in the vault."
+                   : r.merged                              ? kAddedAuthenticator
                                                            : "";
         ids.push_back(r.account_id);
     }
@@ -288,9 +297,10 @@ void import_mafiles(app::AppState& state, MafileFlow& f) {
 void pick_mafiles(app::AppState& state, MafileFlow& f) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Choose maFiles";
+    opts.title = to_wide(tr("Choose maFiles"));
     opts.allow_multiselect = true;
-    opts.filters = {{L"Steam mobile authenticator (*.maFile)", L"*.maFile"}, {L"All files (*.*)", L"*.*"}};
+    opts.filters = {{to_wide(tr("Steam mobile authenticator (*.maFile)")), L"*.maFile"},
+                    {to_wide(tr("All files (*.*)")), L"*.*"}};
     const auto picked = platform::file_dialog::open_file(opts);
     if (!picked.ok) return;
     if (picked.paths.empty()) {
@@ -301,10 +311,10 @@ void pick_mafiles(app::AppState& state, MafileFlow& f) {
     scan_mafiles(state, f);
 }
 
-void pick_folder_into(app::AppState& state, std::string* path, const wchar_t* title) {
+void pick_folder_into(app::AppState& state, std::string* path, const char* title) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = title;
+    opts.title = to_wide(title);
     const auto picked = platform::file_dialog::pick_folder(opts);
     if (picked.ok) *path = to_utf8(picked.path.wstring());
 }
@@ -312,34 +322,47 @@ void pick_folder_into(app::AppState& state, std::string* path, const wchar_t* ti
 // The drop target of a pick step. The files arrive through the window's own drop handler (any
 // spot of the window works); a click opens the file dialog.
 bool drop_zone(const char* label, const char* hint_text) {
-    static const char* const kAccept[] = {"SAM_FILES"};
+    static const char* const kAccept[] = {"SAM_FILES"};  // i18n: not shown
     return facet::DropZone(label, kAccept, {.hint = hint_text, .icon = facet::Icon("upload")}) ==
            facet::DropZoneAction::Activated;
 }
 
-constexpr const char* kFileSteps[] = {"Choose files", "Review", "Done"};
+constexpr float kPasswordFieldUnits = 360.0F;  // the file password with its label
+
+constexpr const char* kFileSteps[] = {N_("Choose files"), N_("Review"), N_("Done")};
 
 // The line above a preview table: "Select all" at the start; at the end the file password when
-// some files are locked, and `extra` (a popover button) when given.
+// some files are locked, and `extra` (a popover button of `extra_units`) when given. A narrow window
+// puts them on a line of their own.
 template <typename Extra>
-void preview_tools(std::vector<BulkRow>& rows, int locked, std::string* password, bool* rescan, Extra extra) {
-    facet::BeginStack("##tools", {.orientation = facet::Orientation::Horizontal,
-                                  .align = facet::LayoutAlign::Center,
-                                  .width = facet::AvailableWidthUnits()});
+void preview_tools(std::vector<BulkRow>& rows, int locked, std::string* password, bool* rescan, float extra_units,
+                   Extra extra) {
+    const facet::Theme& t = facet::T();
+    const float avail = facet::AvailableWidthUnits();
+    const float select_units = facet::MeasureText(facet::TextStyle::Body, tr("Select all")).x / facet::Px(1.0F) +
+                               t.metrics.controlHeight + t.spacing.lg;
+    const float again_units = locked > 0 ? kit::fit_width(trl("Read again")) + t.spacing.sm : 0.0F;
+    const float rest_units = again_units + extra_units + t.spacing.sm;
+    const bool one_line = locked == 0 || select_units + kPasswordFieldUnits + rest_units <= avail;
+    const float field_units = one_line ? kPasswordFieldUnits : std::clamp(avail - rest_units, 200.0F, kPasswordFieldUnits);
+    if (one_line) {
+        facet::BeginStack("##tools", {.orientation = facet::Orientation::Horizontal,
+                                      .align = facet::LayoutAlign::Center,
+                                      .width = avail});
+    }
     select_all_box("##select", rows);
-    facet::StackSpacer();
+    if (one_line) facet::StackSpacer();
     facet::BeginStack("##tools-end", {.orientation = facet::Orientation::Horizontal, .align = facet::LayoutAlign::Center});
     if (locked > 0) {
-        char placeholder[80];
-        std::snprintf(placeholder, sizeof(placeholder), "Unlocks %d encrypted file%s", locked, locked == 1 ? "" : "s");
-        facet::SecureField("File password", password, {.placeholder = placeholder, .width = 360.0F});
+        const std::string placeholder = trn("Unlocks {n} encrypted file", "Unlocks {n} encrypted files", locked);
+        facet::SecureField(trl("File password"), password, {.placeholder = placeholder.c_str(), .width = field_units});
         ImGui::BeginDisabled(password->empty());
-        if (facet::Button("Read again")) *rescan = true;
+        if (facet::Button(trl("Read again"))) *rescan = true;
         ImGui::EndDisabled();
     }
     extra();
     facet::EndStack();
-    facet::EndStack();
+    if (one_line) facet::EndStack();
     gap(facet::T().spacing.sm);
 }
 
@@ -352,24 +375,25 @@ void draw_mafile(app::AppState& state) {
 
     if (f.phase == MafileFlow::Phase::Pick) {
         begin_flow("##mafile", kFileSteps, 0, kFormWidth);
-        begin_step_card("##mafile-card", "Choose maFiles",
-                        "Each .maFile holds one account's Steam Guard secrets. Accounts already in the vault get the "
-                        "authenticator added.");
-        if (drop_zone("Drop .maFile files or folders##mafile-drop",
-                      "Drop .maFile files or whole folders anywhere in this window, or click to choose files")) {
+        begin_step_card("##mafile-card", tr("Choose maFiles"),
+                        tr("Each .maFile holds one account's Steam Guard secrets. Accounts already in the vault get "
+                           "the authenticator added."));
+        if (drop_zone(trl("Drop .maFile files or folders##mafile-drop"),
+                      tr("Drop .maFile files or whole folders anywhere in this window, or click to choose files"))) {
             pick_mafiles(state, f);
         }
         gap(t.spacing.lg);
-        facet::PathField("Or a path", &f.path,
-                         {.placeholder = "A .maFile, or a folder of them",
-                          .error = f.path_error.empty() ? nullptr : f.path_error.c_str(),
-                          .helpText = "Browse picks a folder; every .maFile in it is read."});
-        if (facet::PathFieldBrowsePressed()) pick_folder_into(state, &f.path, L"Choose a folder of maFiles");
-        facet::SecureField("File password", &f.mafile_password, {.placeholder = "Only for encrypted maFiles"});
+        const std::string path_error = tr_msg(f.path_error);
+        facet::PathField(trl("Or a path"), &f.path,
+                         {.placeholder = tr("A .maFile, or a folder of them"),
+                          .error = path_error.empty() ? nullptr : path_error.c_str(),
+                          .helpText = tr("Browse picks a folder; every .maFile in it is read.")});
+        if (facet::PathFieldBrowsePressed()) pick_folder_into(state, &f.path, tr("Choose a folder of maFiles"));
+        facet::SecureField(trl("File password"), &f.mafile_password, {.placeholder = tr("Only for encrypted files")});
         end_step_card();
         begin_commit_bar();
         ImGui::BeginDisabled(trim_path(f.path).empty() && f.queued.empty());
-        if (facet::Button("Read maFiles", {.variant = facet::ButtonVariant::Primary})) scan_mafiles(state, f);
+        if (facet::Button(trl("Read maFiles"), {.variant = facet::ButtonVariant::Primary})) scan_mafiles(state, f);
         ImGui::EndDisabled();
         end_flow();
         return;
@@ -377,35 +401,34 @@ void draw_mafile(app::AppState& state) {
 
     if (f.phase == MafileFlow::Phase::Preview) {
         begin_flow("##mafile", kFileSteps, 1, kWideWidth);
-        char title[64];
-        std::snprintf(title, sizeof(title), "%s maFile%s found", kit::format_count(static_cast<std::int64_t>(f.rows.size())).c_str(),
-                      f.rows.size() == 1 ? "" : "s");
         begin_step_card("##mafile-review", nullptr, nullptr, true);
         bool rescan = false;
         static bool steam_pw_open = false;
-        bulk_header(title, f.rows, false);
-        preview_tools(f.rows, f.encrypted, &f.mafile_password, &rescan, [&] {
-            if (facet::Button(f.steam_password.empty() ? "Set a Steam password" : "Steam password set",
-                              {.icon = facet::Icon("lock")})) {
+        const auto found = static_cast<std::int64_t>(f.rows.size());
+        bulk_header(trn("{n} maFile found", "{n} maFiles found", found).c_str(), f.rows, false);
+        const char* const steam_pw_label =
+            f.steam_password.empty() ? trl("Set a Steam password") : trl("Steam password set");
+        const float steam_pw_units = kit::fit_width(steam_pw_label, facet::ControlSize::Inherit, true);
+        preview_tools(f.rows, f.encrypted, &f.mafile_password, &rescan, steam_pw_units, [&] {
+            if (facet::Button(steam_pw_label, {.icon = facet::Icon("lock")})) {
                 steam_pw_open = !steam_pw_open;
             }
             if (facet::BeginPopover("##steam-pw", &steam_pw_open, {.width = 360.0F})) {
-                facet::SecureField("##steam-password", &f.steam_password, {.placeholder = "Steam password"});
-                hint("Stored for every selected account. Each can get its own later in Edit account.");
+                facet::SecureField("##steam-password", &f.steam_password, {.placeholder = tr("Steam password")});
+                hint(tr("Stored for every selected account. Each can get its own later in Edit account."));
                 facet::EndPopover();
             }
         });
-        bulk_table("##mafile-rows", f.rows, {.hide_names = privacy, .source_header = "File"});
+        bulk_table("##mafile-rows", f.rows, {.hide_names = privacy, .source_header = trl("File")});
         end_step_card();
         if (rescan) scan_mafiles(state, f);
-        const std::string status = selection_status(f.rows) + ". Nothing is written until you import.";
+        const std::string status = selection_status(f.rows) + " " + tr("Nothing is written until you import.");
         begin_commit_bar(status.c_str());
-        if (facet::Button("Choose other files")) f.reset();
+        if (facet::Button(trl("Choose other files"))) f.reset();
         const int n = selected_count(f.rows);
-        char label[64];
-        std::snprintf(label, sizeof(label), n == 1 ? "Import 1 account" : "Import %s accounts", kit::format_count(n).c_str());
+        const std::string label = trn("Import {n} account", "Import {n} accounts", n) + "###import";
         ImGui::BeginDisabled(n == 0);
-        if (facet::Button(label, {.variant = facet::ButtonVariant::Primary})) import_mafiles(state, f);
+        if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary})) import_mafiles(state, f);
         ImGui::EndDisabled();
         end_flow();
         return;
@@ -415,18 +438,19 @@ void draw_mafile(app::AppState& state) {
     kit::web_api_key_notice(state, {.compact = true});
     if (state.settings.web_api_key.empty()) gap(t.spacing.sm);
     begin_step_card("##mafile-done", nullptr, nullptr, true);
-    bulk_header("Import finished", f.rows, true);
-    bulk_table("##mafile-results", f.rows, {.selectable = false, .hide_names = privacy, .source_header = "File"});
+    bulk_header(tr("Import finished"), f.rows, true);
+    bulk_table("##mafile-results", f.rows, {.selectable = false, .hide_names = privacy, .source_header = trl("File")});
     end_step_card();
     begin_commit_bar();
     const std::string id = f.single_account_id;
-    if (facet::Button("Import more maFiles")) {
+    if (facet::Button(trl("Import more files"))) {
         f.reset();
     } else {
         open_accounts_button(state, id);
     }
     end_flow();
 }
+
 // --- info.dat ----------------------------------------------------------------------------------
 
 struct InfoDatFlow {
@@ -484,7 +508,7 @@ void scan_info_dat(app::AppState& state, InfoDatFlow& f) {
     f.files_read = 0;
     if (!f.path_error.empty()) return;
     if (files.empty()) {
-        f.path_error = "No .dat files in this folder.";
+        f.path_error = N_("No .dat files in this folder.");
         return;
     }
     for (const auto& p : files) {
@@ -493,16 +517,16 @@ void scan_info_dat(app::AppState& state, InfoDatFlow& f) {
             auto entries = sam::sda::load_info_dat(p, crypto::make_secure(f.file_password), f.field_key);
             ++f.files_read;
             if (entries.empty()) {
-                f.rows.push_back({.name = file_label, .source = file_label, .note = "The file lists no accounts.",
+                f.rows.push_back({.name = file_label, .source = file_label, .note = N_("The file lists no accounts."),
                                   .status = RowStatus::Blocked});
             }
             for (auto& e : entries) {
                 BulkRow row;
                 row.source = file_label;
                 if (e.name.empty()) {
-                    row.name = e.alias.empty() ? std::string("Unnamed entry") : e.alias;
+                    row.name = e.alias;
                     row.status = RowStatus::Blocked;
-                    row.note = "The entry has no account name.";
+                    row.note = N_("The entry has no account name.");
                     f.rows.push_back(std::move(row));
                     continue;
                 }
@@ -511,11 +535,11 @@ void scan_info_dat(app::AppState& state, InfoDatFlow& f) {
                 const bool exists = core::store::find_existing_account(state.vault, sid, e.name) != nullptr;
                 row.status = exists ? RowStatus::Update : RowStatus::New;
                 if (exists) {
-                    row.note = "Replaces the stored details of the account in the vault.";
+                    row.note = N_("Replaces the stored details of the account in the vault.");
                 } else if (sid == 0) {
                     row.note = kNoSteamIdNote;
                 } else if (e.shared_secret.empty()) {
-                    row.note = "No Steam Guard secret in the file.";
+                    row.note = N_("No Steam Guard secret in the file.");
                 }
                 row.payload = f.entries.size();
                 row.checked = true;
@@ -524,11 +548,11 @@ void scan_info_dat(app::AppState& state, InfoDatFlow& f) {
             }
         } catch (const sam::sda::InfoDatEncrypted&) {
             ++f.locked_files;
-            f.rows.push_back({.name = file_label, .source = file_label,
-                              .note = "Encrypted: needs the file password.", .status = RowStatus::Blocked});
+            f.rows.push_back({.name = file_label, .source = file_label, .note = kNeedsFilePassword,
+                              .status = RowStatus::Blocked});
         } catch (const sam::sda::InfoDatWrongPassword&) {
             ++f.locked_files;
-            f.rows.push_back({.name = file_label, .source = file_label, .note = "The file password is wrong.",
+            f.rows.push_back({.name = file_label, .source = file_label, .note = kWrongFilePassword,
                               .status = RowStatus::Blocked});
         } catch (const std::exception& ex) {
             f.rows.push_back({.name = file_label, .source = file_label, .note = kUnreadableInfoDat,
@@ -590,8 +614,9 @@ void import_info_dat(app::AppState& state, InfoDatFlow& f) {
         }
         const core::Account* acc = state.find_account(row.account_id);
         row.note = (acc != nullptr && acc->steam_id_64 == 0) ? kNoSteamIdNote
-                   : row.status == RowStatus::Updated        ? "Replaced the stored details of the account."
-                                                             : "";
+                   : row.status == RowStatus::Updated
+                       ? N_("Replaced the stored details of the account in the vault.")
+                       : "";
         ids.push_back(row.account_id);
     }
     finish_rows(f.rows);
@@ -607,20 +632,21 @@ void import_info_dat(app::AppState& state, InfoDatFlow& f) {
 }
 
 void info_dat_keys(InfoDatFlow& f) {
-    facet::SecureField("File password", &f.file_password, {.placeholder = "Only for encrypted files"});
-    if (facet::BeginDisclosure("Passwords come out unreadable?", &f.keys_open)) {
-        facet::SecureField("Extra key", &f.field_key,
-                           {.helpText = "Some SDA versions protect each password with a second key. Leave it empty "
-                                        "unless the imported passwords look wrong."});
+    facet::SecureField(trl("File password"), &f.file_password, {.placeholder = tr("Only for encrypted files")});
+    if (facet::BeginDisclosure(trl("Passwords come out unreadable?"), &f.keys_open)) {
+        facet::SecureField(trl("Extra key"), &f.field_key,
+                           {.helpText = tr("Some SDA versions protect each password with a second key. Leave it empty "
+                                           "unless the imported passwords look wrong.")});
         facet::EndDisclosure();
     }
 }
+
 void pick_info_dat(app::AppState& state, InfoDatFlow& f) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Choose info.dat";
+    opts.title = to_wide(tr("Choose info.dat files"));
     opts.allow_multiselect = true;
-    opts.filters = {{L"info.dat (*.dat)", L"*.dat"}, {L"All files (*.*)", L"*.*"}};
+    opts.filters = {{L"info.dat (*.dat)", L"*.dat"}, {to_wide(tr("All files (*.*)")), L"*.*"}};  // i18n: not shown
     const auto picked = platform::file_dialog::open_file(opts);
     if (!picked.ok) return;
     if (picked.paths.empty()) {
@@ -638,23 +664,24 @@ void draw_info_dat(app::AppState& state) {
 
     if (f.phase == InfoDatFlow::Phase::Pick) {
         begin_flow("##info-dat", kFileSteps, 0, kFormWidth);
-        begin_step_card("##info-dat-card", "Choose info.dat files",
-                        "An info.dat export lists several accounts with their passwords and Steam Guard secrets.");
-        if (drop_zone("Drop info.dat files##info-dat-drop",
-                      "Drop info.dat files anywhere in this window, or click to choose")) {
+        begin_step_card("##info-dat-card", tr("Choose info.dat files"),
+                        tr("An info.dat export lists several accounts with their passwords and Steam Guard secrets."));
+        if (drop_zone(trl("Drop info.dat files##info-dat-drop"),
+                      tr("Drop info.dat files anywhere in this window, or click to choose files"))) {
             pick_info_dat(state, f);
         }
         gap(t.spacing.lg);
-        facet::PathField("Or a path", &f.path,
-                         {.placeholder = "An info.dat, or a folder of .dat files",
-                          .error = f.path_error.empty() ? nullptr : f.path_error.c_str(),
-                          .helpText = "Browse picks a folder; every .dat file in it is read."});
-        if (facet::PathFieldBrowsePressed()) pick_folder_into(state, &f.path, L"Choose a folder of info.dat files");
+        const std::string path_error = tr_msg(f.path_error);
+        facet::PathField(trl("Or a path"), &f.path,
+                         {.placeholder = tr("An info.dat, or a folder of .dat files"),
+                          .error = path_error.empty() ? nullptr : path_error.c_str(),
+                          .helpText = tr("Browse picks a folder; every .dat file in it is read.")});
+        if (facet::PathFieldBrowsePressed()) pick_folder_into(state, &f.path, tr("Choose a folder of info.dat files"));
         info_dat_keys(f);
         end_step_card();
         begin_commit_bar();
         ImGui::BeginDisabled(trim_path(f.path).empty() && f.queued.empty());
-        if (facet::Button("Read info.dat", {.variant = facet::ButtonVariant::Primary})) scan_info_dat(state, f);
+        if (facet::Button(trl("Read info.dat"), {.variant = facet::ButtonVariant::Primary})) scan_info_dat(state, f);
         ImGui::EndDisabled();
         end_flow();
         return;
@@ -662,25 +689,23 @@ void draw_info_dat(app::AppState& state) {
 
     if (f.phase == InfoDatFlow::Phase::Preview) {
         begin_flow("##info-dat", kFileSteps, 1, kWideWidth);
-        const int accounts = static_cast<int>(f.entries.size());
-        char title[96];
-        std::snprintf(title, sizeof(title), "%s account%s in %d file%s", kit::format_count(accounts).c_str(),
-                      accounts == 1 ? "" : "s", f.files_read, f.files_read == 1 ? "" : "s");
         begin_step_card("##info-dat-review", nullptr, nullptr, true);
-        bulk_header(title, f.rows, false);
+        const std::string title = trf("{accounts} in {files}",
+                                      trn("{n} account", "{n} accounts", static_cast<std::int64_t>(f.entries.size())),
+                                      trn("{n} file", "{n} files", f.files_read));
+        bulk_header(title.c_str(), f.rows, false);
         bool rescan = false;
-        preview_tools(f.rows, f.locked_files, &f.file_password, &rescan, [] {});
-        bulk_table("##info-dat-rows", f.rows, {.hide_names = privacy, .source_header = "File"});
+        preview_tools(f.rows, f.locked_files, &f.file_password, &rescan, 0.0F, [] {});
+        bulk_table("##info-dat-rows", f.rows, {.hide_names = privacy, .source_header = trl("File")});
         end_step_card();
         if (rescan) scan_info_dat(state, f);
-        const std::string status = selection_status(f.rows) + ". Nothing is written until you import.";
+        const std::string status = selection_status(f.rows) + " " + tr("Nothing is written until you import.");
         begin_commit_bar(status.c_str());
-        if (facet::Button("Choose other files")) f.reset();
+        if (facet::Button(trl("Choose other files"))) f.reset();
         const int n = selected_count(f.rows);
-        char label[64];
-        std::snprintf(label, sizeof(label), n == 1 ? "Import 1 account" : "Import %s accounts", kit::format_count(n).c_str());
+        const std::string label = trn("Import {n} account", "Import {n} accounts", n) + "###import";
         ImGui::BeginDisabled(n == 0);
-        if (facet::Button(label, {.variant = facet::ButtonVariant::Primary})) import_info_dat(state, f);
+        if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary})) import_info_dat(state, f);
         ImGui::EndDisabled();
         end_flow();
         return;
@@ -690,18 +715,20 @@ void draw_info_dat(app::AppState& state) {
     kit::web_api_key_notice(state, {.compact = true});
     if (state.settings.web_api_key.empty()) gap(t.spacing.sm);
     begin_step_card("##info-dat-done", nullptr, nullptr, true);
-    bulk_header("Import finished", f.rows, true);
-    bulk_table("##info-dat-results", f.rows, {.selectable = false, .hide_names = privacy, .source_header = "File"});
+    bulk_header(tr("Import finished"), f.rows, true);
+    bulk_table("##info-dat-results", f.rows,
+               {.selectable = false, .hide_names = privacy, .source_header = trl("File")});
     end_step_card();
     begin_commit_bar();
     const std::string id = f.single_account_id;
-    if (facet::Button("Import more files")) {
+    if (facet::Button(trl("Import more files"))) {
         f.reset();
     } else {
         open_accounts_button(state, id);
     }
     end_flow();
 }
+
 // --- NFA token ---------------------------------------------------------------------------------
 
 struct LoginToken {
@@ -744,52 +771,39 @@ NfaFlow& nfa_flow() {
     return f;
 }
 
-std::string days_text(std::int64_t expires) {
-    const std::int64_t left = expires - now_seconds();
-    if (left <= 0) return "Expired";
-    const long long days = static_cast<long long>(left / 86400);
-    char buf[48];
-    if (days < 1) {
-        std::snprintf(buf, sizeof(buf), "In %lld hours", static_cast<long long>(left / 3600));
-    } else {
-        std::snprintf(buf, sizeof(buf), days == 1 ? "In 1 day" : "In %lld days", days);
-    }
-    return buf;
-}
-
 // The warnings a token can carry, each next to the token it is about.
 void token_warnings(bool expired, bool client_audience, bool steam_issuer, bool no_login, bool added) {
     const facet::Theme& t = facet::T();
     if (expired) {
-        facet::InlineAlert("The token has expired##nfa-expired", nullptr,
-                           added ? "The account was added, but signing in fails until you import a fresh token."
-                                 : "The account can be added, but signing in fails until you import a fresh token.",
+        facet::InlineAlert(trl("The token has expired##nfa-expired"), nullptr,
+                           added ? tr("The account was added, but signing in fails until you import a fresh token.")
+                                 : tr("The account can be added, but signing in fails until you import a fresh token."),
                            {.tone = facet::Tone::Destructive});
         gap(t.spacing.sm);
     }
     if (!client_audience) {
-        facet::InlineAlert("Not a Steam client token##nfa-audience", nullptr,
-                           "The token's audience does not include \"client\", so the Steam client may refuse it at "
-                           "sign-in.",
+        facet::InlineAlert(trl("Not a Steam client token##nfa-audience"), nullptr,
+                           tr("The token's audience does not include \"client\", so the Steam client may refuse it at "
+                              "sign-in."),
                            {.tone = facet::Tone::Warning});
         gap(t.spacing.sm);
     }
     if (!steam_issuer) {
-        facet::InlineAlert("Not issued by Steam##nfa-issuer", nullptr,
-                           "The token's issuer is not Steam, so it may not be a Steam refresh token at all.",
+        facet::InlineAlert(trl("Not issued by Steam##nfa-issuer"), nullptr,
+                           tr("The token's issuer is not Steam, so it may not be a Steam refresh token at all."),
                            {.tone = facet::Tone::Warning});
         gap(t.spacing.sm);
     }
     if (no_login) {
-        facet::InlineAlert("No login in the token##nfa-login", nullptr,
-                           "Sign-in needs the account's login. Paste it as login----token, or set it later in Edit "
-                           "account.",
+        facet::InlineAlert(trl("No login in the token##nfa-login"), nullptr,
+                           tr("Sign-in needs the account's login. Paste it as login----token, or set it later in Edit "
+                              "account."),
                            {.tone = facet::Tone::Warning});
         gap(t.spacing.sm);
     }
 }
 
-constexpr const char* kTokenSteps[] = {"Paste the token", "Done"};
+constexpr const char* kTokenSteps[] = {N_("Paste the token"), N_("Done")};
 
 // Why live validation: a token is one long opaque string, so the user learns at once whether it
 // parses, whose it is and when it expires, before anything is stored.
@@ -801,12 +815,15 @@ void draw_nfa(app::AppState& state) {
         begin_flow("##nfa", kTokenSteps, 2, kFormWidth);
         const auto& r = f.result;
         const core::Account* acc = state.find_account(r.account_id);
-        const std::string name = acc != nullptr && !acc->login.empty() ? kit::login_text(state, *acc)
-                                                                       : std::string("the account");
-        const std::string title = std::string(r.merged ? "Updated " : "Added ") + name;
+        std::string title = r.merged ? tr("Account updated") : tr("Account added");
+        if (acc != nullptr && !acc->login.empty()) {
+            const std::string name = kit::login_text(state, *acc);
+            title = r.merged ? trf("Updated {account}", name) : trf("Added {account}", name);
+        }
         facet::BeginCard("##nfa-done");
-        done_header(title.c_str(), r.merged ? "The account signs in with the new token now."
-                                            : "The account is in the NFA group and signs in with this token.",
+        done_header(title.c_str(),
+                    r.merged ? tr("The account signs in with the new token now.")
+                             : tr("The account is in the NFA group and signs in with this token."),
                     r.expired);
         token_warnings(r.expired, r.client_audience, r.steam_issuer, r.login.empty(), true);
         facet::EndCard();
@@ -814,7 +831,7 @@ void draw_nfa(app::AppState& state) {
         kit::web_api_key_notice(state, {.compact = true});
         begin_commit_bar();
         const std::string id = r.account_id;
-        if (facet::Button("Paste another token")) {
+        if (facet::Button(trl("Paste another token"))) {
             f.reset();
         } else {
             open_accounts_button(state, id);
@@ -824,34 +841,35 @@ void draw_nfa(app::AppState& state) {
     }
 
     begin_flow("##nfa", kTokenSteps, 0, kFormWidth);
-    begin_step_card("##nfa-card", "Paste the token",
-                    "An NFA account has no password: the token is its only credential, stored encrypted.");
+    begin_step_card("##nfa-card", tr("Paste the token"),
+                    tr("An NFA account has no password: the token is its only credential, stored encrypted."));
     if (f.token != f.checked_text) {
         wipe(f.checked_text);
         f.checked_text = f.token;
         f.check = check_jwt_token(f.token);
     }
     const bool has_text = !trim_path(f.token).empty();
+    const std::string error = has_text && !f.check.ok ? tr_msg(f.check.error) : std::string();
     facet::TextArea("##token", &f.token,
                     {.placeholder = "login----eyJhbGciOi...",
                      .minLines = 3,
                      .maxLines = 6,
-                     .error = has_text && !f.check.ok ? f.check.error.c_str() : nullptr,
-                     .helpText = "Paste the whole line: the login, four dashes, then the token. A token without the "
-                                 "login works too, but then the account has no login to sign in with."});
+                     .error = error.empty() ? nullptr : error.c_str(),
+                     .helpText = tr("Paste the whole line: the login, four dashes, then the token. A token without the "
+                                    "login works too, but then the account has no login to sign in with.")});
 
     if (has_text && f.check.ok) {
         gap(t.spacing.md);
         facet::BeginKeyValueList("##nfa-facts");
-        facet::KeyValue("Login", f.check.login.empty() ? "Not in the line"
-                                 : state.settings.privacy_mode ? kit::kHiddenLogin
-                                                               : f.check.login.c_str());
-        const std::string sid = f.check.steam_id != 0 ? std::to_string(f.check.steam_id) : std::string("Unknown");
-        facet::KeyValue("Steam ID", sid.c_str());
-        const std::string exp = days_text(f.check.expires);
-        facet::KeyValue("Expires", exp.c_str(), {.tone = f.check.expired ? facet::Tone::Destructive : facet::Tone::Neutral});
+        facet::KeyValue(trl("Login"), f.check.login.empty()         ? tr("Not in the line")
+                                      : state.settings.privacy_mode ? tr(kit::kHiddenLogin)
+                                                                    : f.check.login.c_str());
+        const std::string sid = f.check.steam_id != 0 ? std::to_string(f.check.steam_id) : tr("Unknown");
+        facet::KeyValue(trl("Steam ID"), sid.c_str());
+        facet::KeyValue(trl("Expires"), expiry_text(f.check.expires).c_str(),
+                        {.tone = f.check.expired ? facet::Tone::Destructive : facet::Tone::Neutral});
         const bool exists = core::store::find_existing_account(state.vault, f.check.steam_id, f.check.login) != nullptr;
-        facet::KeyValue("In the vault", exists ? "Yes: its token is replaced" : "No: a new NFA account");
+        facet::KeyValue(trl("In the vault"), exists ? tr("Yes: its token is replaced") : tr("No: a new NFA account"));
         facet::EndKeyValueList();
         gap(t.spacing.md);
         token_warnings(f.check.expired, f.check.client_audience, f.check.steam_issuer, f.check.login.empty(), false);
@@ -860,7 +878,7 @@ void draw_nfa(app::AppState& state) {
 
     begin_commit_bar();
     ImGui::BeginDisabled(!(has_text && f.check.ok));
-    if (facet::Button("Add NFA account", {.variant = facet::ButtonVariant::Primary})) {
+    if (facet::Button(trl("Add NFA account"), {.variant = facet::ButtonVariant::Primary})) {
         f.result = import_jwt_token(state, f.token);
         if (f.result.ok) {
             state.vault_dirty = true;
@@ -887,15 +905,14 @@ JwtCheck check_jwt_token(const std::string& raw) {
     LoginToken lt = split_login_token(raw);
     c.login = lt.login;
     if (lt.token.empty()) {
-        c.error = "Paste a token first.";
+        c.error = kNoToken;
         return c;
     }
     auto rt = crypto::make_secure(lt.token);
     crypto::zero_buffer(lt.token.data(), lt.token.size());
     const std::int64_t exp = steam_login::jwt_expiry(rt);
     if (exp == 0) {
-        c.error = "This is not a Steam token: its expiry date could not be read. Paste the whole line from where "
-                  "you copied it.";
+        c.error = kNotAToken;
         return c;
     }
     c.client_audience = steam_login::jwt_audience(rt).find("client") != std::string::npos;
@@ -914,7 +931,7 @@ JwtImportResult import_jwt_token(app::AppState& state, const std::string& raw, b
     LoginToken lt = split_login_token(raw);
     std::string login_hint = lt.login;
     if (lt.token.empty()) {
-        r.error = "Paste a token first.";
+        r.error = kNoToken;
         return r;
     }
 
@@ -922,8 +939,7 @@ JwtImportResult import_jwt_token(app::AppState& state, const std::string& raw, b
     crypto::zero_buffer(lt.token.data(), lt.token.size());
     const std::int64_t exp = steam_login::jwt_expiry(rt);
     if (exp == 0) {
-        r.error = "This is not a Steam token: its expiry date could not be read. Paste the whole line from where "
-                  "you copied it.";
+        r.error = kNotAToken;
         return r;
     }
     const std::string aud = steam_login::jwt_audience(rt);
@@ -1034,14 +1050,14 @@ std::vector<BulkRow> demo_rows(const AppState& state, bool result) {
         if (i < 4 && static_cast<std::size_t>(i) < state.vault.accounts.size()) {
             r.name = state.vault.accounts[static_cast<std::size_t>(i)].login;
             r.status = RowStatus::Update;
-            r.note = "Adds the authenticator to the account in the vault.";
+            r.note = kAddsAuthenticator;
         } else if (i == 6 || i == 11) {
             r.status = RowStatus::Blocked;
-            r.note = "Encrypted: needs the file password.";
+            r.note = kNeedsFilePassword;
         } else if (i == 9) {
             r.status = RowStatus::Blocked;
             r.note = kUnreadableMafile;
-            r.raw = "[json.exception.parse_error.101] unexpected end of input";
+            r.raw = "[json.exception.parse_error.101] unexpected end of input";  // i18n: not shown
         } else {
             r.status = RowStatus::New;
             r.note = i % 7 == 3 ? kNoSteamIdNote : "";
@@ -1051,9 +1067,9 @@ std::vector<BulkRow> demo_rows(const AppState& state, bool result) {
             if (i == 7) {
                 r.status = RowStatus::Failed;
                 r.note = kUnreadableMafile;
-                r.raw = "the file changed after it was read";
+                r.raw = "the file changed after it was read";  // i18n: not shown
             } else {
-                r.note = r.status == RowStatus::Update ? "Added the authenticator to the account in the vault." : r.note;
+                r.note = r.status == RowStatus::Update ? kAddedAuthenticator : r.note;
                 r.status = r.status == RowStatus::Update ? RowStatus::Updated : RowStatus::Imported;
             }
         }
@@ -1081,8 +1097,8 @@ void setup_mafile_result(AppState& state) {
 void setup_mafile_path_error(AppState& state) {
     setup_base(state, Method::MaFile);
     MafileFlow& f = mafile_flow();
-    f.path = "D:\\Backups\\maFiles-old";
-    f.path_error = "Nothing exists at this path.";
+    f.path = "D:\\Backups\\maFiles-old";  // i18n: not shown
+    f.path_error = kNoSuchPath;
 }
 
 }  // namespace

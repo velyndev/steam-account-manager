@@ -16,6 +16,7 @@
 #include "core/crypto/secure_string.hpp"
 #include "core/http/client.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/session.hpp"
 #include "core/time_aligner.hpp"
@@ -109,6 +110,11 @@ void apply_cookies(http::Request& req, const core::Account& a) {
                             "steamcommunity.com", "/", true, true});
     req.cookies.push_back({"mobileClientVersion", kMobileClientVersion,
                             "steamcommunity.com", "/", true, true});
+    // Steam writes what a confirmation is about ("You will receive 3 items"). Those texts are only
+    // shown, never read by the app, so they can come in the language of the UI.
+    const i18n::Language* language = i18n::find_language(i18n::current_language());
+    req.cookies.push_back({"Steam_Language", language != nullptr ? language->steam_name : "english",
+                            "steamcommunity.com", "/", true, true});
 }
 
 http::Request build_request(http::Method method,
@@ -131,18 +137,18 @@ ConfirmationFetchResult fetch_confirmations(const core::Account& a) {
 
     if (!a.sda.has_value() || a.session_id.empty() || a.steam_id_64 == 0 ||
         a.access_token.empty()) {
-        out.error = "account has no active session";
+        out.error = en("account has no active session");
         return out;
     }
 
     if (a.sda->identity_secret.empty() || a.sda->device_id.empty()) {
-        out.error = "missing maFile data (identity_secret/device_id)";
+        out.error = en("missing maFile data (identity_secret/device_id)");
         return out;
     }
 
     const std::string query = base_query(a, "conf");
     if (query.empty()) {
-        out.error = "missing identity_secret";
+        out.error = en("missing identity_secret");
         return out;
     }
 
@@ -152,7 +158,7 @@ ConfirmationFetchResult fetch_confirmations(const core::Account& a) {
     auto resp = http::request(build_request(http::Method::Get, url, a));
     out.http_status = static_cast<int>(resp.status);
     if (resp.status != 200) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("http {status}", resp.status);
         return out;
     }
 
@@ -168,11 +174,11 @@ ConfirmationFetchResult fetch_confirmations(const core::Account& a) {
     try {
         const auto j = json::parse(resp.body);
         if (!j.value("success", false)) {
-            out.error = j.value("message", std::string{"steam returned success=false"});
+            out.error = j.value("message", en("steam returned success=false"));
             return out;
         }
         if (j.value("needauth", false)) {
-            out.error = "session expired, re-import maFile or run the login wizard";
+            out.error = en("session expired, re-import maFile or run the login wizard");
             return out;
         }
         if (j.contains("conf") && j["conf"].is_array()) {
@@ -195,7 +201,7 @@ ConfirmationFetchResult fetch_confirmations(const core::Account& a) {
         }
         out.ok = true;
     } catch (const std::exception& ex) {
-        out.error = std::string{"parse: "} + ex.what();
+        out.error = en("parse: {error}", ex.what());
     }
 
     return out;
@@ -208,14 +214,14 @@ bool respond_to_confirmation(const core::Account& a,
     http::ScopedProxy proxy_guard(std::string(a.proxy.data(), a.proxy.size()));
     if (!a.sda.has_value() ||
         a.sda->identity_secret.empty() || a.sda->device_id.empty()) {
-        if (error_out) *error_out = "missing maFile data (identity_secret/device_id)";
+        if (error_out) *error_out = en("missing maFile data (identity_secret/device_id)");
         return false;
     }
     const std::string_view op  = allow ? "allow"  : "cancel";
     const std::string_view tag = allow ? "accept" : "reject";
     const std::string query = base_query(a, tag);
     if (query.empty()) {
-        if (error_out) *error_out = "missing identity_secret";
+        if (error_out) *error_out = en("missing identity_secret");
         return false;
     }
     const std::string url =
@@ -224,7 +230,7 @@ bool respond_to_confirmation(const core::Account& a,
 
     auto resp = http::request(build_request(http::Method::Get, url, a));
     if (resp.status != 200) {
-        if (error_out) *error_out = "http " + std::to_string(resp.status);
+        if (error_out) *error_out = en("http {status}", resp.status);
         return false;
     }
 
@@ -303,14 +309,14 @@ bool respond_bulk_chunk(const core::Account& a,
     http::ScopedProxy proxy_guard(std::string(a.proxy.data(), a.proxy.size()));
     if (!a.sda.has_value() ||
         a.sda->identity_secret.empty() || a.sda->device_id.empty()) {
-        if (error_out) *error_out = "missing maFile data (identity_secret/device_id)";
+        if (error_out) *error_out = en("missing maFile data (identity_secret/device_id)");
         return false;
     }
     const std::string_view op  = allow ? "allow"  : "cancel";
     const std::string_view tag = allow ? "accept" : "reject";
     const std::string query = base_query(a, tag);
     if (query.empty()) {
-        if (error_out) *error_out = "missing identity_secret";
+        if (error_out) *error_out = en("missing identity_secret");
         return false;
     }
 
@@ -327,7 +333,7 @@ bool respond_bulk_chunk(const core::Account& a,
 
     auto resp = http::request(req);
     if (resp.status != 200) {
-        if (error_out) *error_out = "http " + std::to_string(resp.status);
+        if (error_out) *error_out = en("http {status}", resp.status);
         return false;
     }
 

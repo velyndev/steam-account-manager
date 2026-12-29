@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::core::trade {
 
 // Mirrors Steam's ETradeOfferState. Values are wire-stable and come straight
@@ -24,19 +26,19 @@ enum class TradeOfferState : int {
 
 inline const char* to_string(TradeOfferState state) {
     switch (state) {
-        case TradeOfferState::Invalid:                  return "Invalid";
-        case TradeOfferState::Active:                   return "Active";
-        case TradeOfferState::Accepted:                 return "Accepted";
-        case TradeOfferState::Countered:                return "Countered";
-        case TradeOfferState::Expired:                  return "Expired";
-        case TradeOfferState::Canceled:                 return "Canceled";
-        case TradeOfferState::Declined:                 return "Declined";
-        case TradeOfferState::InvalidItems:             return "Invalid items";
-        case TradeOfferState::CreatedNeedsConfirmation: return "Needs confirmation";
-        case TradeOfferState::CanceledBySecondFactor:   return "Canceled (2FA)";
-        case TradeOfferState::InEscrow:                 return "In escrow";
+        case TradeOfferState::Invalid:                  return N_("Invalid");
+        case TradeOfferState::Active:                   return N_("Active");
+        case TradeOfferState::Accepted:                 return N_("Accepted");
+        case TradeOfferState::Countered:                return N_("Countered");
+        case TradeOfferState::Expired:                  return N_("Expired");
+        case TradeOfferState::Canceled:                 return N_("Canceled");
+        case TradeOfferState::Declined:                 return N_("Declined");
+        case TradeOfferState::InvalidItems:             return N_("Invalid items");
+        case TradeOfferState::CreatedNeedsConfirmation: return N_("Needs confirmation");
+        case TradeOfferState::CanceledBySecondFactor:   return N_("Canceled (2FA)");
+        case TradeOfferState::InEscrow:                 return N_("In escrow");
     }
-    return "Unknown";
+    return N_("Unknown");
 }
 
 // One item, after joining an `assets` entry with its `descriptions` entry (keyed by

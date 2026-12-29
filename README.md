@@ -46,6 +46,11 @@ No installer and no telemetry, and the vaults never leave your machine.
 - **Ctrl+1** to **Ctrl+6** open Accounts, Authenticator, Confirmations, Trade offers, Inventory and CS2,
   **Ctrl+N** opens Add account, **Ctrl+,** opens Settings, and **Ctrl+/** lists every shortcut.
 - Toasts report results. A toast about an account or a setting opens it when clicked.
+- 13 languages: English, Deutsch, Español, Français, Italiano, Polski, Português (Brasil), Türkçe,
+  Русский, Українська, 简体中文, 日本語 and 한국어. The flag at the top right switches the language and the
+  theme. The translations are AI generated: a wrong text can be corrected in the app and sent to the
+  project, and merged corrections reach everyone without a new release
+  ([translations/README.md](translations/README.md)).
 - Appearance: theme (Light, Dark, or System, which follows the Windows app mode while the app
   runs; Dark by default), an accent color, and an interface size from 0.75x to 2x on top of the
   Windows display scaling. All three apply to every vault and preview as you change them.
@@ -288,6 +293,7 @@ No installer and no telemetry, and the vaults never leave your machine.
 - The logon task can instead just open the app, optionally minimized.
 - Optional update check on launch, against the GitHub releases page. No account data is sent.
   A newer release offers Remind me later, Skip this version, or Open releases page.
+- Optional fetch of corrected translations on launch, for the language you use, also from GitHub.
 
 ### Privacy and security
 - Vault encrypted with AES-256-GCM under PBKDF2-HMAC-SHA256 (600,000 iterations). No recovery
@@ -343,7 +349,8 @@ report a vulnerability or read the full security model, see [SECURITY.md](SECURI
 
 ## Contributing
 
-Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To correct a translation, see
+[translations/README.md](translations/README.md).
 
 ## Disclaimer
 

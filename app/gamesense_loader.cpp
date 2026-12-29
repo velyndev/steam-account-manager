@@ -2,6 +2,7 @@
 
 #include <system_error>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 
 namespace sam::app {
@@ -30,14 +31,14 @@ bool install_gamesense_loader(const std::filesystem::path& src, std::string* err
 
     std::error_code ec;
     if (!fs::is_regular_file(src, ec)) {
-        set_err("Selected loader does not exist.");
+        set_err(en("The selected loader does not exist."));
         return false;
     }
 
     const auto dir = gamesense_dir();
     fs::create_directories(dir, ec);
     if (ec) {
-        set_err("Could not create the gamesense folder: " + ec.message());
+        set_err(en("The gamesense loader folder could not be created: {error}", ec.message()));
         return false;
     }
 
@@ -59,7 +60,7 @@ bool install_gamesense_loader(const std::filesystem::path& src, std::string* err
 
     fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
     if (ec) {
-        set_err("Could not copy the loader: " + ec.message());
+        set_err(en("The loader could not be copied: {error}", ec.message()));
         return false;
     }
     return true;

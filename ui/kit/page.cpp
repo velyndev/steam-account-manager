@@ -2,8 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
-#include <imgui.h>
+#include <imgui_internal.h>
 
 #include <facet/core/layout.h>
 #include <facet/core/scale.h>
@@ -13,6 +14,7 @@
 #include <facet/widgets/display.h>
 #include <facet/widgets/layout.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/layout.hpp"
 
 namespace sam::ui::kit {
@@ -27,8 +29,6 @@ struct PageFrame {
 constexpr int kMaxPageDepth = 4;
 PageFrame g_pages[kMaxPageDepth];
 int g_page_depth = 0;
-
-bool g_header_compact = false;
 
 // Units: x at the sides, y above and below.
 ImVec2 page_padding() {
@@ -83,14 +83,31 @@ void end_page() {
 // of one height, so aligning their tops gives them one baseline whatever their icons are and
 // whatever a popover anchored to one of them does to Dear ImGui's last item, and the row sits
 // on the middle of the title block. The spacer keeps the actions at the trailing edge.
+//
+// Whether the actions stand beside the title or under it follows from their widths: a language
+// with longer words needs more room than another. The actions are measured in every frame, for the
+// next one; a header without a measure (its first frame, or a new language) lays its actions out
+// unseen, so they never show in the wrong place. The widest the header has been counts, not what it
+// needs right now: the context line changes while something is checked, and the page under the
+// header must not jump up and down with it.
 namespace {
 ImVec2 g_header_origin;
 float g_header_title_bottom = 0.0F;
+ImGuiID g_header_width_key = 0;
+float g_header_text_px = 0.0F;
+bool g_header_beside = false;
+bool g_header_unseen = false;
 }  // namespace
 
 void begin_page_header(const char* title, const PageHeaderOptions& options) {
-    g_header_compact = facet::AvailableWidthClass() == facet::WidthClass::Compact;
     g_header_origin = ImGui::GetCursorScreenPos();
+    // The measure is one of the current language and scale.
+    const std::uint32_t language = i18n::generation();
+    const float scale = facet::Scale();
+    g_header_width_key = ImHashData(&language, sizeof(language), ImGui::GetID("##page-header-width"));
+    g_header_width_key = ImHashData(&scale, sizeof(scale), g_header_width_key);
+    const float needed_px = ImGui::GetStateStorage()->GetFloat(g_header_width_key, -1.0F);
+    g_header_unseen = needed_px < 0.0F;
     const float avail_units = facet::AvailableWidthUnits();
     // Title and context as one tight block: the context line belongs to the title.
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0F));
@@ -100,7 +117,13 @@ void begin_page_header(const char* title, const PageHeaderOptions& options) {
     }
     ImGui::PopStyleVar();
     g_header_title_bottom = ImGui::GetItemRectMax().y;
-    if (g_header_compact) {
+    g_header_text_px = std::max(
+        facet::MeasureText(facet::TextStyle::Title1, title != nullptr ? title : "").x,
+        options.context != nullptr ? facet::MeasureText(facet::TextStyle::Footnote, options.context).x : 0.0F);
+    g_header_beside = needed_px <= avail_units * scale;
+    if (g_header_unseen) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
+    if (!g_header_beside) {
+        ImGui::SetCursorScreenPos(ImVec2(g_header_origin.x, g_header_title_bottom + facet::Px(facet::T().spacing.md)));
         facet::BeginStack("##page-actions", {.orientation = facet::Orientation::Horizontal,
                                              .gap = facet::Gap::Item,
                                              .align = facet::LayoutAlign::Start});
@@ -115,10 +138,20 @@ void begin_page_header(const char* title, const PageHeaderOptions& options) {
                                         .align = facet::LayoutAlign::Start,
                                         .width = avail_units});
     facet::StackSpacer();
+    facet::BeginStack("##page-actions", {.orientation = facet::Orientation::Horizontal,
+                                         .gap = facet::Gap::Item,
+                                         .align = facet::LayoutAlign::Start});
 }
 
 void end_page_header() {
     facet::EndStack();
+    const float actions_px = ImGui::GetItemRectSize().x;
+    const float needed_px =
+        actions_px > 0.0F ? g_header_text_px + facet::Px(facet::T().spacing.lg) + actions_px : 0.0F;
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    storage->SetFloat(g_header_width_key, std::max(needed_px, storage->GetFloat(g_header_width_key, 0.0F)));
+    if (g_header_beside) facet::EndStack();
+    if (g_header_unseen) ImGui::PopClipRect();
     const float bottom = std::max(g_header_title_bottom, ImGui::GetItemRectMax().y);
     ImGui::SetCursorScreenPos(ImVec2(g_header_origin.x, bottom));
     const float gap = facet::Px(facet::T().spacing.lg);

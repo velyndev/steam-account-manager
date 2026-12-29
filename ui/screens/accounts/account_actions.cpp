@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <unordered_map>
@@ -20,6 +19,7 @@
 #include "app/luminary_loader.hpp"
 #include "core/account_store/filter.hpp"
 #include "core/hwid/hwid_gen.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/cs2_autostart.hpp"
 #include "core/launch/steam_launcher.hpp"
 #include "core/sda/totp.hpp"
@@ -126,8 +126,9 @@ bool multi_selection(const app::AppState& state) {
 
 namespace {
 
+// `message` is English: the sign-in error dialog tells the cause from it and translates it.
 void show_launch_error(app::AppState& state, std::string message) {
-    state.launch_error = message.empty() ? std::string("Steam could not be started for this account.") : std::move(message);
+    state.launch_error = message.empty() ? en("Steam could not be started for this account.") : std::move(message);
 }
 
 void do_launch(app::AppState& state, core::Account& a, bool use_token) {
@@ -173,10 +174,12 @@ void do_launch(app::AppState& state, core::Account& a, bool use_token) {
     }
     if (result.hwid_outcome == sam::launch::InjectOutcome::Success) {
         state.last_hwid_account_id = a.id;
-        kit::show_toast(state, "HWID spoofed for " + kit::login_text(state, a),
+        kit::show_toast(state, trf("HWID spoofed for {account}", kit::login_text(state, a)),
                         {.tone = widgets::ToastTone::Success, .id = "hwid-" + a.id, .account_id = a.id});
     } else if (result.hwid_outcome == sam::launch::InjectOutcome::Failed) {
-        kit::show_toast(state, "HWID spoof failed for " + kit::login_text(state, a) + ": " + result.hwid_error,
+        kit::show_toast(state,
+                        trf("HWID spoofing failed for {account}: {error}", kit::login_text(state, a),
+                            tr_msg(result.hwid_error)),
                         {.tone = widgets::ToastTone::Destructive, .id = "hwid-fail-" + a.id, .account_id = a.id});
     }
     a.last_login_unix = now_seconds();
@@ -224,9 +227,8 @@ void sign_in(app::AppState& state, core::Account& a) {
 
     if (use_token && !app::cm_token_valid(a)) {
         if (a.password.empty()) {
-            show_launch_error(state,
-                              "Token injection needs a stored password to mint the login token, but this "
-                              "account has no password.");
+            show_launch_error(state, en("Signing in without the login window needs the account's saved password, and "
+                                        "there is none."));
             return;
         }
         state.pending_token_launch = {a.id, true, false, false, {}};
@@ -237,7 +239,7 @@ void sign_in(app::AppState& state, core::Account& a) {
             state.pending_token_launch.mint_ok = ok;
             state.pending_token_launch.mint_error = std::move(err);
         });
-        kit::show_toast(state, "Minting a login token for " + kit::login_text(state, a),
+        kit::show_toast(state, trf("Creating a sign-in token for {account}", kit::login_text(state, a)),
                         {.id = "token-mint-" + a.id, .account_id = a.id, .seconds = 15});
         return;
     }
@@ -249,24 +251,22 @@ void copy_code(app::AppState& state, const core::Account& a) {
     const std::string code = sda::generate_code_now(a.sda->shared_secret);
     if (code.empty()) return;
     platform::clipboard::set_text_with_auto_clear(code, std::chrono::seconds(state.settings.clipboard_clear_seconds));
-    kit::show_toast(state, "Steam Guard code copied", {.tone = widgets::ToastTone::Success, .id = "code-copied", .seconds = 3});
+    kit::show_toast(state, tr("Steam Guard code copied"), {.tone = widgets::ToastTone::Success, .id = "code-copied", .seconds = 3});
 }
 
 bool can_refresh(const app::AppState& state, const core::Account& a, std::string* reason) {
     if (state.refreshing_ids.count(a.id) != 0) {
-        if (reason != nullptr) *reason = "Refreshing this account";
+        if (reason != nullptr) *reason = tr("Refreshing");
         return false;
     }
     const std::int64_t cooldown = state.refresh_cooldown_seconds(a.id);
     if (cooldown > 0) {
         if (reason != nullptr) {
-            char buf[64];
-            std::snprintf(buf, sizeof(buf), "Refreshed recently. Try again in %llds.", static_cast<long long>(cooldown));
-            *reason = buf;
+            *reason = trn("Refreshed recently. Try again in {n} second.", "Refreshed recently. Try again in {n} seconds.",
+                          cooldown);
         }
         return false;
     }
-    if (reason != nullptr) *reason = "Refresh Steam data, spend and CS2 data of this account";
     return true;
 }
 
@@ -415,7 +415,7 @@ void set_group_collapsed(app::AppState& state, const std::string& key, bool coll
 
 namespace {
 
-void pick_loader(app::AppState& state, std::optional<std::string>& request, const wchar_t* title,
+void pick_loader(app::AppState& state, std::optional<std::string>& request, const char* title,
                  bool (*install)(const std::filesystem::path&, std::string*), core::LoginMethod method,
                  const char* fallback_error) {
     if (!request.has_value()) return;
@@ -424,10 +424,10 @@ void pick_loader(app::AppState& state, std::optional<std::string>& request, cons
 
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = title;
+    opts.title = to_wide(tr(title));
     opts.filters = {
-        {L"Executable (*.exe)", L"*.exe"},
-        {L"All files (*.*)", L"*.*"},
+        {to_wide(tr("Executable (*.exe)")), L"*.exe"},
+        {to_wide(tr("All files (*.*)")), L"*.*"},
     };
     const auto picked = platform::file_dialog::open_file(opts);
     if (!picked.ok) return;
@@ -463,10 +463,10 @@ void run_pumps(app::AppState& state) {
         state.gamesense_pick_request.reset();
         state.luminary_pick_request.reset();
     }
-    pick_loader(state, state.gamesense_pick_request, L"Choose gamesense loader", &app::install_gamesense_loader,
-                core::LoginMethod::LaunchCs2Gamesense, "Could not install the gamesense loader.");
-    pick_loader(state, state.luminary_pick_request, L"Choose luminary loader", &app::install_luminary_loader,
-                core::LoginMethod::LaunchCs2Luminary, "Could not install the luminary loader.");
+    pick_loader(state, state.gamesense_pick_request, N_("Choose gamesense loader"), &app::install_gamesense_loader,
+                core::LoginMethod::LaunchCs2Gamesense, N_("Could not install the gamesense loader."));
+    pick_loader(state, state.luminary_pick_request, N_("Choose luminary loader"), &app::install_luminary_loader,
+                core::LoginMethod::LaunchCs2Luminary, N_("Could not install the luminary loader."));
 
     if (state.pending_token_launch.mint_done) {
         auto& ptl = state.pending_token_launch;
@@ -475,7 +475,7 @@ void run_pumps(app::AppState& state) {
         std::string err = std::move(ptl.mint_error);
         ptl = {};
         if (!ok) {
-            show_launch_error(state, "Could not mint a login token: " + err);
+            show_launch_error(state, en("Could not create a sign-in token: {error}", err));
         } else if (auto* acc = state.find_account(aid)) {
             do_launch(state, *acc, true);
         }

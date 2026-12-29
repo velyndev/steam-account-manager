@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <ctime>
 #include <string>
 #include <vector>
@@ -14,13 +15,16 @@
 #include <facet/widgets/lists.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/strings.hpp"
 #include "core/trade/trade_audit.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/screens/trade_offers/trade_offers_ui.hpp"
 
 namespace sam::ui::screens::trade_offers_ui {
@@ -36,12 +40,12 @@ struct HistoryRow {
 
 const char* outcome_text(trade::TradeAuditOutcome o) {
     switch (o) {
-        case trade::TradeAuditOutcome::Sent: return "Sent";
-        case trade::TradeAuditOutcome::SentAndConfirmed: return "Sent and confirmed";
-        case trade::TradeAuditOutcome::NeedsConfirmation: return "Needs confirmation";
-        case trade::TradeAuditOutcome::Failed: return "Failed";
+        case trade::TradeAuditOutcome::Sent: return tr("Sent");
+        case trade::TradeAuditOutcome::SentAndConfirmed: return tr("Sent and confirmed");
+        case trade::TradeAuditOutcome::NeedsConfirmation: return tr("Needs confirmation");
+        case trade::TradeAuditOutcome::Failed: return tr("Failed");
     }
-    return "Unknown";
+    return tr("Unknown");
 }
 
 facet::Tone outcome_tone(trade::TradeAuditOutcome o) {
@@ -76,7 +80,7 @@ std::string shown_account(const app::AppState& state, const trade::TradeAuditEnt
     for (const auto& a : state.vault.accounts) {
         if (a.id == e.account_id) return kit::display_name(state, a);
     }
-    return state.settings.privacy_mode ? std::string(kit::kHiddenLogin) : e.account_login;
+    return state.settings.privacy_mode ? std::string(tr(kit::kHiddenLogin)) : e.account_login;
 }
 
 }  // namespace
@@ -87,21 +91,21 @@ void draw_history_tab(app::AppState& state) {
     const auto& entries = state.trade_audit.entries();
 
     if (entries.empty()) {
-        kit::empty_state("No offers sent yet",
-                         {.message = "Every offer you send from this app is listed here with its result, including "
-                                     "the ones that failed.",
+        kit::empty_state(trl("No offers sent yet"),
+                         {.message = tr("Every offer you send from this app is listed here with its result, including "
+                                     "the ones that failed."),
                           .icon = facet::Icon("clock"),
                           .height = 260.0F});
         return;
     }
 
-    static const char* const kResults[] = {"All results", "Sent", "Needs confirmation", "Failed"};
+    const char* const results[] = {trl("All results"), trl("Sent"), trl("Needs confirmation"), trl("Failed")};
     facet::BeginStack("##history-filters", {.orientation = facet::Orientation::Horizontal,
                                             .align = facet::LayoutAlign::Center,
                                             .width = facet::AvailableWidthUnits()});
     facet::SearchField("##history-search", &g_ui.history_query,
-                       {.placeholder = "Search account, offer or error", .width = 280.0F});
-    facet::Dropdown("##history-result", &g_ui.history_result, kResults, {.width = 200.0F});
+                       {.placeholder = tr("Search account, offer or error"), .width = 280.0F});
+    facet::Dropdown("##history-result", &g_ui.history_result, results, {.width = 200.0F});
     facet::StackSpacer();
     facet::EndStack();
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
@@ -113,19 +117,22 @@ void draw_history_tab(app::AppState& state) {
         if (!g_ui.scope.empty() && e.account_id != g_ui.scope) continue;
         if (!result_matches(g_ui.history_result, e.outcome)) continue;
         HistoryRow row{&e, shown_account(state, e)};
+        // An error is found by the sentence shown and by the raw text in its tooltip.
         if (!query.empty() && core::to_lower(row.account).find(query) == std::string::npos &&
-            core::to_lower(e.detail).find(query) == std::string::npos && e.offer_id.find(query) == std::string::npos) {
+            core::to_lower(e.detail).find(query) == std::string::npos &&
+            core::to_lower(human_error(e.detail)).find(query) == std::string::npos &&
+            e.offer_id.find(query) == std::string::npos) {
             continue;
         }
         rows.push_back(std::move(row));
     }
 
     if (rows.empty()) {
-        if (kit::empty_state("No entries match",
-                             {.message = "Nothing in the history matches the search, the result filter or the "
-                                         "account chosen above.",
+        if (kit::empty_state(trl("No entries match"),
+                             {.message = tr("Nothing in the history matches the search, the result filter or the "
+                                         "account chosen above."),
                               .icon = facet::Icon("filter"),
-                              .action_label = "Clear the filters",
+                              .action_label = trl("Clear filters"),
                               .height = 220.0F})) {
             g_ui.history_query.clear();
             g_ui.history_result = 0;
@@ -134,15 +141,22 @@ void draw_history_tab(app::AppState& state) {
         return;
     }
 
-    // The detail is the column people read, so it takes the flexible width.
-    const facet::DataTableColumn cols[] = {
-        {.label = "Time", .width = 116.0F},
-        {.label = "Account", .width = 150.0F},
-        {.label = "Items", .width = 48.0F, .align = facet::Align::End},
-        {.label = "Result", .width = 140.0F},
-        {.label = "Type", .width = 64.0F},
-        {.label = "Detail"},
+    // The detail is the column people read, so it takes the flexible width; the others are at least
+    // as wide as their texts.
+    const auto fits = [](float least, const char* text) {
+        return std::max(least, kit::fit_width(text, facet::ControlSize::Small));
     };
+    const float result_w = std::max(fits(140.0F, tr("Sent and confirmed")), fits(0.0F, tr("Needs confirmation")));
+    const float type_w = std::max(fits(64.0F, tr("Bulk")), fits(0.0F, tr("Single")));
+    const facet::DataTableColumn cols[] = {
+        {.label = trl("Time"), .width = 116.0F},
+        {.label = trl("Account"), .width = 150.0F},
+        {.label = trl("Items"), .width = fits(48.0F, trl("Items")), .align = facet::Align::End},
+        {.label = trl("Result"), .width = result_w},
+        {.label = trl("Type"), .width = type_w},
+        {.label = trl("Detail")},
+    };
+    kit::refit_columns("##history", cols);
     if (!facet::BeginDataTable("##history", cols, static_cast<int>(rows.size()), nullptr)) return;
     facet::RowRange range;
     while (facet::NextVisibleRows(&range)) {
@@ -176,10 +190,11 @@ void draw_history_tab(app::AppState& state) {
             ImGui::TableNextColumn();
             {
                 kit::RowCell cell;
-                facet::StyledText(e.source == trade::TradeAuditSource::UserBulk ? "Bulk" : "Single", {.secondary = true});
-                facet::ItemTooltip(e.source == trade::TradeAuditSource::UserBulk
-                                       ? "Sent together with other accounts in one run"
-                                       : "Sent from one account");
+                facet::StyledText(e.source == trade::TradeAuditSource::UserBulk ? tr("Bulk") : tr("Single"),
+                                  {.secondary = true});
+                if (e.source == trade::TradeAuditSource::UserBulk) {
+                    facet::ItemTooltip("%s", tr("Sent together with other accounts in one run"));
+                }
             }
             ImGui::TableNextColumn();
             {
@@ -188,14 +203,15 @@ void draw_history_tab(app::AppState& state) {
                 if (!e.detail.empty()) {
                     detail = human_error(e.detail);
                 } else if (!e.offer_id.empty()) {
-                    detail = "Offer " + e.offer_id;
+                    detail = trf("Offer {id}", e.offer_id);
                 } else {
-                    detail = "No detail";
+                    detail = tr("No detail");
                 }
                 facet::TruncatedText(detail.c_str(), {.secondary = e.detail.empty()});
                 if (!e.detail.empty()) {
-                    if (!e.offer_id.empty()) facet::ItemTooltip("Offer %s: %s", e.offer_id.c_str(), e.detail.c_str());
-                    else facet::ItemTooltip("%s", e.detail.c_str());
+                    const std::string raw = tr_msg(e.detail);
+                    facet::ItemTooltip(
+                        "%s", (e.offer_id.empty() ? raw : trf("Offer {id}: {error}", e.offer_id, raw)).c_str());
                 }
             }
             ImGui::PopID();

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <imgui.h>
@@ -28,8 +29,10 @@ enum class Rarity { Unknown, Consumer, Industrial, MilSpec, Restricted, Classifi
 inline constexpr int kRarityCount = 8;
 
 Rarity rarity_of(std::uint32_t rgb);
-const char* rarity_name(Rarity rarity);  // "Mil-Spec", "Covert", "Unknown rarity"
-// "Weapon skins", "Cases and capsules", "Stickers"; "Other" for Unknown.
+// "Mil-Spec", "Covert": the game's own names, English in every language like the item names;
+// "Unknown rarity" is translated.
+const char* rarity_name(Rarity rarity);
+// "Weapon skins", "Cases and capsules", "Stickers"; "Other" for Unknown. Translated.
 const char* kind_name(cs2_gc::ItemKind kind);
 
 // What the resolved name says about an item: "StatTrak™ AK-47 | Redline (Field-Tested)  "tag"".
@@ -108,6 +111,13 @@ void filter_bar(const char* id, const ItemFilterFields& fields, int result_count
 
 // --- Session -----------------------------------------------------------------------------------
 
+// The stage texts of Cs2GcClient (on_status) the screen acts on. They are English in every
+// language and only compared, never drawn.
+inline constexpr std::string_view kStageReady = "Ready";                   // i18n: not shown
+inline constexpr std::string_view kStageDisconnected = "Disconnected";     // i18n: not shown
+inline constexpr std::string_view kStageStartingCs2 = "Connecting to CS2";  // i18n: not shown, a prefix
+inline constexpr std::string_view kStageBusy = "CS2 busy";                 // i18n: not shown, a prefix
+
 // Whether the account has a client-audience token the CM accepts, and why not.
 enum class TokenState { Ready, NeedsSetup, NoPassword, Expired, Revoked };
 TokenState token_state(const core::Account& account, std::int64_t now);
@@ -135,15 +145,16 @@ TileMark op_mark(const Cs2ScreenState& s, std::uint64_t id, const std::string** 
 
 // The unit in the snapshot with this id, or null.
 const cs2_gc::DisplayItem* find_unit(const Cs2ScreenState& s, std::uint64_t id);
-// "3 items" / "1 item".
+// "3 items" / "1 item", translated.
 std::string item_count_text(int count);
 
-// Secondary metadata text: Footnote in labelSecondary, printf formatted. `wrap` wraps at the
+// Secondary metadata text, drawn as it is: Footnote in labelSecondary. note_wrapped wraps at the
 // available width.
-void note(const char* fmt, ...) IM_FMTARGS(1);
-// An error text from the client as a sentence: capital first letter, full stop.
-std::string sentence(const std::string& text);
-void note_wrapped(const char* fmt, ...) IM_FMTARGS(1);
+void note(const std::string& text);
+void note_wrapped(const std::string& text);
+// An (English) error text from the client in the user's language and as a sentence: capital
+// first letter, full stop.
+std::string sentence(const std::string& english);
 
 // --- Tabs --------------------------------------------------------------------------------------
 

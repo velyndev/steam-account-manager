@@ -12,6 +12,7 @@
 #include "core/account_store/ban_diff.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/first_login_reapply.hpp"
 #include "core/log.hpp"
 #include "core/steam_api/ban_check.hpp"
@@ -137,7 +138,7 @@ void AppState::refresh_account_data(bool force, bool announce) {
 
     if (ids.empty() && gcpd_ids.empty() && nfa_ids.empty()) {
         SAM_LOG_INFO("refresh_all: everything within the cache window");
-        if (announce) toasts.push_summary("All accounts are up to date");
+        if (announce) toasts.push_summary(en("All accounts are up to date"));
         refresh_web_phase_done.store(true, std::memory_order_relaxed);
         refresh_all_total.store(0, std::memory_order_relaxed);
         return;
@@ -205,11 +206,9 @@ void AppState::refresh_account_data(bool force, bool announce) {
 
             if (settings.notifications.surface_toast && accounts_with_events > 0) {
                 if (accounts_with_events >= settings.notifications.coalesce_threshold) {
-                    char buf[96];
-                    std::snprintf(buf, sizeof(buf),
-                                  "%d accounts have new changes - open the list to review",
-                                  accounts_with_events);
-                    toasts.push_summary(buf);
+                    toasts.push_summary(en_n("{n} account has new changes. Open the list to see them.",
+                                             "{n} accounts have new changes. Open the list to see them.",
+                                             accounts_with_events));
                 } else {
                     for (const auto& [acc_id, evs] : per_account_events) {
                         if (auto* a = find_account(acc_id)) {
@@ -640,8 +639,7 @@ void AppState::refresh_single_account(const std::string& id, bool batch_refresh,
             if (nfa_token_dead && nfa_dead_notified.insert(aid).second) {
                 const std::string who = a->web.persona_name.empty()
                                             ? a->login : a->web.persona_name;
-                const std::string msg = "NFA token expired - " + who +
-                                        " (re-import a refresh token)";
+                const std::string msg = en("The NFA token of {account} no longer works. Import a new one.", who);
                 ui::widgets::ToastItem t;
                 t.id = "nfa-dead-" + aid;
                 t.message = msg;
@@ -705,15 +703,15 @@ void AppState::refresh_spend(const std::string& id, bool quiet) {
     };
 
     if (acc->is_nfa) {
-        toast(id, "Spend: not available for token-only (NFA) accounts", true);
+        toast(id, en("Reading the external funds needs a sign-in with password, which NFA token accounts do not have."), true);
         return;
     }
     if (acc->password.empty()) {
-        toast(id, "Spend: needs a stored password to sign in", true);
+        toast(id, en("There is no stored password for this account, so its external funds cannot be read."), true);
         return;
     }
     if (acc->steam_id_64 == 0) {
-        toast(id, "Spend: refresh the account first (no SteamID yet)", true);
+        toast(id, en("This account has no Steam ID yet. Refresh it first."), true);
         return;
     }
     if (spend_fetching_ids.count(id)) return;
@@ -740,26 +738,25 @@ void AppState::refresh_spend(const std::string& id, bool quiet) {
         std::string err;
         if (!auto_relogin(aid, creds, &err)) {
             SAM_LOG_WARN("spend: sign-in failed for '{}': {}", login_name, err);
-            post_ui_callback([this, aid, err, toast]() {
+            post_ui_callback([this, aid, login_name, err, toast]() {
                 spend_fetching_ids.erase(aid);
                 tally_spend_progress();
-                toast(aid, "Spend: sign-in failed (" +
-                          (err.empty() ? std::string("unknown") : err) + ")", true);
+                toast(aid, en("The external funds of {account} could not be read: {error}", login_name, err), true);
             });
             return;
         }
 
         const auto resp = steam_spend::fetch_account_spend(creds);
         std::optional<steam_spend::SpendData> parsed;
-        std::string fail_msg;
+        std::string why = en("Steam sent an unexpected response.");
         if (resp.status == 200 && steam_spend::looks_like_spend_page(resp.body)) {
             parsed = steam_spend::parse_account_spend(resp.body);
         } else if (resp.status == 200 && steam_spend::looks_like_login_page(resp.body)) {
-            fail_msg = "Spend: Steam still requires a manual sign-in for this page";
-        } else if (resp.transport_error) {
-            fail_msg = "Spend: request failed (" + resp.error_message + ")";
-        } else {
-            fail_msg = "Spend: unexpected response (status " + std::to_string(resp.status) + ")";
+            why = en("Steam asks for a manual sign-in for this page.");
+        } else if (!resp.error_message.empty()) {
+            why = resp.error_message;
+        } else if (resp.status != 200) {
+            why = en("Steam answered with HTTP {status}.", resp.status);
         }
 
         crypto::SecureString rt = creds.refresh_token;
@@ -768,7 +765,7 @@ void AppState::refresh_spend(const std::string& id, bool quiet) {
         std::string sid = creds.session_id;
         const std::int64_t exp = creds.access_token_expires;
 
-        post_ui_callback([this, aid, login_name, parsed, fail_msg, toast,
+        post_ui_callback([this, aid, login_name, parsed, why, toast,
                           rt = std::move(rt), at = std::move(at), ls = std::move(ls),
                           sid = std::move(sid), exp]() mutable {
             spend_fetching_ids.erase(aid);
@@ -799,9 +796,9 @@ void AppState::refresh_spend(const std::string& id, bool quiet) {
                 }
                 SAM_LOG_INFO("spend: '{}' total spend {} ({} cents)",
                              login_name, amt, parsed->total_spend_cents);
-                toast(aid, login_name + ": spent " + amt, false);
+                toast(aid, en("External funds of {account}: {amount}", login_name, amt), false);
             } else {
-                toast(aid, fail_msg.empty() ? "Spend: no data found" : fail_msg, true);
+                toast(aid, en("The external funds of {account} could not be read: {error}", login_name, why), true);
             }
             vault_dirty = true;
             save_vault_if_dirty();
@@ -837,21 +834,21 @@ void AppState::copy_trade_link(const std::string& id) {
 
     if (fresh) {
         platform::clipboard::set_text(cached_url);
-        toast(id, login_name + ": trade link copied", false);
+        toast(id, en("Trade link copied for {account}", login_name), false);
         return;
     }
 
     if (acc->is_nfa) {
         if (cached) {
             platform::clipboard::set_text(cached_url);
-            toast(id, login_name + ": trade link copied (cached)", false);
+            toast(id, en("Trade link copied for {account}", login_name), false);
         } else {
-            toast(id, "Trade link: not available for token-only (NFA) accounts", true);
+            toast(id, en("The trade link of an NFA token account cannot be read."), true);
         }
         return;
     }
     if (acc->steam_id_64 == 0) {
-        toast(id, "Trade link: refresh the account first (no SteamID yet)", true);
+        toast(id, en("This account has no Steam ID yet. Refresh it first."), true);
         return;
     }
     if (trade_link_fetching_ids.count(id)) return;
@@ -881,7 +878,7 @@ void AppState::copy_trade_link(const std::string& id) {
         std::string url;
         if (!steam_login::ensure_web_session(creds)) {
             SAM_LOG_WARN("tradelink: no web session for '{}'", login_name);
-            err = "sign-in failed";
+            err = en("The sign-in to Steam failed.");
         } else {
             url = core::trade::fetch_trade_link(creds, &err);
         }
@@ -910,14 +907,13 @@ void AppState::copy_trade_link(const std::string& id) {
                 save_vault_if_dirty();
                 platform::clipboard::set_text(url);
                 SAM_LOG_INFO("tradelink: '{}' fetched and copied", login_name);
-                toast(aid, login_name + ": trade link copied", false);
+                toast(aid, en("Trade link copied for {account}", login_name), false);
             } else if (!cached_url.empty()) {
 
                 platform::clipboard::set_text(cached_url);
-                toast(aid, login_name + ": using cached trade link", true);
+                toast(aid, en("Steam did not return the trade link of {account}. The saved one was copied.", login_name), true);
             } else {
-                toast(aid, "Trade link: fetch failed (" +
-                          (err.empty() ? std::string("unknown") : err) + ")", true);
+                toast(aid, en("The trade link of {account} could not be read: {error}", login_name, err), true);
             }
         });
     });
@@ -954,7 +950,7 @@ void AppState::refresh_all_spend(bool only_missing) {
         if (!only_missing) {
             ui::widgets::ToastItem t;
             t.id = "spend-bulk";
-            t.message = "Spend is up to date for all accounts";
+            t.message = en("External funds are up to date for all accounts");
             t.is_warning = true;
             t.expires_at_unix = spend_now + settings.notifications.toast_duration_seconds;
             toasts.push(std::move(t));
@@ -965,8 +961,9 @@ void AppState::refresh_all_spend(bool only_missing) {
     if (!only_missing) {
         ui::widgets::ToastItem t;
         t.id = "spend-bulk";
-        t.message = "Fetching external funds for " + std::to_string(ids.size()) +
-                    " accounts (signs in to each)...";
+        t.message = en_n("Signing in to {n} account to read its external funds",
+                         "Signing in to {n} accounts to read their external funds",
+                         static_cast<std::int64_t>(ids.size()));
         const auto now = std::chrono::duration_cast<std::chrono::seconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
         t.expires_at_unix = now + settings.notifications.toast_duration_seconds;
@@ -1077,8 +1074,7 @@ void AppState::capture_rotated_token_async(std::string account_id,
                 if (!find_account(account_id)) return;
                 ui::widgets::ToastItem t;
                 t.id = "token-stale-" + account_id;
-                t.message = "Steam didn't sign in - the login token may be stale or "
-                            "rotated. Re-import a fresh token.";
+                t.message = en("Steam did not sign in. The sign-in token may be out of date. Import a new one.");
                 t.account_id = account_id;
                 t.is_warning = true;
                 const auto now = duration_cast<seconds>(
@@ -1168,17 +1164,17 @@ void AppState::remint_cm_token_after_revoke(const std::string& account_id) {
     if (pending_token_launch.minting) return;
 
     if (!cm_relaunch_attempted.insert(account_id).second) {
-        warn("Steam rejected the login token for " + who +
-             " again - check the account's password and Steam Guard.");
+        warn(en("Steam rejected the sign-in token of {account} again. Check the account's password and Steam Guard.",
+                who));
         return;
     }
     if (a->password.empty()) {
-        warn("Login token for " + who +
-             " was rejected and there's no stored password to mint a new one.");
+        warn(en("Steam rejected the sign-in token of {account}, and there is no stored password to create a new one.",
+                who));
         return;
     }
 
-    warn("Login token for " + who + " was rejected - minting a new one and retrying...");
+    warn(en("Steam rejected the sign-in token of {account}. Creating a new one and trying again.", who));
     pending_token_launch = {account_id, true, false, false, {}};
     acquire_cm_token(account_id, [this](bool ok, std::string err) {
         pending_token_launch.minting = false;

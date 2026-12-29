@@ -36,6 +36,7 @@
 #include "app/job_pump.hpp"
 #include "app/vault_registry.hpp"
 #include "core/account_store/store.hpp"
+#include "core/i18n/i18n.hpp"
 #include "platform/file_dialog.hpp"
 #include "platform/paths.hpp"
 #include "ui/icons.hpp"
@@ -78,7 +79,9 @@ struct CardState {
     std::string password;
     std::string confirm;
     std::string name;
+    bool name_typed = false;  // until then the name field holds a suggestion
 
+    // Every message kept in this struct is English; tr() and tr_msg() translate it where it is drawn.
     std::string field_error;  // the password did not open the vault
     std::string alert;        // the vault could not be opened or created for another reason
     std::string cache_note;   // why the remembered password was not used
@@ -151,7 +154,7 @@ void reset_for_vault(const app::AppState& state) {
     g.shown_for_vault = active;
     g.mode = core::store::vault_exists(app::vault_path()) ? Mode::Unlock : Mode::CreateFirst;
     clear_secrets();
-    g.name = "My vault";
+    g.name_typed = false;
     g.field_error.clear();
     g.alert.clear();
     g.cache_note.clear();
@@ -201,7 +204,7 @@ void start(Work work) {
 // The field error of a wrong password; the field takes the focus back with its text selected,
 // so typing replaces it.
 void set_wrong_password() {
-    g.field_error = "Wrong master password.";
+    g.field_error = en("Wrong master password.");
     g.focus_pending = true;
     g.select_pending = true;
     g.select_wait = kSelectWaitFrames;
@@ -291,15 +294,16 @@ void finish_task(app::AppState& state) {
             switch (r.outcome) {
                 case UnlockOutcome::WrongPassword: set_wrong_password(); break;
                 case UnlockOutcome::Corrupt:
-                    g.alert = "The vault file is damaged and cannot be opened (" + r.message + ").";
+                    g.alert = en("The vault file is damaged and cannot be opened ({reason}).", r.message);
                     break;
                 default: g.alert = r.message; break;
             }
             break;
         case Work::Remembered:
             g.remembered = false;
-            g.cache_note = r.cache_note.empty() ? "The remembered master password is no longer on this PC. Enter it to unlock."
-                                                : r.cache_note;
+            g.cache_note = r.cache_note.empty()
+                               ? en("The remembered master password is no longer on this PC. Enter it to unlock.")
+                               : r.cache_note;
             g.focus_pending = true;
             break;
         case Work::CreateFirst:
@@ -401,7 +405,7 @@ void draw_vault_list(app::AppState& state) {
                     vault_mark(v, kVaultMarkUnits);
                     cell.next();
                     if (v.last_opened_unix > 0) {
-                        const std::string when = "Opened " + format_relative(v.last_opened_unix);
+                        const std::string when = trf("Opened {when}", format_relative(v.last_opened_unix));
                         facet::BeginStack("##vault-text", {.gap = facet::Gap::None});
                         facet::StyledText(v.name.c_str(), {.style = facet::TextStyle::Body});
                         facet::StyledText(when.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
@@ -437,7 +441,10 @@ void draw_header(const char* title, const char* subtitle) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));
     }
     const float inner_units = inner / facet::Scale();
-    facet::StyledText(title, {.style = facet::TextStyle::Title1, .align = facet::Align::Center, .width = inner_units});
+    facet::StyledText(title, {.style = facet::TextStyle::Title1,
+                              .wrap = true,
+                              .align = facet::Align::Center,
+                              .width = inner_units});
     if (subtitle != nullptr) {
         facet::StyledText(subtitle, {.style = facet::TextStyle::Callout,
                                      .secondary = true,
@@ -470,7 +477,7 @@ bool caps_lock_on() {
 
 void draw_alert() {
     if (g.alert.empty()) return;
-    facet::InlineAlert("##vault-alert", nullptr, g.alert.c_str(), {.tone = facet::Tone::Destructive});
+    facet::InlineAlert("##vault-alert", nullptr, tr_msg(g.alert).c_str(), {.tone = facet::Tone::Destructive});
 }
 
 // Why this order: what is being unlocked, then the one field that matters, then the action
@@ -479,9 +486,9 @@ void draw_alert() {
 void draw_unlock_form(app::AppState& state) {
     const bool several = state.vault_registry.vaults.size() > 1;
     const app::VaultInfo* info = active_info(state);
-    const char* name = info != nullptr && !info->name.empty() ? info->name.c_str() : "Your vault";
-    draw_header(several ? "Unlock a vault" : name,
-                several ? nullptr : "Enter the master password to open your accounts.");
+    const char* name = info != nullptr && !info->name.empty() ? info->name.c_str() : tr("Your vault");
+    draw_header(several ? tr("Unlock a vault") : name,
+                several ? nullptr : tr("Enter the master password to open your accounts."));
     g.transient = !g.field_error.empty() || !g.alert.empty() || caps_lock_on();
 
     ImGui::BeginDisabled(busy());
@@ -490,11 +497,12 @@ void draw_unlock_form(app::AppState& state) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
     }
 
-    field_label("Master password");
+    field_label(tr("Master password"));
     focus_now();
-    const char* error = g.field_error.empty() ? nullptr : g.field_error.c_str();
+    const std::string field_error = tr_msg(g.field_error);
+    const char* error = field_error.empty() ? nullptr : field_error.c_str();
     if (kit::master_password_field("##master-password", &g.password,
-                                   {.placeholder = g.remembered ? "Remembered on this PC" : nullptr,
+                                   {.placeholder = g.remembered ? tr("Remembered on this PC") : nullptr,
                                     .error = error})) {
         g.field_error.clear();
         g.alert.clear();
@@ -511,12 +519,12 @@ void draw_unlock_form(app::AppState& state) {
     ImGui::EndDisabled();
 
     if (!g.cache_note.empty()) {
-        facet::InlineAlert("##remembered-note", nullptr, g.cache_note.c_str(), {.tone = facet::Tone::Warning});
+        facet::InlineAlert("##remembered-note", nullptr, tr_msg(g.cache_note).c_str(), {.tone = facet::Tone::Warning});
     } else if (g.remembered) {
-        facet::StyledText("Leave the field empty to use the remembered password.",
+        facet::StyledText(tr("Leave the field empty to use the remembered password."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     } else if (state.settings.remember_master_password) {
-        facet::StyledText("No remembered password for this vault on this PC. Unlocking remembers it.",
+        facet::StyledText(tr("No remembered password for this vault on this PC. Unlocking remembers it."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     }
     draw_alert();
@@ -525,7 +533,7 @@ void draw_unlock_form(app::AppState& state) {
     const bool can_submit = !g.password.empty() || g.remembered;
     const bool loading = g.work == Work::Unlock || g.work == Work::Remembered;
     ImGui::BeginDisabled(!can_submit && !loading);
-    if (facet::Button("Unlock vault", {.variant = facet::ButtonVariant::Primary, .width = facet::kFill, .loading = loading})) {
+    if (facet::Button(trl("Unlock vault"), {.variant = facet::ButtonVariant::Primary, .width = facet::kFill, .loading = loading})) {
         submit = true;
     }
     ImGui::EndDisabled();
@@ -539,10 +547,14 @@ void draw_create_form(app::AppState& state) {
     const app::VaultInfo* info = active_info(state);
     const bool ask_name = !first || info == nullptr;
     const bool several = first && state.vault_registry.vaults.size() > 1;
-    const char* title = !first ? "Create a new vault" : info != nullptr ? info->name.c_str() : "Create your vault";
-    const char* subtitle = first && info != nullptr ? "This vault has no data file yet. Choose its master password."
-                                                    : "Your Steam accounts and authenticators, encrypted on this PC.";
+    const char* title = !first            ? tr("Create a new vault")
+                        : info != nullptr ? info->name.c_str()
+                                          : tr("Create your vault");
+    const char* subtitle = first && info != nullptr
+                               ? tr("This vault has no data file yet. Choose its master password.")
+                               : tr("Your Steam accounts and authenticators, encrypted on this PC.");
     draw_header(title, subtitle);
+    if (ask_name && !g.name_typed) g.name = first ? tr("My vault") : tr("New vault");
     const bool name_missing = ask_name && trimmed(g.name).empty();
     const bool mismatch = !g.confirm.empty() && g.confirm != g.password;
     g.transient = name_missing || mismatch || !g.alert.empty() || caps_lock_on();
@@ -554,32 +566,35 @@ void draw_create_form(app::AppState& state) {
     }
     bool submit = false;
     if (ask_name) {
-        field_label("Vault name");
+        field_label(tr("Vault name"));
         focus_now();
-        facet::TextField("##vault-name", &g.name,
-                         {.maxLength = kVaultNameMax, .error = name_missing ? "Give the vault a name." : nullptr});
+        if (facet::TextField("##vault-name", &g.name,
+                             {.maxLength = kVaultNameMax,
+                              .error = name_missing ? tr("Give the vault a name.") : nullptr})) {
+            g.name_typed = true;
+        }
         submit |= submitted_from_last_field();
     }
 
-    field_label("Master password");
+    field_label(tr("Master password"));
     focus_now();
     submit |= master_password_with_meter("##new-password", &g.password);
 
-    field_label("Confirm master password");
+    field_label(tr("Confirm master password"));
     kit::master_password_field("##confirm-password", &g.confirm,
-                               {.error = mismatch ? "The two passwords do not match." : nullptr});
+                               {.error = mismatch ? tr("The passwords do not match.") : nullptr});
     submit |= submitted_from_last_field();
     ImGui::EndDisabled();
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
-    facet::InlineAlert("##no-recovery", nullptr, "A forgotten master password cannot be recovered.",
+    facet::InlineAlert("##no-recovery", nullptr, tr("A forgotten master password cannot be recovered."),
                        {.tone = facet::Tone::Warning});
     if (first && !g.pending_export.empty()) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
-        const std::string text = "Once the vault is created, " + to_utf8(g.pending_export.filename().wstring()) +
-                                 " is imported. Have the passphrase it was exported with ready.";
+        const std::string text = trf("{file} is imported once the vault is created. Have its passphrase ready.",
+                                     to_utf8(g.pending_export.filename().wstring()));
         if (facet::InlineAlert("##pending-export", nullptr, text.c_str(),
-                               {.tone = facet::Tone::Accent, .actionLabel = "Don't import"}) ==
+                               {.tone = facet::Tone::Accent, .actionLabel = trl("Don't import")}) ==
             facet::InlineAlertAction::Action) {
             g.pending_export.clear();
         }
@@ -591,7 +606,7 @@ void draw_create_form(app::AppState& state) {
         !g.password.empty() && g.password == g.confirm && (!ask_name || !trimmed(g.name).empty());
     const bool loading = g.work == Work::CreateFirst || g.work == Work::CreateNew;
     ImGui::BeginDisabled(!can_submit && !loading);
-    if (facet::Button("Create vault", {.variant = facet::ButtonVariant::Primary, .width = facet::kFill, .loading = loading})) {
+    if (facet::Button(trl("Create vault"), {.variant = facet::ButtonVariant::Primary, .width = facet::kFill, .loading = loading})) {
         submit = true;
     }
     ImGui::EndDisabled();
@@ -612,40 +627,63 @@ void open_import_dialog() {
     g.import_error.clear();
 }
 
+enum class CardLink { NewVault, Back, Import, DataFolder };
+
+const char* link_label(CardLink link) {
+    switch (link) {
+        case CardLink::NewVault: return trl("Create a new vault");
+        case CardLink::Back: return trl("Back to unlock");
+        case CardLink::Import: return trl("Import a vault or an export");
+        case CardLink::DataFolder: break;
+    }
+    return trl("Use an existing data folder");
+}
+
+void follow_link(app::AppState& state, CardLink link) {
+    switch (link) {
+        case CardLink::NewVault:
+            g.mode = Mode::CreateNew;
+            clear_secrets();
+            g.name_typed = false;
+            g.field_error.clear();
+            g.alert.clear();
+            g.focus_pending = true;
+            break;
+        case CardLink::Back: reset_for_vault(state); break;
+        case CardLink::Import: open_import_dialog(); break;
+        case CardLink::DataFolder: open_folder_dialog(); break;
+    }
+}
+
 // The quiet paths under the card: links, so they never compete with the primary button. A
 // first run also offers a vault file or an export from another PC.
 void draw_links(app::AppState& state, float width_units) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
     ImGui::BeginDisabled(busy());
-    std::vector<const char*> links;
-    if (g.mode == Mode::Unlock) links.push_back("Create a new vault");
-    if (g.mode == Mode::CreateNew) links.push_back("Back to unlock");
-    if (g.mode == Mode::CreateFirst) links.push_back("Import a vault or an export");
-    if (g.mode != Mode::CreateNew) links.push_back("Use an existing data folder");
-    // Centred by measuring: a horizontal Facet stack put each Link on its own line here.
+    std::vector<CardLink> links;
+    if (g.mode == Mode::Unlock) links.push_back(CardLink::NewVault);
+    if (g.mode == Mode::CreateNew) links.push_back(CardLink::Back);
+    if (g.mode == Mode::CreateFirst) links.push_back(CardLink::Import);
+    if (g.mode != Mode::CreateNew) links.push_back(CardLink::DataFolder);
+    // Centred by measuring: a horizontal Facet stack put each Link on its own line here. Links
+    // too long to share the card's width go under each other.
+    const auto width_of = [](CardLink link) {
+        const char* label = link_label(link);
+        return facet::MeasureText(facet::TextStyle::Footnote, label, ImGui::FindRenderedTextEnd(label)).x;
+    };
     const float gap = facet::Px(facet::T().spacing.lg);
-    float total = 0.0F;
-    for (const char* l : links) total += facet::MeasureText(facet::TextStyle::Footnote, l).x;
-    total += gap * static_cast<float>(links.size() > 0 ? links.size() - 1 : 0);
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, (facet::Px(width_units) - total) * 0.5F));
+    const float card = facet::Px(width_units);
+    const float left = ImGui::GetCursorPosX();
+    float total = gap * static_cast<float>(links.size() - 1);
+    for (const CardLink link : links) total += width_of(link);
+    const bool one_line = total <= card;
     for (std::size_t i = 0; i < links.size(); ++i) {
-        if (i > 0) ImGui::SameLine(0.0F, gap);
-        const std::string label = links[i];
-        if (!facet::Link(links[i], {.size = facet::ControlSize::Small})) continue;
-        if (label == "Create a new vault") {
-            g.mode = Mode::CreateNew;
-            clear_secrets();
-            g.name = "New vault";
-            g.field_error.clear();
-            g.alert.clear();
-            g.focus_pending = true;
-        } else if (label == "Back to unlock") {
-            reset_for_vault(state);
-        } else if (label == "Import a vault or an export") {
-            open_import_dialog();
+        if (i > 0 && one_line) {
+            ImGui::SameLine(0.0F, gap);
         } else {
-            open_folder_dialog();
+            ImGui::SetCursorPosX(left + std::max(0.0F, (card - (one_line ? total : width_of(links[i]))) * 0.5F));
         }
+        if (facet::Link(link_label(links[i]), {.size = facet::ControlSize::Small})) follow_link(state, links[i]);
     }
     ImGui::EndDisabled();
 }
@@ -663,13 +701,13 @@ void check_folder() {
     const std::filesystem::path dir = folder_from_text(g.folder_path);
     std::error_code ec;
     if (!dir.is_absolute()) {
-        g.folder_problem = "Enter the full path of the folder, starting with its drive.";
+        g.folder_problem = N_("Enter the full path of the folder, starting with its drive.");
     } else if (!std::filesystem::is_directory(dir, ec)) {
-        g.folder_problem = "That folder does not exist.";
+        g.folder_problem = N_("That folder does not exist.");
     } else if (std::filesystem::equivalent(dir, platform::data_dir(), ec)) {
-        g.folder_problem = "The app already uses this folder.";
+        g.folder_problem = N_("The app already uses this folder.");
     } else if (!std::filesystem::exists(dir / L"vaults.json", ec) && !core::store::vault_exists(dir / L"vault.bin")) {
-        g.folder_problem = "This folder holds no vault. Choose the folder that contains vaults.json or vault.bin.";
+        g.folder_problem = N_("This folder holds no vault. Choose the folder that contains vaults.json or vault.bin.");
     } else {
         g.folder_valid = true;
     }
@@ -678,22 +716,23 @@ void check_folder() {
 // Why a dialog: switching the data folder closes the app, so it gets its own step with the
 // folder, the check and the consequences stated before the one button that does it.
 void draw_folder_dialog(app::AppState& state) {
-    if (!facet::BeginModal("Use an existing data folder", &g.folder_open, {.width = kFolderDialogUnits})) return;
-    facet::StyledText("Open the vaults kept in another folder, for example on a USB drive or in a backup. "
-                      "The folder must contain vaults.json or vault.bin.",
+    if (!facet::BeginModal(trl("Use an existing data folder"), &g.folder_open, {.width = kFolderDialogUnits})) return;
+    facet::StyledText(tr("Open the vaults kept in another folder, for example on a USB drive or in a backup. "
+                         "The folder must contain vaults.json or vault.bin."),
                       {.wrap = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
 
-    field_label("Data folder");
+    field_label(tr("Data folder"));
     check_folder();
     if (facet::PathField("##data-folder", &g.folder_path,
-                         {.placeholder = "Choose the folder that holds your vaults", .error = g.folder_problem})) {
+                         {.placeholder = tr("Choose the folder that holds your vaults"),
+                          .error = g.folder_problem != nullptr ? tr(g.folder_problem) : nullptr})) {
         g.folder_error.clear();
     }
     if (facet::PathFieldBrowsePressed()) {
         platform::file_dialog::Options opts;
         opts.parent = state.main_hwnd;
-        opts.title = L"Select your steam-account-manager data folder";
+        opts.title = to_wide(tr("Choose the folder that holds your vaults"));
         const auto res = platform::file_dialog::pick_folder(opts);
         if (res.ok) {
             g.folder_path = to_utf8(res.path.wstring());
@@ -702,15 +741,15 @@ void draw_folder_dialog(app::AppState& state) {
     }
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
-    facet::StyledText("In use now", {.style = facet::TextStyle::Footnote, .secondary = true});
+    facet::StyledText(tr("In use now"), {.style = facet::TextStyle::Footnote, .secondary = true});
     const std::string current = to_utf8(platform::data_dir().wstring());
     facet::TruncatedText(current.c_str(), {.mode = facet::TruncateMode::Middle, .focusable = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
-    facet::StyledText("The app remembers the new folder for your Windows user and closes. Start it again to open "
-                      "the vaults in that folder. Nothing in the current folder is moved or deleted.",
+    facet::StyledText(tr("The app remembers the new folder for your Windows user and closes. Start it again to open "
+                         "the vaults in that folder. Nothing in the current folder is moved or deleted."),
                       {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     if (!g.folder_error.empty()) {
-        facet::InlineAlert("##folder-error", nullptr, g.folder_error.c_str(), {.tone = facet::Tone::Destructive});
+        facet::InlineAlert("##folder-error", nullptr, tr_msg(g.folder_error).c_str(), {.tone = facet::Tone::Destructive});
     }
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.md)));
@@ -719,16 +758,16 @@ void draw_folder_dialog(app::AppState& state) {
     const float avail_w = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, avail_w - g.folder_actions_width));
     ImGui::BeginGroup();
-    if (facet::Button("Cancel")) g.folder_open = false;
+    if (facet::Button(trl("Cancel"))) g.folder_open = false;
     ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.sm));
     ImGui::BeginDisabled(!g.folder_valid);
-    if (facet::Button("Use folder and close", {.variant = facet::ButtonVariant::Primary})) {
+    if (facet::Button(trl("Use folder and close"), {.variant = facet::ButtonVariant::Primary})) {
         std::string err;
         if (platform::set_custom_data_dir(folder_from_text(g.folder_path), &err)) {
             g.folder_open = false;
             if (state.main_hwnd != nullptr) PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
         } else {
-            g.folder_error = err.empty() ? "The folder could not be saved." : err;
+            g.folder_error = err.empty() ? en("The folder could not be saved.") : err;
         }
     }
     ImGui::EndDisabled();
@@ -754,16 +793,16 @@ void check_import() {
         } else if (core::store::vault_exists(file / L"vault.bin")) {
             file /= L"vault.bin";
         } else {
-            g.import_problem = "This folder holds no vault.bin and no .samvault file.";
+            g.import_problem = N_("This folder holds no vault.bin and no .samvault file.");
             return;
         }
     }
     if (!file.is_absolute()) {
-        g.import_problem = "Enter the full path of the file, starting with its drive.";
+        g.import_problem = N_("Enter the full path of the file, starting with its drive.");
     } else if (!std::filesystem::is_regular_file(file, ec)) {
-        g.import_problem = "That file does not exist.";
+        g.import_problem = N_("That file does not exist.");
     } else if (!core::store::vault_exists(file)) {
-        g.import_problem = "This is not a vault or an export of Steam Account Manager.";
+        g.import_problem = N_("This is not a vault or an export of Steam Account Manager.");
     } else {
         std::wstring ext = file.extension().wstring();
         for (wchar_t& c : ext) c = static_cast<wchar_t>(std::towlower(c));
@@ -780,7 +819,8 @@ bool use_vault_file(app::AppState& state, const std::filesystem::path& file) {
     std::filesystem::create_directories(target.parent_path(), ec);
     std::filesystem::copy_file(file, target, std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
-        g.import_error = "The vault could not be copied: " + to_utf8(std::filesystem::path(ec.message()).wstring());
+        g.import_error =
+            en("The vault could not be copied: {error}", to_utf8(std::filesystem::path(ec.message()).wstring()));
         return false;
     }
     const std::filesystem::path settings = file.parent_path() / L"settings.json";
@@ -795,23 +835,25 @@ bool use_vault_file(app::AppState& state, const std::filesystem::path& file) {
 // Why a dialog: the file needs a check and the two kinds lead to different next steps, which it
 // states before the one button.
 void draw_import_dialog(app::AppState& state) {
-    if (!facet::BeginModal("Import a vault or an export", &g.import_open, {.width = kFolderDialogUnits})) return;
-    facet::StyledText("Use the vault.bin of a vault from another PC, or an export made with Export everything or "
-                      "Export accounts (its folder or the .samvault). You can also drop it on the window.",
+    if (!facet::BeginModal(trl("Import a vault or an export"), &g.import_open, {.width = kFolderDialogUnits})) return;
+    facet::StyledText(tr("Use the vault.bin of a vault from another PC, or an export: its folder or its .samvault "
+                         "file. You can also drop it on the window."),
                       {.wrap = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
 
-    field_label("File");
+    field_label(tr("File"));
     check_import();
     if (facet::PathField("##import-file", &g.import_path,
-                         {.placeholder = "Choose a vault.bin or a .samvault file", .error = g.import_problem})) {
+                         {.placeholder = tr("Choose a vault.bin or a .samvault file"),
+                          .error = g.import_problem != nullptr ? tr(g.import_problem) : nullptr})) {
         g.import_error.clear();
     }
     if (facet::PathFieldBrowsePressed()) {
         platform::file_dialog::Options opts;
         opts.parent = state.main_hwnd;
-        opts.title = L"Choose a vault or an export";
-        opts.filters = {{L"Vaults and exports (*.bin, *.samvault)", L"*.bin;*.samvault"}, {L"All files", L"*.*"}};
+        opts.title = to_wide(tr("Choose a vault or an export"));
+        opts.filters = {{to_wide(tr("Vaults and exports (*.bin, *.samvault)")), L"*.bin;*.samvault"},
+                        {to_wide(tr("All files (*.*)")), L"*.*"}};
         const auto res = platform::file_dialog::open_file(opts);
         if (res.ok) {
             g.import_path = to_utf8(res.path.wstring());
@@ -820,15 +862,15 @@ void draw_import_dialog(app::AppState& state) {
     }
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
     const char* next = g.import_kind == 1
-                           ? "This file becomes the vault. Unlock it with the master password it had on the other PC; "
-                             "its settings come along when settings.json lies next to it."
+                           ? tr("This file becomes the vault. Unlock it with the master password it had on the other PC. "
+                                "Its settings come along when settings.json lies next to it.")
                        : g.import_kind == 2
-                           ? "Create the vault with a master password next. The export is imported right after, with "
-                             "the passphrase it was exported with."
-                           : "A vault keeps its master password; an export is imported into the vault you create.";
+                           ? tr("Create the vault with a master password next. The export is imported right after, with "
+                                "the passphrase it was exported with.")
+                           : tr("A vault keeps its master password. An export is imported into the vault you create.");
     facet::StyledText(next, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     if (!g.import_error.empty()) {
-        facet::InlineAlert("##import-error", nullptr, g.import_error.c_str(), {.tone = facet::Tone::Destructive});
+        facet::InlineAlert("##import-error", nullptr, tr_msg(g.import_error).c_str(), {.tone = facet::Tone::Destructive});
     }
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.md)));
@@ -836,10 +878,10 @@ void draw_import_dialog(app::AppState& state) {
     const float avail_w = ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0F, avail_w - g.import_actions_width));
     ImGui::BeginGroup();
-    if (facet::Button("Cancel")) g.import_open = false;
+    if (facet::Button(trl("Cancel"))) g.import_open = false;
     ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.sm));
     ImGui::BeginDisabled(g.import_kind == 0);
-    const char* action = g.import_kind == 2 ? "Continue" : "Use this vault";
+    const char* action = g.import_kind == 2 ? trl("Continue") : trl("Use this vault");
     if (facet::Button(action, {.variant = facet::ButtonVariant::Primary})) {
         const std::filesystem::path file = g.import_file;
         if (g.import_kind == 2) {
@@ -861,10 +903,9 @@ void draw_import_dialog(app::AppState& state) {
 void draw_data_folder_warning(float width_units) {
     const auto missing = platform::custom_data_dir_unavailable();
     if (!missing) return;
-    const std::string text = "The data folder " + to_utf8(missing->wstring()) +
-                             " is not available, so the default folder is open. Connect its drive and start "
-                             "the app again to use it.";
-    facet::InlineAlert("Data folder not found", nullptr, text.c_str(),
+    const std::string text = trf("The data folder {folder} is not available, so the default folder is open. Connect "
+                                 "its drive and start the app again to use it.", to_utf8(missing->wstring()));
+    facet::InlineAlert(trl("Data folder not found"), nullptr, text.c_str(),
                        {.tone = facet::Tone::Warning, .width = width_units});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
 }
@@ -893,7 +934,7 @@ void draw_locked_card(app::AppState& state) {
             open_import_dialog();
             g.import_path = dropped;
         } else {
-            g.alert = "Unlock the vault first, then drop the file again to import it.";
+            g.alert = en("Unlock the vault first, then drop the file again to import it.");
         }
     }
     if (arrived) {
@@ -1015,7 +1056,6 @@ bool working() {
 void new_vault(const app::AppState& state) {
     fresh(state);
     g.mode = Mode::CreateNew;
-    g.name = "New vault";
 }
 
 void data_folder(const app::AppState& state, const char* typed_path) {

@@ -20,6 +20,7 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/format.hpp"
 #include "ui/kit/standing.hpp"
@@ -44,7 +45,7 @@ std::string thousands(long long v) {
 // StatTile formatter: thousands separators, "Unknown" for a value the Game Coordinator did not
 // report (negative).
 int count_or_unknown(char* buffer, int size, double value, void*) {
-    if (value < 0.0) return std::snprintf(buffer, static_cast<std::size_t>(size), "Unknown");
+    if (value < 0.0) return std::snprintf(buffer, static_cast<std::size_t>(size), "%s", tr("Unknown"));
     return std::snprintf(buffer, static_cast<std::size_t>(size), "%s",
                          kit::format_count(static_cast<std::int64_t>(value)).c_str());
 }
@@ -68,7 +69,7 @@ struct EqualHeight {
 };
 
 std::string reset_text() {
-    return "Resets " + format_date(next_weekly_reset(now_seconds())) + " at 01:00 UTC";
+    return trf("Resets on {date} at 01:00 UTC", format_date(next_weekly_reset(now_seconds())));
 }
 
 // The manual claimed mark of the vault (the account list's drop marker), offered while the
@@ -77,27 +78,24 @@ void manual_mark(app::AppState& state, core::Account& acct) {
     if (state.settings.cs2_gc.auto_mark_claimed) return;
     const std::int64_t now = now_seconds();
     const bool marked = acct.cs2.weekly_drop_reset_unix > now;
-    if (facet::Button(marked ? "Clear the claimed mark" : "Mark as claimed", {.variant = facet::ButtonVariant::Plain})) {
+    if (facet::Button(marked ? trl("Clear the claimed mark") : trl("Mark as claimed"), {.variant = facet::ButtonVariant::Plain})) {
         acct.cs2.weekly_drop_reset_unix = marked ? 0 : next_weekly_reset(now);
         state.vault_dirty = true;
         state.save_vault_if_dirty();
     }
-    facet::ItemTooltip("Sets the weekly drop marker in the account list by hand");
+    facet::ItemTooltip("%s", tr("Sets the weekly drop marker in the account list by hand"));
 }
 
 // The hero line of the weekly drop card: the answer in the Title2 style, the reset under it.
 void drop_headline(const char* answer, bool done = false) {
     facet::Text(facet::TextStyle::Title2, "%s", answer);
     const std::int64_t left = next_weekly_reset(now_seconds()) - now_seconds();
-    char reset[64];
-    if (left >= 86400)
-        std::snprintf(reset, sizeof(reset), "Resets in %lld d %lld h", static_cast<long long>(left / 86400),
-                      static_cast<long long>((left % 86400) / 3600));
-    else
-        std::snprintf(reset, sizeof(reset), "Resets in %lld h", static_cast<long long>(std::max<std::int64_t>(1, left / 3600)));
-    facet::StatusPill(reset, {.tone = done ? facet::Tone::Success : facet::Tone::Neutral,
-                              .icon = facet::Icon(done ? "check" : "clock"),
-                              .size = facet::ControlSize::Small});
+    const std::string reset =
+        (left >= 86400 ? trf("Resets in {days} d {hours} h", left / 86400, (left % 86400) / 3600)
+                       : trf("Resets in {hours} h", std::max<std::int64_t>(1, left / 3600))) + "###reset";
+    facet::StatusPill(reset.c_str(), {.tone = done ? facet::Tone::Success : facet::Tone::Neutral,
+                                      .icon = facet::Icon(done ? "check" : "clock"),
+                                      .size = facet::ControlSize::Small});
     facet::ItemTooltip("%s", reset_text().c_str());
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xs)));
 }
@@ -120,25 +118,23 @@ void tile_block(const char* id, const std::vector<const cs2_gc::DisplayItem*>& i
 // and the claim action, the items picked, or the XP still missing.
 void weekly_drop_card(app::AppState& state, core::Account& acct, Cs2ScreenState& s, bool loading, float width,
                       bool pair) {
-    facet::BeginCard("Weekly drop", {.icon = icons::weekly_drop, .width = width});
+    facet::BeginCard(trl("Weekly drop"), {.icon = icons::weekly_drop, .width = width});
     const EqualHeight eq("##drop-h", "##mission-h", pair);
     const cs2_gc::WeeklyReward& reward = s.snapshot.reward;
     if (loading || !reward.loaded) {
         facet::Skeleton({.width = 220.0F, .height = 28.0F});
         facet::Skeleton({.lines = 2});
-        note("Waiting for the weekly drop from CS2");
+        note(tr("Waiting for the weekly drop from CS2"));
     } else if (reward.available) {
         const std::size_t cap = reward.redeemable_balance;
         const bool claim_all = reward.items.size() <= cap;
-        drop_headline("Ready to claim");
-        char line[128];
-        if (claim_all)
-            std::snprintf(line, sizeof(line), "%zu item%s waiting. Claiming adds %s to the inventory.", reward.items.size(),
-                          reward.items.size() == 1 ? "" : "s", reward.items.size() == 1 ? "it" : "them");
-        else
-            std::snprintf(line, sizeof(line), "Pick %zu of these %zu items. You get the ones you pick.",
-                          cap, reward.items.size());
-        facet::StyledText(line, {.wrap = true});
+        drop_headline(tr("Ready to claim"));
+        const std::string line =
+            claim_all ? trn("{n} item is waiting. Claiming adds it to the inventory.",
+                            "{n} items are waiting. Claiming adds them to the inventory.",
+                            static_cast<std::int64_t>(reward.items.size()))
+                      : trf("Pick {count} of these {total} items. You get the ones you pick.", cap, reward.items.size());
+        facet::StyledText(line.c_str(), {.wrap = true});
 
         std::vector<const cs2_gc::DisplayItem*> items;
         for (const cs2_gc::DisplayItem& it : reward.items) items.push_back(&it);
@@ -161,25 +157,26 @@ void weekly_drop_card(app::AppState& state, core::Account& acct, Cs2ScreenState&
         }
         // The game hands out the whole drop at once: the claim waits until every pick is made.
         const std::size_t need = claim_all ? ids.size() : cap;
-        char label[48];
-        std::snprintf(label, sizeof(label), need == 1 ? "Claim 1 item###claim" : "Claim %zu items###claim", need);
+        const std::string label =
+            trn("Claim {n} item", "Claim {n} items", static_cast<std::int64_t>(need)) + "###claim";
         const bool busy = s.pending == Cs2Pending::Claim;
         ImGui::BeginDisabled(ids.size() != need || need == 0 || (s.pending != Cs2Pending::None && !busy) ||
                              s.phase != Cs2Phase::Connected);
-        if (facet::Button(label, {.variant = facet::ButtonVariant::Primary, .loading = busy})) claim(s, std::move(ids));
+        if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary, .loading = busy})) claim(s, std::move(ids));
         ImGui::EndDisabled();
         if (!claim_all) {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
-            note("%zu of %zu picked", std::min(ids.size(), cap), cap);
+            note(trf("{count} of {total} picked", std::min(ids.size(), cap), cap));
         }
         if (!s.claim_error.empty())
-            (void)facet::InlineAlert("The drop was not claimed", nullptr,
-                                     "CS2 did not confirm the claim. Refresh, then try again.",
+            (void)facet::InlineAlert(trl("The drop was not claimed"), nullptr,
+                                     tr("CS2 did not confirm the claim. Refresh, then try again."),
                                      {.tone = facet::Tone::Destructive});
-        if (!s.claim_error.empty()) facet::ItemTooltip("Details: %s", s.claim_error.c_str());
+        if (!s.claim_error.empty())
+            facet::ItemTooltip("%s", trf("Details: {error}", tr_msg(s.claim_error)).c_str());
     } else if (drop_claimed_this_week(reward)) {
-        drop_headline("Claimed this week", true);
+        drop_headline(tr("Claimed this week"), true);
         std::vector<cs2_gc::DisplayItem> picked;
         std::uint64_t n = 0;
         for (const std::string& name : reward.claimed_names) {
@@ -190,20 +187,20 @@ void weekly_drop_card(app::AppState& state, core::Account& acct, Cs2ScreenState&
             picked.push_back(std::move(d));
         }
         if (!picked.empty()) {
-            note("You picked");
+            note(tr("You picked"));
             std::vector<const cs2_gc::DisplayItem*> ptrs;
             for (const cs2_gc::DisplayItem& d : picked) ptrs.push_back(&d);
             tile_block("##picked", ptrs, nullptr);
         } else {
-            facet::StyledText("The items were picked outside this app.", {.wrap = true});
+            facet::StyledText(tr("The items were picked outside this app."), {.wrap = true});
         }
     } else {
-        drop_headline("Not earned yet");
-        facet::StyledText("The weekly drop unlocks with the next level up this week.", {.wrap = true});
+        drop_headline(tr("Not earned yet"));
+        facet::StyledText(tr("The weekly drop unlocks with the next level up this week."), {.wrap = true});
         const cs2_gc::PlayerProgress& p = s.snapshot.progress;
         if (p.valid && p.xp_per_level > 0) {
             const std::string bar =
-                thousands(p.xp_per_level - p.xp_in_level) + " XP to level " + std::to_string(p.level + 1) + "###xp";
+                trf("{xp} XP to level {level}", thousands(p.xp_per_level - p.xp_in_level), p.level + 1) + "###xp";
             facet::ProgressBar(bar.c_str(), static_cast<float>(p.xp_in_level) / static_cast<float>(p.xp_per_level));
         }
     }
@@ -213,27 +210,28 @@ void weekly_drop_card(app::AppState& state, core::Account& acct, Cs2ScreenState&
 }
 
 void mission_card(const Cs2ScreenState& s, bool loading, float width, bool pair) {
-    facet::BeginCard("Weekly mission", {.icon = facet::Icon("star"), .width = width});
+    facet::BeginCard(trl("Weekly mission"), {.icon = facet::Icon("star"), .width = width});
     const EqualHeight eq("##mission-h", "##drop-h", pair);
     const cs2_gc::WeeklyMission& m = s.snapshot.mission;
     if (loading) {
         facet::Skeleton({.lines = 3});
     } else if (!m.valid) {
-        facet::StyledText("CS2 has no weekly mission for this account right now.", {.secondary = true, .wrap = true});
+        facet::StyledText(tr("CS2 has no weekly mission for this account right now."), {.secondary = true, .wrap = true});
     } else {
-        if (!m.name.empty()) facet::Text(facet::TextStyle::Headline, "%s", m.name.c_str());
+        if (!m.name.empty()) facet::Text(facet::TextStyle::Headline, "%s", tr_msg(m.name).c_str());
         if (m.target > 0) {
             const bool done = m.progress >= m.target;
-            const std::string label = thousands(m.progress) + " of " + thousands(m.target) + "###mission";
+            const std::string label =
+                trf("{count} of {total}", thousands(m.progress), thousands(m.target)) + "###mission";
             facet::ProgressBar(label.c_str(), static_cast<float>(m.progress) / static_cast<float>(m.target),
                                {.tone = done ? facet::Tone::Success : facet::Tone::Accent});
         } else {
-            facet::Text(facet::TextStyle::Body, "Progress: %s", thousands(m.progress).c_str());
+            facet::StyledText(trf("Progress: {count}", thousands(m.progress)).c_str());
         }
         if (m.xp > 0)
-            note("Rewards %s XP. Progress comes from playing.", thousands(m.xp).c_str());
+            note_wrapped(trf("Rewards {xp} XP.", thousands(m.xp)) + " " + tr("Progress comes from playing."));
         else
-            note("Progress comes from playing.");
+            note_wrapped(tr("Progress comes from playing."));
     }
     eq.finish();
     facet::EndCard();
@@ -253,15 +251,15 @@ void profile_tiles(const core::Account& acct, const Cs2ScreenState& s, bool load
 
     facet::BeginGrid("##profile", {.minCellWidth = 150.0F, .maxColumns = 5, .gap = facet::Gap::Item});
     facet::GridNext();
-    facet::StatTile("Level", level, opt);
+    facet::StatTile(trl("Level"), level, opt);
     facet::GridNext();
-    facet::StatTile("XP to next level", to_next, opt);
+    facet::StatTile(trl("XP to next level"), to_next, opt);
     facet::GridNext();
-    facet::StatTile("Premier rating", premier, opt);
+    facet::StatTile(trl("Premier rating"), premier, opt);
     facet::GridNext();
-    facet::StatTile("Wingman rank", wingman, opt);
+    facet::StatTile(trl("Wingman rank"), wingman, opt);
     facet::GridNext();
-    facet::StatTile("Medals and coins", static_cast<double>(s.snapshot.medals.size()), opt);
+    facet::StatTile(trl("Medals and coins"), static_cast<double>(s.snapshot.medals.size()), opt);
     facet::EndGrid();
 
     const std::int64_t now = now_seconds();
@@ -304,12 +302,12 @@ void draw_overview(app::AppState& state, core::Account& acct, Cs2ScreenState& s)
 
     if (!s.action_error.empty() && s.action_alert_open) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(gap)));
-        if (facet::InlineAlert("Something went wrong", &s.action_alert_open,
-                               "CS2 did not finish the last request. Refresh, then try again.",
+        if (facet::InlineAlert(trl("Something went wrong"), &s.action_alert_open,
+                               tr("CS2 did not finish the last request. Refresh, then try again."),
                                {.tone = facet::Tone::Destructive}) == facet::InlineAlertAction::Dismissed)
             s.action_error.clear();
         else
-            facet::ItemTooltip("Details: %s", s.action_error.c_str());
+            facet::ItemTooltip("%s", trf("Details: {error}", tr_msg(s.action_error)).c_str());
     }
     facet::EndScrollArea();
 }

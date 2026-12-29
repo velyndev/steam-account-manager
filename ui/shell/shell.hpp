@@ -9,10 +9,12 @@
 #include <facet/core/input.h>
 
 #include "app/app_state.hpp"
+#include "core/i18n/i18n.hpp"
 
 namespace sam::ui::shell {
 
-// The app's registered shortcuts (facet::RegisterShortcut). Registered once, on first use.
+// The app's registered shortcuts (facet::RegisterShortcut). Registered on first use and again
+// after a language change, for their labels; the ids and the chords stay.
 struct Shortcuts {
     facet::ShortcutId palette;
     facet::ShortcutId shortcut_sheet;
@@ -28,6 +30,10 @@ struct Shortcuts {
     facet::ShortcutId settings;
 };
 const Shortcuts& shortcuts();
+
+// What the command palette searches: its placeholder, the title bar's search and the shortcut's
+// name. English; translate it with tr() or trl().
+inline constexpr const char* kSearchEverything = N_("Search accounts, screens and actions");
 
 // Shell UI state that lives across frames. Reset by reset_state (each capture scene starts
 // from a fresh shell).
@@ -72,7 +78,7 @@ void refresh_all(app::AppState& app);
 // One background job the app tracks (Refresh all, the CS2 pull, funds, confirmations, the
 // cleaner, single refreshes), as the activity item shows it. total 0: progress unknown.
 struct Job {
-    std::string text;
+    std::string text;  // in the shown language, with the progress in it
     int done = 0;
     int total = 0;
 };

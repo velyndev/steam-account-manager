@@ -12,6 +12,7 @@
 #include <facet/widgets/selection.h>
 
 #include "app/vault_registry.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "platform/paths.hpp"
 #include "ui/kit/feedback.hpp"
@@ -56,8 +57,8 @@ void set_logon_action(Page& p, app::LogonAction action) {
             SAM_LOG_ERROR("startup: background refresh needs the master-password cache");
             p.s.logon_action = prev;
             kit::show_toast(state,
-                            "Background refresh needs the saved master password, and it could not be "
-                            "written. See the log for the error.",
+                            tr("Background refresh needs the saved master password, and it could not be "
+                               "written. See the log for the error."),
                             {.tone = widgets::ToastTone::Destructive});
         } else if (state.vault_registry.vaults.size() > 1) {
             app::set_auto_open(state.vault_registry, platform::active_vault_id());
@@ -72,34 +73,35 @@ void set_logon_action(Page& p, app::LogonAction action) {
 void draw_startup(Page& p) {
     app::AppState& state = p.state;
     GeneralState& g = general_state();
-    section(p, "Startup", "What happens when you sign in to Windows.");
+    section(p, N_("Startup"), N_("What happens when you sign in to Windows."));
 
-    if (begin_row(p, "At Windows logon",
-                  {.description = "Background refresh runs hidden, notifies about new bans and cooldowns, "
-                                  "then exits. Needs administrator. Applies to every vault.",
+    if (begin_row(p, N_("At Windows logon"),
+                  {.description = N_("Background refresh runs hidden, notifies about new bans and cooldowns, "
+                                     "then exits. Needs administrator. Applies to every vault."),
                    .keywords = "logon login boot autostart task scheduler background refresh startup windows",
                    .modified = p.s.logon_action != p.d.logon_action,
                    .immediate = true})) {
-        static const char* const kActions[] = {"Do nothing", "Refresh accounts in the background", "Open the app"};
+        const char* const actions[] = {trl("Do nothing"), trl("Refresh accounts in the background"),
+                                       trl("Open the app")};
         int index = static_cast<int>(p.s.logon_action);
         ImGui::BeginDisabled(!state.is_elevated);
-        if (facet::Dropdown("##value", &index, kActions, {.width = cap(300.0F)})) {
+        if (facet::Dropdown("##value", &index, actions, {.width = dropdown_width(actions, 300.0F)})) {
             set_logon_action(p, static_cast<app::LogonAction>(index));
         }
         ImGui::EndDisabled();
         if (!state.is_elevated && !p.s.run_as_admin) {
-            facet::StyledText("Needs administrator: turn on Run as administrator below.",
+            facet::StyledText(tr("Needs administrator: turn on \"Run as administrator\" below."),
                               {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
         } else if (state.is_elevated && !g.task_ok) {
             facet::InlineAlert("##task-failed", nullptr,
-                               "Windows Task Scheduler refused the logon task. The log has the error code.",
+                               tr("Windows Task Scheduler refused the logon task. The log has the error code."),
                                {.tone = facet::Tone::Destructive});
         }
         if (p.s.logon_action == app::LogonAction::BackgroundRefresh) {
             facet::InlineAlert("##dpapi", nullptr,
-                               "The master password is saved with Windows DPAPI so the background run can "
-                               "open the vault unattended. Anyone signed in as you on this PC can then open "
-                               "the vault without the password.",
+                               tr("The master password is saved with Windows DPAPI so the background run can "
+                                  "open the vault unattended. Anyone signed in as you on this PC can then open "
+                                  "the vault without the password."),
                                {.tone = facet::Tone::Warning});
         }
         end_row();
@@ -107,9 +109,9 @@ void draw_startup(Page& p) {
 
     if (begin_dependent(p, "##logon-open", p.s.logon_action == app::LogonAction::OpenApp)) {
         ImGui::BeginDisabled(!state.is_elevated);
-        if (begin_row(p, "Start minimized",
-                      {.description = "Only at logon: the window opens minimized to the taskbar. Manual "
-                                      "launches always open normally. Applies to every vault.",
+        if (begin_row(p, N_("Start minimized"),
+                      {.description = N_("Only at logon: the window opens minimized to the taskbar. Manual "
+                                         "launches always open normally. Applies to every vault."),
                        .keywords = "minimized taskbar logon tray hidden",
                        .modified = p.s.start_minimized != p.d.start_minimized,
                        .immediate = true})) {
@@ -127,11 +129,11 @@ void draw_startup(Page& p) {
 void draw_administrator(Page& p) {
     app::AppState& state = p.state;
     GeneralState& g = general_state();
-    section(p, "Administrator");
+    section(p, N_("Administrator"));
 
-    if (begin_row(p, "Run as administrator",
-                  {.description = "Shows a UAC prompt at every launch. Only the logon task and an elevated "
-                                  "Steam need it. Takes effect at the next launch. Applies to every vault.",
+    if (begin_row(p, N_("Run as administrator"),
+                  {.description = N_("Shows a UAC prompt at every launch. Only the logon task and an elevated "
+                                     "Steam need it. Takes effect at the next launch. Applies to every vault."),
                    .keywords = "admin elevation elevated uac runas privileges",
                    .modified = p.s.run_as_admin != p.d.run_as_admin,
                    .immediate = true})) {
@@ -143,37 +145,37 @@ void draw_administrator(Page& p) {
         if (p.s.run_as_admin && !state.is_elevated) {
             // The notice without Facet's built-in action, which fills the notice's width; the button
             // under it fits its label at every width.
-            facet::InlineAlert("##restart-admin", nullptr, "Restart as administrator to apply.",
+            facet::InlineAlert("##restart-admin", nullptr, tr("Restart as administrator to apply."),
                                {.tone = facet::Tone::Accent});
-            if (fit_button("Restart as administrator")) restart_elevated(state);
+            if (fit_button(trl("Restart as administrator"))) restart_elevated(state);
         }
         end_row();
     }
 
-    if (facet::ConfirmDialog("Restart as administrator?", &g.restart_open,
-                             "A running app cannot gain administrator rights, so this takes effect at the "
-                             "next launch. Restart now?",
-                             {.confirmLabel = "Restart now", .cancelLabel = "Later"}) ==
+    if (facet::ConfirmDialog(trl("Restart as administrator?"), &g.restart_open,
+                             tr("A running app cannot gain administrator rights, so this takes effect at the "
+                                "next launch. Restart now?"),
+                             {.confirmLabel = trl("Restart now"), .cancelLabel = trl("Later")}) ==
         facet::DialogResult::Confirmed) {
         restart_elevated(state);
     }
-    if (facet::ConfirmDialog("Close to drop administrator?", &g.drop_open,
-                             "This session stays elevated: an elevated app cannot restart itself as a normal "
-                             "one. Close the app and open it again, and it starts without the UAC prompt.",
-                             {.confirmLabel = "Close the app", .cancelLabel = "Keep it open"}) ==
+    if (facet::ConfirmDialog(trl("Close to drop administrator?"), &g.drop_open,
+                             tr("This session stays elevated: an elevated app cannot restart itself as a normal "
+                                "one. Close the app and open it again, and it starts without the UAC prompt."),
+                             {.confirmLabel = trl("Close the app"), .cancelLabel = trl("Keep it open")}) ==
         facet::DialogResult::Confirmed) {
         PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
     }
 }
 
 void draw_clipboard_lock(Page& p) {
-    section(p, "Clipboard and auto-lock");
-    number_row(p, "Clear copied secrets after", &p.s.clipboard_clear_seconds, p.d.clipboard_clear_seconds, 10,
-               120, "s", "Copied passwords and Steam Guard codes are wiped from the clipboard after this long.",
-               "clipboard clear copy password code wipe seconds");
-    number_row(p, "Lock the vault after", &p.s.auto_lock_minutes, p.d.auto_lock_minutes, 0, 240, "min",
-               "Locks the vault after this long without input. 0 never locks it.",
-               "auto lock idle timeout minutes inactivity");
+    section(p, N_("Clipboard and auto-lock"));
+    number_row(p, N_("Clear copied secrets after"), &p.s.clipboard_clear_seconds, p.d.clipboard_clear_seconds, 10,
+               120, N_("s"), N_("Copied passwords and Steam Guard codes are wiped from the clipboard after this long."),
+               "clipboard clear copy password code wipe seconds");  // i18n: not shown
+    number_row(p, N_("Lock the vault after"), &p.s.auto_lock_minutes, p.d.auto_lock_minutes, 0, 240, N_("min"),
+               N_("Locks the vault after this long without input. 0 never locks it."),
+               "auto lock idle timeout minutes inactivity");  // i18n: not shown
 }
 
 }  // namespace

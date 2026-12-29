@@ -10,6 +10,7 @@
 #include <facet/widgets/display.h>
 #include <facet/widgets/layout.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/navigation.hpp"
 
 namespace sam::ui::kit {
@@ -31,7 +32,7 @@ bool error_dialog(const char* title, bool* open, const char* message) {
         facet::BeginStack("##error-actions", {.orientation = facet::Orientation::Horizontal,
                                               .width = facet::AvailableWidthUnits()});
         facet::StackSpacer();
-        if (facet::Button("Close")) *open = false;
+        if (facet::Button(trl("Close"))) *open = false;
         facet::EndStack();
         facet::EndModal();
     }
@@ -40,9 +41,9 @@ bool error_dialog(const char* title, bool* open, const char* message) {
 
 void web_api_key_notice(app::AppState& state) {
     if (!state.settings.web_api_key.empty()) return;
-    if (facet::InlineAlert("No Steam Web API key##web-api-key", nullptr,
-                           "Level, games, bans and CS2 rank stay empty until you add a key in Settings.",
-                           {.tone = facet::Tone::Warning, .actionLabel = "Open settings"}) ==
+    if (facet::InlineAlert(trl("No Steam Web API key##web-api-key"), nullptr,
+                           tr("Level, games, bans and CS2 rank stay empty until you add a key in Settings."),
+                           {.tone = facet::Tone::Warning, .actionLabel = trl("Open settings")}) ==
         facet::InlineAlertAction::Action) {
         open_settings(state, screens::SettingsCategory::NetworkData);
     }
@@ -55,8 +56,8 @@ void web_api_key_notice(app::AppState& state, const ApiKeyNoticeOptions& options
     }
     if (!state.settings.web_api_key.empty()) return;
     if (facet::Banner("##web-api-key-compact", nullptr,
-                      "No Steam Web API key: level, games, bans and CS2 rank stay empty.",
-                      {.tone = facet::Tone::Warning, .primaryAction = "Open settings"}) ==
+                      tr("No Steam Web API key: level, games, bans and CS2 rank stay empty."),
+                      {.tone = facet::Tone::Warning, .primaryAction = trl("Open settings")}) ==
         facet::BannerAction::Primary) {
         open_settings(state, screens::SettingsCategory::NetworkData);
     }

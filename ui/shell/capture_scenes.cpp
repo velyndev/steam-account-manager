@@ -17,10 +17,12 @@
 
 #include "app/app_state.hpp"
 #include "app/ui_capture.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/main_window.hpp"
+#include "ui/widgets/translations.hpp"
 
 namespace {
 
@@ -30,6 +32,27 @@ void setup_palette(AppState& state) {
     sam::app::ui_capture::open_demo_vault(state);
     state.current_screen = sam::app::Screen::Accounts;
     sam::ui::capture_open_palette("fa");
+}
+
+void setup_appearance_menu(AppState& state) {
+    sam::app::ui_capture::open_demo_vault(state);
+    state.current_screen = sam::app::Screen::Accounts;
+    sam::ui::widgets::open_appearance_menu();
+}
+
+void setup_translations_intro(AppState& state) {
+    sam::app::ui_capture::open_demo_vault(state);
+    state.current_screen = sam::app::Screen::Accounts;
+    state.settings.translations_intro_seen = false;
+}
+
+// Needs --lang: English has nothing to correct.
+void setup_corrections(AppState& state) {
+    sam::app::ui_capture::open_demo_vault(state);
+    state.current_screen = sam::app::Screen::Accounts;
+    if (sam::i18n::find_language(state.settings.language) != nullptr && state.settings.language != "en") {
+        sam::ui::widgets::capture_open_corrections("steam");
+    }
 }
 
 void setup_rail(AppState& state) {
@@ -134,6 +157,9 @@ void setup_icons(AppState& state) {
 }  // namespace
 
 SAM_UI_CAPTURE_SCENE(shell_palette, "shell-palette", &setup_palette, 30)
+SAM_UI_CAPTURE_SCENE(shell_appearance_menu, "shell-appearance-menu", &setup_appearance_menu, 30)
+SAM_UI_CAPTURE_SCENE(shell_translations_intro, "shell-translations-intro", &setup_translations_intro, 30)
+SAM_UI_CAPTURE_SCENE(shell_corrections, "shell-corrections", &setup_corrections, 30)
 SAM_UI_CAPTURE_SCENE(shell_rail, "shell-rail", &setup_rail, 30)
 SAM_UI_CAPTURE_SCENE(shell_update, "shell-update", &setup_update, 30)
 SAM_UI_CAPTURE_SCENE(shell_toast, "shell-toast", &setup_toast, 30)

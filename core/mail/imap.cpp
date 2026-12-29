@@ -6,6 +6,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::mail {
@@ -105,7 +106,7 @@ bool ImapSession::open(const ImapLogin& login, std::string* error, bool* refused
     const auto greeting = read_line(error);
     if (!greeting) return false;
     if (!starts_with_ci(*greeting, "* OK") && !starts_with_ci(*greeting, "* PREAUTH")) {
-        *error = "The server at " + login.host + " did not greet like an IMAP server. Check the port (usually 993).";
+        *error = en("The server {host} did not answer like an IMAP server. Check the port (usually 993).", login.host);
         close();
         return false;
     }
@@ -125,7 +126,7 @@ bool ImapSession::open(const ImapLogin& login, std::string* error, bool* refused
     if (!reply) return false;
     if (!reply->ok) {
         // The server's own words help here ("[AUTHENTICATIONFAILED] Invalid credentials").
-        *error = "The mailbox refused the sign-in: " + reply->status_text;
+        *error = en("The mailbox refused the sign-in: {reason}", reply->status_text);
         if (refused != nullptr) *refused = true;
         close();
         return false;
@@ -146,7 +147,7 @@ bool ImapSession::examine(std::string* error) {
     const auto reply = run(command, literals, error);
     if (!reply) return false;
     if (!reply->ok) {
-        *error = "The folder \"" + folder_ + "\" could not be opened: " + reply->status_text;
+        *error = en("The folder \"{folder}\" could not be opened: {reason}", folder_, reply->status_text);
         close();
         return false;
     }
@@ -175,7 +176,7 @@ std::optional<std::vector<std::uint32_t>> ImapSession::steam_mail_since(std::int
     const auto reply = run("UID SEARCH SINCE " + imap_date(since_unix) + " FROM \"steampowered.com\"", {}, error);
     if (!reply) return std::nullopt;
     if (!reply->ok) {
-        *error = "The mailbox refused the search: " + reply->status_text;
+        *error = en("The mailbox refused the search: {reason}", reply->status_text);
         return std::nullopt;
     }
     std::vector<std::uint32_t> uids;
@@ -207,7 +208,7 @@ std::optional<std::vector<std::pair<std::uint32_t, std::int64_t>>> ImapSession::
     const auto reply = run("UID FETCH " + set + " (UID INTERNALDATE)", {}, error);
     if (!reply) return std::nullopt;
     if (!reply->ok) {
-        *error = "The mailbox refused to list messages: " + reply->status_text;
+        *error = en("The mailbox refused to list messages: {reason}", reply->status_text);
         return std::nullopt;
     }
     for (const Untagged& u : reply->untagged) {
@@ -228,13 +229,13 @@ std::optional<std::string> ImapSession::fetch(std::uint32_t uid, std::string* er
     const auto reply = run("UID FETCH " + std::to_string(uid) + " (UID BODY.PEEK[])", {}, error);
     if (!reply) return std::nullopt;
     if (!reply->ok) {
-        *error = "The mailbox refused to send a message: " + reply->status_text;
+        *error = en("The mailbox refused to send a message: {reason}", reply->status_text);
         return std::nullopt;
     }
     for (const Untagged& u : reply->untagged) {
         if (u.text.find("FETCH") != std::string::npos && !u.literals.empty()) return u.literals.front();
     }
-    *error = "The mailbox sent no message body.";
+    *error = en("The mailbox sent an empty message.");
     return std::nullopt;
 }
 
@@ -259,7 +260,7 @@ std::optional<ImapSession::Reply> ImapSession::run(const std::string& command,
         const auto cont = read_line(error);
         if (!cont) return std::nullopt;
         if (cont->empty() || (*cont)[0] != '+') {
-            *error = "The server did not accept the command: " + *cont;
+            *error = en("The server did not accept the command: {reason}", *cont);
             return std::nullopt;
         }
         if (!tls_.write_all(arg, error)) return std::nullopt;
@@ -291,7 +292,7 @@ std::optional<ImapSession::Untagged> ImapSession::read_response(const std::strin
     std::string line = first_line;
     while (auto n = trailing_literal(line)) {
         if (*n > kMaxLiteral) {
-            *error = "The mailbox sent a message too large to be a Steam email.";
+            *error = en("The mailbox sent a message too large to be a Steam email.");
             return std::nullopt;
         }
         auto literal = read_bytes(*n, error);
@@ -314,13 +315,13 @@ std::optional<std::string> ImapSession::read_line(std::string* error) {
             return line;
         }
         if (buffer_.size() > kMaxLiteral) {
-            *error = "The server sent a line too long to be IMAP.";
+            *error = en("The server did not answer like an IMAP server.");
             return std::nullopt;
         }
         char chunk[4096];
         const int n = tls_.read_some(chunk, sizeof(chunk), error);
         if (n <= 0) {
-            if (n == 0) *error = "The server closed the connection.";
+            if (n == 0) *error = en("The server closed the connection.");
             return std::nullopt;
         }
         buffer_.append(chunk, static_cast<std::size_t>(n));
@@ -332,7 +333,7 @@ std::optional<std::string> ImapSession::read_bytes(std::size_t n, std::string* e
         char chunk[16384];
         const int got = tls_.read_some(chunk, sizeof(chunk), error);
         if (got <= 0) {
-            if (got == 0) *error = "The server closed the connection.";
+            if (got == 0) *error = en("The server closed the connection.");
             return std::nullopt;
         }
         buffer_.append(chunk, static_cast<std::size_t>(got));

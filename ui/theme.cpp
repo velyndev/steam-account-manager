@@ -13,6 +13,15 @@ namespace sam::ui::theme {
 
 namespace {
 
+int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+}  // namespace
+
 facet::ThemeMode to_facet(app::ThemeMode mode) {
     switch (mode) {
         case app::ThemeMode::System: return facet::ThemeMode::System;
@@ -22,14 +31,14 @@ facet::ThemeMode to_facet(app::ThemeMode mode) {
     return facet::ThemeMode::Dark;
 }
 
-int hex_digit(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
+app::ThemeMode from_facet(facet::ThemeMode mode) {
+    switch (mode) {
+        case facet::ThemeMode::System: return app::ThemeMode::System;
+        case facet::ThemeMode::Light:  return app::ThemeMode::Light;
+        case facet::ThemeMode::Dark:   return app::ThemeMode::Dark;
+    }
+    return app::ThemeMode::Dark;
 }
-
-}  // namespace
 
 void apply_appearance(const app::Settings& settings, bool animate) {
     if (const auto accent = parse_accent(settings.ui_accent)) {

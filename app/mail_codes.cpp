@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/mail/imap.hpp"
 #include "core/mail/steam_guard_mail.hpp"
@@ -204,7 +205,7 @@ WaitResult wait_for_code(const core::MailboxConfig& config, const std::string& l
                          std::chrono::seconds timeout, const std::atomic<bool>* cancel) {
     Service& s = service();
     std::unique_lock lk(s.mutex);
-    if (s.stopping) return {{}, "The app is closing."};
+    if (s.stopping) return {{}, en("The app is closing.")};
     // A changed mailbox (edited in Settings while nobody waited, or another vault) reconnects.
     if (!same_mailbox(s.config, config)) ++s.config_generation;
     s.config = config;
@@ -229,14 +230,15 @@ WaitResult wait_for_code(const core::MailboxConfig& config, const std::string& l
     WaitResult result = it->result;
     if (!it->done) {
         if (s.stopping) {
-            result.error = "The app is closing.";
+            result.error = en("The app is closing.");
         } else if (cancel != nullptr && cancel->load()) {
-            result.error = "Stopped.";
+            result.error = en("Stopped.");
         } else {
             result.error = s.last_error.empty()
-                               ? "No email with a Steam Guard code for " + login + " arrived within " +
-                                     std::to_string(timeout.count()) + " seconds."
-                               : "No code arrived. The mailbox could not be read: " + s.last_error;
+                               ? en_n("No email with a Steam Guard code for {account} arrived within {n} second.",
+                                      "No email with a Steam Guard code for {account} arrived within {n} seconds.",
+                                      timeout.count(), login)
+                               : en("No code arrived. The mailbox could not be read: {error}", s.last_error);
         }
     }
     s.waiters.erase(it);
@@ -264,9 +266,9 @@ TestResult test_connection(const core::MailboxConfig& config) {
         return r;
     }
     r.ok = true;
-    r.text = "Works. " + std::to_string(total) + (total == 1 ? " message" : " messages") + " in " +
-             (config.folder.empty() ? std::string("INBOX") : config.folder) + ", " + std::to_string(week->size()) +
-             " from Steam in the last week.";
+    r.text = en("Works. {messages} in {folder}, {recent} from Steam in the last week.",
+                en_n("{n} message", "{n} messages", total), config.folder.empty() ? "INBOX" : config.folder,
+                week->size());
     return r;
 }
 

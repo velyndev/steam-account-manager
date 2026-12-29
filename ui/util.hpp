@@ -41,7 +41,7 @@ inline std::int64_t next_weekly_reset(std::int64_t from_unix) {
 std::string format_date(std::int64_t unix_seconds);
 
 // Coarse "5m ago" / "3d ago", falling back to format_date past 30 days.
-// "never" for a zero/unset timestamp.
+// "never" for a zero/unset timestamp. In the shown language, so for drawing only.
 std::string format_relative(std::int64_t unix_seconds);
 
 // UTF-8-safe clip to max_w with a trailing "...". Returns the input unchanged when

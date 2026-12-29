@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 namespace sam::steam_spend {
@@ -67,7 +68,7 @@ http::Response fetch_account_spend(const core::Account& a) {
     if (a.steam_id_64 == 0 || a.session_id.empty() || a.steam_login_secure.empty()) {
         SAM_LOG_WARN("spend: missing session (steam_id={} sessionid_set={} steam_login_secure_set={})",
                      a.steam_id_64, !a.session_id.empty(), !a.steam_login_secure.empty());
-        empty.error_message = "no session";
+        empty.error_message = en("The sign-in to Steam failed.");
         return empty;
     }
 

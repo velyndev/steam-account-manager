@@ -14,6 +14,7 @@
 #include <facet/widgets/layout.h>
 
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/update_check.hpp"
 #include "core/version.hpp"
 #include "ui/kit/row.hpp"
@@ -67,8 +68,8 @@ void check_now(app::AppState& state) {
 // Why rows: the app's facts sit in the same grouped card as every other section, so the page
 // reads as one list; the name is the section heading.
 void draw_app(Page& p) {
-    section(p, "Steam Account Manager");
-    if (begin_row(p, "Version", {.description = "The release you are running.", .keywords = "version release about"})) {
+    section(p, kAppName.data());
+    if (begin_row(p, N_("Version"), {.description = N_("The release you are running."), .keywords = "version release about"})) {
         const std::string version(kVersion);
         {
             kit::RowCell cell({.min_height = 28.0F});
@@ -76,31 +77,31 @@ void draw_app(Page& p) {
         }
         end_row();
     }
-    if (begin_row(p, "Source code", {.description = "The project page on GitHub, with releases and issues.",
+    if (begin_row(p, N_("Source code"), {.description = N_("The project page on GitHub, with releases and issues."),
                                      .keywords = "github source repository project"})) {
         const std::string repo(kRepoUrl);
         {
             kit::RowCell cell({.min_height = 28.0F});
-            facet::Link("Open on GitHub", {.url = repo.c_str()});
+            facet::Link(trl("Open on GitHub"), {.url = repo.c_str()});
         }
         end_row();
     }
-    if (begin_row(p, "License", {.description = "Open source under the MIT License.",
+    if (begin_row(p, N_("License"), {.description = N_("Open source under the MIT License."),
                                  .keywords = "license mit open source copyright"})) {
         const std::string url = std::string(kRepoUrl) + "/blob/main/LICENSE";
         {
             kit::RowCell cell({.min_height = 28.0F});
-            facet::Link("Read the license", {.url = url.c_str()});
+            facet::Link(trl("Read the license"), {.url = url.c_str()});
         }
         end_row();
     }
-    if (begin_row(p, "Third-party notices",
-                  {.description = "The libraries this app is built with, and their licenses.",
+    if (begin_row(p, N_("Third-party notices"),
+                  {.description = N_("The libraries this app is built with, and their licenses."),
                    .keywords = "third party notices licenses libraries credits open source"})) {
         const std::string url = std::string(kRepoUrl) + "/blob/main/THIRD_PARTY_NOTICES.md";
         {
             kit::RowCell cell({.min_height = 28.0F});
-            facet::Link("Read the notices", {.url = url.c_str()});
+            facet::Link(trl("Read the notices"), {.url = url.c_str()});
         }
         end_row();
     }
@@ -108,33 +109,33 @@ void draw_app(Page& p) {
 
 void draw_updates(Page& p) {
     AboutState& a = about_state();
-    section(p, "Updates");
-    toggle_row(p, "Check for updates at launch", &p.s.check_updates_on_launch, p.d.check_updates_on_launch,
-               "Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every "
-               "vault.",
-               "update version release github new");
-    if (begin_row(p, "Check now", {.description = "Asks GitHub for the newest release right away.",
+    section(p, N_("Updates"));
+    toggle_row(p, N_("Check for updates at launch"), &p.s.check_updates_on_launch, p.d.check_updates_on_launch,
+               N_("Asks GitHub for a newer release when the app starts. No account data is sent. Applies to every "
+                  "vault."),
+               "update version release github new");  // i18n: not shown
+    if (begin_row(p, N_("Check now"), {.description = N_("Asks GitHub for the newest release right away."),
                                    .keywords = "update check version release now"})) {
-        if (fit_button("Check for updates", {.loading = a.check == CheckState::Checking})) check_now(p.state);
+        if (fit_button(trl("Check for updates"), {.loading = a.check == CheckState::Checking})) check_now(p.state);
         ImGui::SameLine();
         switch (a.check) {
             case CheckState::Idle:
             case CheckState::Checking: break;
             case CheckState::UpToDate:
-                facet::StatusPill("Up to date", {.tone = facet::Tone::Success, .icon = facet::Icon("success"),
+                facet::StatusPill(trl("Up to date"), {.tone = facet::Tone::Success, .icon = facet::Icon("success"),
                                                  .size = facet::ControlSize::Small});
                 break;
             case CheckState::Failed:
-                facet::StatusPill("Could not reach GitHub", {.tone = facet::Tone::Destructive,
+                facet::StatusPill(trl("Could not reach GitHub"), {.tone = facet::Tone::Destructive,
                                                              .icon = facet::Icon("error"),
                                                              .size = facet::ControlSize::Small});
                 break;
             case CheckState::Available: {
-                const std::string text = a.latest + " is available";
+                const std::string text = trf("{version} is available", a.latest) + "###update-available";
                 facet::StatusPill(text.c_str(), {.tone = facet::Tone::Accent, .icon = facet::Icon("download"),
                                                  .size = facet::ControlSize::Small});
                 const std::string releases = std::string(kRepoUrl) + "/releases/latest";
-                facet::Link("Open the release page", {.url = releases.c_str()});
+                facet::Link(trl("Open the release page"), {.url = releases.c_str()});
                 break;
             }
         }

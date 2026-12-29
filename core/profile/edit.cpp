@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/web_session.hpp"
 
@@ -18,16 +19,16 @@ PersonaChangeResult change_persona_name(core::Account& a, const std::string& new
     PersonaChangeResult out;
 
     if (a.steam_id_64 == 0) {
-        out.error = "account has no resolved SteamID";
+        out.error = en("This account has no Steam ID yet. Refresh it first.");
         return out;
     }
     if (new_name.empty()) {
-        out.error = "name is empty";
+        out.error = en("The name cannot be empty.");
         return out;
     }
 
     if (!steam_login::ensure_web_session(a)) {
-        out.error = "session expired - refresh or re-login this account";
+        out.error = en("The session expired. Refresh or sign in to this account again.");
         out.needs_relogin = true;
         return out;
     }
@@ -48,12 +49,12 @@ PersonaChangeResult change_persona_name(core::Account& a, const std::string& new
 
     auto resp = http::request(req);
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status != 200) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         SAM_LOG_WARN("change_persona_name: http {} body='{}'", resp.status, resp.body);
         return out;
     }
@@ -76,7 +77,7 @@ PersonaChangeResult change_persona_name(core::Account& a, const std::string& new
         }
         return out;
     } catch (const std::exception& ex) {
-        out.error = "unexpected response from Steam";
+        out.error = en("Steam sent an unexpected response.");
         SAM_LOG_WARN("change_persona_name: parse error {} body='{}'", ex.what(), resp.body);
     }
     return out;

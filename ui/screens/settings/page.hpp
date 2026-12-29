@@ -12,11 +12,13 @@
 // screens edit too): they are "immediate", call commit_now, and never show in the bar.
 
 #include <span>
+#include <string>
 
 #include <facet/core/icons.h>
 #include <facet/widgets/buttons.h>
 
 #include "app/app_state.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/layout.hpp"
 #include "ui/screens/settings_screen.hpp"
 
@@ -67,6 +69,9 @@ void close_card(Page& p);
 bool begin_dependent(Page& p, const char* id, bool enabled, bool indent = true);
 void end_dependent(Page& p);
 
+// The helpers below (section, begin_row, block, toggle_row, number_row) take English texts marked
+// with N_() and translate them, because the search also finds a row by its English words.
+
 // Starts a group of rows. The header (Facet SectionHeader) is drawn lazily, just before the
 // first row of the group that passes the search, so a search never shows an empty group.
 void section(Page& p, const char* title, const char* description = nullptr);
@@ -81,7 +86,7 @@ struct RowSpec {
 
 // The words every immediate option ends its description with, so the two kinds of options read
 // differently everywhere: these never wait for Save.
-inline constexpr const char* kImmediateNote = "Saved immediately.";
+inline constexpr const char* kImmediateNote = N_("Saved immediately.");
 
 // A settings row that takes part in the search. Returns false when the search filters it out
 // (then nothing was submitted and end_row must not be called). On true, submit the control
@@ -114,6 +119,8 @@ using kit::fit_width;
 void align_trailing(float total_units);
 // `units`, but never wider than the available width, for controls with a preferred width.
 float cap(float units);
+// The width of a dropdown of `labels`: cap(units), or more where the longest label needs it.
+float dropdown_width(std::span<const char* const> labels, float units);
 
 // --- Shared pieces ---------------------------------------------------------------------------
 
@@ -125,8 +132,6 @@ void ban_risk_banner(Page& p, const char* message);
 // Relaunches the app elevated (UAC prompt) and closes this instance when that started.
 void restart_elevated(app::AppState& state);
 
-// Appended to the description of options that apply to every vault.
-inline constexpr const char* kGlobalNote = " Applies to every vault.";
 
 // --- Pending changes ---------------------------------------------------------------------------
 
@@ -138,6 +143,17 @@ void commit_now(app::AppState& state);
 
 // The last saved values of the pending fields.
 app::Settings& saved();
+
+// Sets fields from outside this screen (the title bar's menu, the language choice) and saves them
+// at once, locked or not; what is pending here stays pending. `write` gets the settings to change.
+template <class F>
+void set_now(app::AppState& state, F&& write) {
+    write(state.settings);
+    write(saved());
+    if (!state.unlocked) state.save_global_settings();
+    else if (state.current_screen == app::Screen::Settings) commit_now(state);
+    else state.save_settings();
+}
 
 // Called once per frame before drawing: takes the saved state when the screen opens with
 // nothing pending, after a vault switch, and after another part of the app saved everything

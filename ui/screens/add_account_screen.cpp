@@ -24,6 +24,7 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "platform/file_dialog.hpp"
 #include "ui/kit/actions.hpp"
@@ -73,6 +74,14 @@ std::vector<std::filesystem::path> scan_dir_for_extension(const std::filesystem:
     return out;
 }
 
+std::string expiry_text(std::int64_t expires) {
+    if (expires <= 0) return tr("Unknown");
+    const std::int64_t left = expires - now_seconds();
+    if (left <= 0) return tr("Expired");
+    if (left < 86400) return trn("In {n} hour", "In {n} hours", left / 3600);
+    return trn("In {n} day", "In {n} days", left / 86400);
+}
+
 namespace {
 
 struct ScreenState {
@@ -89,27 +98,28 @@ ScreenState& screen() {
 }
 
 struct MethodInfo {
-    const char* title;
-    const char* when;  // one line: when this is the right method
+    const char* title;  // English, as `when`: translated where it is drawn
+    const char* when;   // one line: when this is the right method
     facet::Icon icon;
 };
 
 // Ordered by how often each is used: a password sign-in and SDA files cover most accounts.
 const MethodInfo& method_info(Method m) {
     static const MethodInfo kInfo[kMethodCount] = {
-        {"Sign in with password",
-         "You know the login and password. Steam asks for a Steam Guard code or an approval in its app.",
+        {N_("Sign in with password"),
+         N_("You know the login and password. Steam asks for a Steam Guard code or an approval in its app."),
          facet::Icon("user")},
-        {"Import maFiles", "You have Steam Desktop Authenticator .maFile files, one or a whole folder.",
+        {N_("Import maFiles"), N_("You have Steam Desktop Authenticator .maFile files, one or a whole folder."),
          icons::authenticator},
-        {"Take from this PC", "The account is signed in to Steam on this computer with its login remembered.",
+        {N_("Take from this PC"), N_("The account is signed in to Steam on this PC with its login remembered."),
          facet::Icon("monitor")},
-        {"Paste an NFA token", "You have a token line for an account that has no password.", icons::token},
-        {"Import info.dat", "You have an SDA info.dat export that lists several accounts.", facet::Icon("file")},
-        {"Import a bundle", "You have a .samvault file exported from this app on another PC.", icons::vault},
+        {N_("Paste an NFA token"), N_("You have a token line for an account that has no password."), icons::token},
+        {N_("Import info.dat"), N_("You have an SDA info.dat export that lists several accounts."), facet::Icon("file")},
+        {N_("Import a bundle"), N_("You have a .samvault file exported from this app on another PC."), icons::vault},
     };
     return kInfo[static_cast<int>(m)];
 }
+
 // A new AppState (a capture scene) starts the screen fresh unless the scene seeded it.
 void adopt(const app::AppState& state) {
     ScreenState& s = screen();
@@ -174,10 +184,11 @@ void route_picked_files(app::AppState& state, const std::vector<std::filesystem:
 void pick_any_file(app::AppState& state) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Choose files to import";
+    opts.title = to_wide(tr("Choose files to import"));
     opts.allow_multiselect = true;
-    opts.filters = {{L"maFiles, info.dat and bundles (*.maFile;*.dat;*.samvault)", L"*.maFile;*.dat;*.samvault"},
-                    {L"All files (*.*)", L"*.*"}};
+    opts.filters = {{to_wide(tr("maFiles, info.dat and bundles (*.maFile;*.dat;*.samvault)")),
+                     L"*.maFile;*.dat;*.samvault"},
+                    {to_wide(tr("All files (*.*)")), L"*.*"}};
     const auto picked = platform::file_dialog::open_file(opts);
     if (!picked.ok) return;
     route_picked_files(state, picked.paths.empty() ? std::vector<std::filesystem::path>{picked.path} : picked.paths);
@@ -191,22 +202,24 @@ void draw_chooser(app::AppState& state) {
     if (!facet::BeginScrollArea("##chooser-scroll")) return;
     begin_column("##chooser", kWideWidth);
     const MethodInfo& lead = method_info(Method::FullLogin);
-    if (kit::action_card(lead.title, {.icon = lead.icon, .description = lead.when})) open_method(Method::FullLogin);
+    if (kit::action_card(trl(lead.title), {.icon = lead.icon, .description = tr(lead.when)})) {
+        open_method(Method::FullLogin);
+    }
     gap(t.spacing.lg);
     facet::BeginGrid("##methods", {.minCellWidth = t.metrics.cardWidth, .maxColumns = 3, .gap = facet::Gap::Loose});
     for (int i = 1; i < kMethodCount; ++i) {
         const MethodInfo& info = method_info(static_cast<Method>(i));
         facet::GridNext();
-        if (kit::action_card(info.title, {.icon = info.icon, .description = info.when, .equal_height_group = "methods"})) {
+        if (kit::action_card(trl(info.title), {.icon = info.icon, .description = tr(info.when), .equal_height_group = "methods"})) {
             open_method(static_cast<Method>(i));
         }
     }
     facet::EndGrid();
     gap(t.spacing.xl);
-    static const char* const kAccept[] = {"SAM_FILES"};
-    if (facet::DropZone("Drop files to import##drop-any", kAccept,
-                        {.hint = "Drop maFiles or info.dat files anywhere in this window, or click to choose a "
-                                 "file to import (a bundle too)",
+    static const char* const kAccept[] = {"SAM_FILES"};  // i18n: not shown
+    if (facet::DropZone(trl("Drop files to import##drop-any"), kAccept,
+                        {.hint = tr("Drop maFiles, info.dat files or a bundle anywhere in this window, or click to "
+                                    "choose files"),
                          .icon = facet::Icon("upload"),
                          .height = t.metrics.controlHeightLarge * 4.0F}) == facet::DropZoneAction::Activated) {
         pick_any_file(state);
@@ -262,11 +275,10 @@ void draw_add_account(app::AppState& state) {
     const bool relogin = !s.chooser && s.method == Method::FullLogin && relogin_active();
     kit::PageScope page("add-account", {.scroll = false});
     {
-        kit::PageHeaderScope header(relogin ? "Sign in again" : "Add account",
-                                    {.context = s.chooser  ? "Choose where the account comes from"
-                                                : relogin  ? "Sign in with password"
-                                                           : method_info(s.method).title});
-        if (!s.chooser && facet::Button("All methods", {.icon = facet::Icon("arrow-left")})) open_chooser();
+        kit::PageHeaderScope header(relogin ? tr("Sign in again") : tr("Add account"),
+                                    {.context = s.chooser ? tr("Choose where the account comes from")
+                                                          : tr(method_info(s.method).title)});
+        if (!s.chooser && facet::Button(trl("All methods"), {.icon = facet::Icon("arrow-left")})) open_chooser();
     }
 
     if (s.chooser) {

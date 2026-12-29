@@ -86,6 +86,28 @@ you must update **both**:
 - the `.vcxproj.filters`: the same entry with a `<Filter>` naming its folder, for example
   `<ClCompile Include="ui\screens\settings\my_file.cpp"><Filter>ui\screens\settings</Filter></ClCompile>`.
 
+### Texts and translations
+
+The English text in the source is the key of its translations, so a text is written once, inside
+a call that translates it:
+
+```cpp
+facet::Button(trl("Remove account"))                                  // a widget label
+facet::StyledText(tr("The vault has no accounts."))                   // any other text
+trf("Items go to {account}", name)                                    // a sentence with values
+trn("{n} account", "{n} accounts", count)                             // a sentence with a count
+```
+
+`core\i18n\i18n.hpp` documents every call. Write whole sentences with named placeholders instead of
+joining pieces, because the word order differs between languages, and reuse the exact wording of a text
+that exists already. `core\` and `app\` make their messages in English with `en()`, and the UI
+translates them with `tr_msg()` when it draws them, so logs and files stay English.
+
+After changing texts, run `python scripts\translations.py update`. It brings `translations\*.po` in step
+with the source; new texts show in English until someone translates them. The build runs
+`python scripts\translations.py check`. `unmarked` lists literals that no call translates, and
+`similar` lists texts that nearly repeat another one.
+
 ### Looking at it: the screenshot harness
 
 Debug defines `SAM_UI_CAPTURE`, which compiles a screenshot harness into the exe.
@@ -96,21 +118,26 @@ Its data folder is `<outdir>\capture-data`, wiped at the start; every HTTP reque
 fails at once, and it never elevates, opens a window, or touches Steam.
 
 ```powershell
-build\Debug\steam-account-manager.exe --ui-capture <outdir> [--scene <id>] [--theme light|dark|both] [--size 1280x800] [--scale 1.0] [--gpu] [--probe <kind>]
+build\Debug\steam-account-manager.exe --ui-capture <outdir> [--scene <id>[,<id>...]] [--theme light|dark|both] [--size 1280x800] [--scale 1.0] [--lang en] [--gpu] [--cuts] [--probe <kind>]
 ```
 
-It writes `<outdir>\<scene>-<theme>.png` for every registered scene, or only the
-one given with `--scene`, and exits with 0. `--theme` defaults to both, `--size`
-(64 to 8192 per side) to 1280x800, and `--scale`, the display scale from 0.5 to 4, to
-1.0. The WARP software rasterizer draws unless `--gpu` is given, so the pixels do not
-depend on the graphics driver. Dear ImGui usage errors (an unbalanced `Begin`/`End`,
-`SetCursorPos` past the end of a window) are reported on stderr with the window they
-happened in, and the run exits non-zero; the picture is still written. So are items that
-share an id in the last frame of a scene, with both positions: Dear ImGui treats them as one
-item, but warns only while one of them is hovered, which a capture never does. The check
-runs through Dear ImGui's item hooks (`IMGUI_ENABLE_TEST_ENGINE`, defined in Debug) and
-skips display items, which take an anonymous id on purpose. A build without
-`SAM_UI_CAPTURE` (Release) refuses `--ui-capture`.
+It writes `<outdir>\<scene>-<theme>.png` for every registered scene, or only those
+given with `--scene`, and exits with 0. `--theme` defaults to both, `--size` (64 to 8192
+per side) to 1280x800, and `--scale`, the display scale from 0.5 to 4, to 1.0. `--lang`
+takes a language of `translations\` or `qps`, a made-up language that puts every
+translated text in ‹brackets› with accents and makes it a third longer: a text that
+stays plain has no translation call, and a layout that is too tight shows. `--cuts` prints
+every text that had to be cut with an ellipsis (`cut`), every control that reaches past the
+side of its window (`clip`) and every control that covers part of a text (`over`), with
+their places. The WARP software rasterizer draws unless `--gpu` is given, so the pixels do not depend on the
+graphics driver. Dear ImGui usage errors (an unbalanced `Begin`/`End`, `SetCursorPos`
+past the end of a window) are reported on stderr with the window they happened in, and
+the run exits non-zero; the picture is still written. So are items that share an id in
+the last frame of a scene, with both positions: Dear ImGui treats them as one item, but
+warns only while one of them is hovered, which a capture never does. The check runs
+through Dear ImGui's item hooks (`IMGUI_ENABLE_TEST_ENGINE`, defined in Debug) and skips
+display items, which take an anonymous id on purpose. A build without `SAM_UI_CAPTURE`
+(Release) refuses `--ui-capture`.
 
 The picture of a scene shows it after it has settled. A layout that takes a frame or two
 to settle after a change (a size from the frame before, a width that follows a scroll
@@ -196,7 +223,8 @@ app/            WinMain (window, drag and drop), app state and settings, vault r
                 libraries (library_prices), the items of every account and their market
                 prices for the Inventory screen (item_catalog, item_prices,
                 app_state_items), the mailbox reader for email codes
-                (mail_codes), and the Debug-only screenshot harness (ui_capture*)
+                (mail_codes), where the translations come from (translations), and the
+                Debug-only screenshot harness (ui_capture*)
 core/
   account_store/  vault types, atomic-write format, filter / sort, groups / tags
   cleaner/        tracer cleaner: Steam scan, targets, profiles, plan and execution
@@ -225,13 +253,14 @@ core/
   profile/        Steam display-name change
   notifications/  ban / cooldown change store
   http/           WinHTTP client and proxy (in-process SOCKS5 bridge)
+  i18n/           the translation calls, plural rules and the .po reader
 platform/       Win32 wrappers: paths, registry, process, clipboard, DPAPI, tray
                 icon, startup task, UI Automation, global hotkey, file dialog, DPI,
                 window capture exclusion, single instance, browser launch
 ui/
   main_window     the frame: title bar, sidebar and the current screen
   theme, fonts,   bridge from the appearance settings to Facet, fallback fonts,
-  icons           the app's own glyphs
+  icons, language the app's own glyphs, the language of the UI
   shell/          title bar, sidebar with the vault switcher, command palette,
                   shortcut sheet, activity item, update dialog, toasts
   kit/            shared building blocks on Facet: page and header, navigation,
@@ -243,13 +272,16 @@ ui/
                   add account, settings), some part files beside them, and a folder
                   per screen with its parts and capture scenes
   widgets/        image and avatar cache, rank images, the toast queue, Export
-                  accounts (export_accounts) and the bundle import
+                  accounts (export_accounts), the bundle import, the flags, and the
+                  language menu with its dialogs (translations)
 hwid_dll/       the HWID spoofer DLL (MinHook hooks), built as its own project
 third_party/    fetched by scripts\init_third_party.ps1 (protobuf/ and steam_protos/
                 are tracked)
 assets/         app icon and CS2 rank images, compiled into the .exe via app.rc
+translations/   one .po file per language, compiled in the same way (see its README)
 cmake/facet/    CMake wrapper that builds Facet and its libraries
-scripts/        third-party fetch, protobuf codegen, Facet build, DLL embedding
+scripts/        third-party fetch, protobuf codegen, Facet build, DLL embedding,
+                translations.py (texts from the source into the .po files, and their check)
 ```
 
 The `core/` and `ui/` split keeps everything in `core/` headless.

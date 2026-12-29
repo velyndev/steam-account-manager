@@ -16,6 +16,7 @@
 #include <facet/widgets/display.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/screens/trade_offers/trade_offers_ui.hpp"
 #include "ui/screens/trade_offers_detail.hpp"
 #include "ui/widgets/avatar_cache.hpp"
@@ -57,7 +58,7 @@ Picture picture_for(const core::trade::InventoryItem& item) {
 const char* item_name(const core::trade::InventoryItem& item) {
     if (!item.market_hash_name.empty()) return item.market_hash_name.c_str();
     if (!item.name.empty()) return item.name.c_str();
-    return "Unnamed item";
+    return tr("Unnamed item");
 }
 
 }  // namespace
@@ -102,7 +103,7 @@ bool item_tile(const char* id, const core::trade::InventoryItem& item, float siz
 
 bool item_strip(const char* id, const std::vector<core::trade::InventoryItem>& items, float width, float size) {
     if (items.empty()) {
-        facet::StyledText("Nothing", {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::StyledText(tr("Nothing"), {.style = facet::TextStyle::Footnote, .secondary = true});
         return false;
     }
     const float gap = facet::T().spacing.xs;
@@ -125,7 +126,7 @@ bool item_strip(const char* id, const std::vector<core::trade::InventoryItem>& i
         const float text_h = ImGui::GetTextLineHeight();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (facet::Px(size) - text_h) * 0.5F);
         facet::StyledText(more, {.style = facet::TextStyle::Footnote, .secondary = true});
-        facet::ItemTooltip("%d more items", total - shown);
+        facet::ItemTooltip("%s", trn("{n} more item", "{n} more items", total - shown).c_str());
     }
     ImGui::EndGroup();
     ImGui::PopID();
@@ -140,8 +141,8 @@ void item_row(const char* id, const core::trade::InventoryItem& item) {
     const float top = ImGui::GetCursorPosY();
     item_tile("##tile", item, size, false, false);
     ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
-    const float text_h = facet::MeasureText(facet::TextStyle::Body, "Ag").y +
-                         facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;
+    const float text_h = facet::MeasureText(facet::TextStyle::Body, "Ag").y +  // i18n: not shown
+                         facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;  // i18n: not shown
     ImGui::SetCursorPosY(top + std::max(0.0F, (facet::Px(size) - text_h) * 0.5F));
     ImGui::BeginGroup();
     facet::TruncatedText(item_name(item), {.style = facet::TextStyle::Body});

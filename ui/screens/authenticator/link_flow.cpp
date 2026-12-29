@@ -3,8 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include <imgui.h>
 
@@ -23,6 +24,7 @@
 
 #include "app/job_pump.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/sda/revoke.hpp"
 #include "core/sda/totp.hpp"
@@ -31,6 +33,7 @@
 #include "platform/clipboard.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/screens/authenticator/dialogs.hpp"
 
 namespace sam::ui::screens::authenticator {
@@ -45,10 +48,11 @@ namespace {
 using LinkStep = LinkFlowState::Step;
 
 constexpr float kDialogWidth = 480.0F;
-constexpr const char* kAccountGone = "This account is no longer in the vault.";
+constexpr const char* kAccountGone = N_("This account is no longer in the vault.");
+constexpr const char* kNoAuthenticator = N_("This account no longer has an authenticator.");
 constexpr const char* kSessionExpired =
-    "The session has expired and no refresh token is available. Sign in again from Add account, "
-    "then try again.";
+    N_("The session has expired and no refresh token is available. Sign in again from Add account, "
+       "then try again.");
 
 // ---- Steam requests (unchanged behaviour) --------------------------------------------------
 
@@ -83,9 +87,8 @@ void dispatch_add(app::AppState& app, LinkFlowState& s) {
                 return;
             }
             if (!result.ok || !result.sda.has_value()) {
-                char buf[64] = "";
-                if (result.status_code != 0) std::snprintf(buf, sizeof(buf), "Steam status %d", result.status_code);
-                fail_link(s, "Steam did not add an authenticator to this account. Try again in a few minutes.", buf);
+                fail_link(s, N_("Steam did not add an authenticator to this account. Try again in a few minutes."),
+                          result.status_code != 0 ? en("Steam status {code}", result.status_code) : std::string());
                 if (!result.raw_response.empty()) SAM_LOG_WARN("AddAuthenticator failed: {}", result.raw_response);
                 return;
             }
@@ -155,7 +158,7 @@ void dispatch_finalize(app::AppState& app, LinkFlowState& s) {
                 s.step = LinkStep::Activation;
                 return;
             }
-            s.working_text = "Checking the authenticator with Steam";
+            s.working_text = N_("Checking the authenticator with Steam");
             s.working = true;
             dispatch_verify_active(app, s);
         });
@@ -188,7 +191,7 @@ void dispatch_verify_active(app::AppState& app, LinkFlowState& s) {
                 return;
             }
             if (!status.ok) {
-                fail_link(s, "Steam could not be reached to check the authenticator. Try again in a few minutes.",
+                fail_link(s, N_("Steam could not be reached to check the authenticator. Try again in a few minutes."),
                           status.error);
                 return;
             }
@@ -208,12 +211,12 @@ void dispatch_verify_active(app::AppState& app, LinkFlowState& s) {
                 return;
             }
             fail_link(s, (has_gid && steam_has_authenticator)
-                             ? "Another authenticator is active on this account, so the codes saved here "
-                               "will not match it. Remove the other authenticator, or import the files of "
-                               "the one that is active."
-                             : "Steam has no mobile authenticator on record for this account, so the one "
-                               "saved here cannot be marked as linked. It may have been removed, or its "
-                               "activation was never finished.");
+                             ? N_("Another authenticator is active on this account, so the codes saved here "
+                                  "will not match it. Remove the other authenticator, or import the files of "
+                                  "the one that is active.")
+                             : N_("Steam has no mobile authenticator on record for this account, so the one "
+                                  "saved here cannot be marked as linked. It may have been removed, or its "
+                                  "activation was never finished."));
         });
     });
 }
@@ -247,8 +250,8 @@ void dispatch_remove(app::AppState& app, RemoveFlowState& s) {
                 return;
             }
             if (!result.ok) {
-                s.error = "Steam did not remove the authenticator. Check that the revocation code is the "
-                          "right one, then try again.";
+                s.error = N_("Steam did not remove the authenticator. Check that the revocation code is the "
+                             "right one, then try again.");
                 s.error_details = result.error;
                 return;
             }
@@ -288,24 +291,26 @@ void begin_footer(const char* id) {
     facet::BeginStack(id, {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
 }
 
-void working_line(const std::string& text) {
-    facet::Spinner(text.empty() ? "Waiting for Steam" : text.c_str());
+// Opens the footer row of a step that works: `working_text` (English) with a spinner at the start
+// while `working`, the buttons at the end. Close it with kit::end_action_line.
+void begin_working_footer(const char* id, bool working, const std::string& working_text) {
+    const std::string shown = working ? tr_msg(working_text.empty() ? N_("Waiting for Steam") : working_text) : std::string();
+    kit::begin_action_line(id, shown.c_str(), working);
 }
 
-// A failure in plain words; Steam's own text, which helps support, behind "Details".
+// A failure in plain words; Steam's own text, which helps support, behind "Details". `error` and
+// `details` are English.
 void error_block(const char* title, const std::string& error, const std::string& details) {
-    (void)facet::InlineAlert(title, nullptr, error.c_str(), {.tone = facet::Tone::Destructive});
+    (void)facet::InlineAlert(title, nullptr, tr_msg(error).c_str(), {.tone = facet::Tone::Destructive});
     if (details.empty()) return;
     gap(facet::T().spacing.xs);
-    if (facet::BeginDisclosure("Details", nullptr, {.style = facet::DisclosureStyle::Link})) {
-        facet::StyledText(details.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+    if (facet::BeginDisclosure(trl("Details"), nullptr, {.style = facet::DisclosureStyle::Link})) {
+        facet::StyledText(tr_msg(details).c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
         facet::EndDisclosure();
     }
 }
 
 // ---- Link flow --------------------------------------------------------------------------------
-
-constexpr const char* const kLinkSteps[] = {"Request", "Revocation code", "Activation code", "Done"};
 
 void close_link(LinkFlowState& s) {
     s.open = false;
@@ -315,7 +320,7 @@ void start_add(app::AppState& app, LinkFlowState& s) {
     s.error.clear();
     s.error_details.clear();
     s.working = true;
-    s.working_text = "Asking Steam to add an authenticator";
+    s.working_text = N_("Asking Steam to add an authenticator");
     dispatch_add(app, s);
 }
 
@@ -324,7 +329,7 @@ void start_finalize(app::AppState& app, LinkFlowState& s) {
     s.error.clear();
     s.error_details.clear();
     s.working = true;
-    s.working_text = "Checking the activation code with Steam";
+    s.working_text = N_("Checking the activation code with Steam");
     dispatch_finalize(app, s);
 }
 
@@ -333,62 +338,59 @@ void start_verify(app::AppState& app, LinkFlowState& s) {
     s.error.clear();
     s.error_details.clear();
     s.working = true;
-    s.working_text = "Checking the authenticator with Steam";
+    s.working_text = N_("Checking the authenticator with Steam");
     dispatch_verify_active(app, s);
 }
 
 // Step 1: what linking does, then the request to Steam.
 void link_intro(app::AppState& app, LinkFlowState& s) {
-    wrapped("Steam sends an activation code by SMS to the phone number on the account, or by email when "
-            "the account has no phone.");
+    wrapped(tr("Steam sends an activation code by SMS to the phone number on the account, or by email when "
+               "the account has no phone."));
     gap(facet::T().spacing.sm);
-    wrapped("Next you get a revocation code. Write it down before you finish: it is the only way to remove "
-            "the authenticator if you lose this vault.");
+    wrapped(tr("Next you get a revocation code. Write it down before you finish: it is the only way to remove "
+               "the authenticator if you lose this vault."));
     if (!s.error.empty()) {
         gap(facet::T().spacing.md);
-        error_block("Steam did not link the authenticator", s.error, s.error_details);
+        error_block(trl("Steam did not link the authenticator"), s.error, s.error_details);
     }
-    begin_footer("##intro-footer");
-    if (s.working) working_line(s.working_text);
-    facet::StackSpacer();
-    if (facet::Button("Cancel", {.variant = facet::ButtonVariant::Plain})) close_link(s);
-    if (facet::Button(s.error.empty() ? "Ask Steam to link" : "Try again",
+    gap(facet::T().spacing.lg);
+    begin_working_footer("##intro-footer", s.working, s.working_text);
+    if (facet::Button(trl("Cancel"), {.variant = facet::ButtonVariant::Plain})) close_link(s);
+    if (facet::Button(s.error.empty() ? trl("Ask Steam to link") : trl("Try again"),
                       {.variant = facet::ButtonVariant::Primary, .loading = s.working})) {
         start_add(app, s);
     }
-    facet::EndStack();
+    kit::end_action_line();
 }
 
 // Step 2: the revocation code, which cannot be skipped without the acknowledgement.
 void link_revocation(core::Account& a, LinkFlowState& s) {
     if (!a.sda.has_value()) {
-        (void)facet::InlineAlert("Authenticator data missing", nullptr,
-                                 "The vault holds no authenticator for this account any more.",
-                                 {.tone = facet::Tone::Destructive});
+        (void)facet::InlineAlert("##rcode-missing", nullptr, tr(kNoAuthenticator), {.tone = facet::Tone::Destructive});
         begin_footer("##rcode-missing-footer");
         facet::StackSpacer();
-        if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) close_link(s);
+        if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) close_link(s);
         facet::EndStack();
         return;
     }
-    (void)facet::InlineAlert("Write this code down now", nullptr,
-                             "It is the only way to remove the authenticator if you lose this vault or "
-                             "this PC. Steam cannot show it again.",
+    (void)facet::InlineAlert(trl("Write this code down now"), nullptr,
+                             tr("It is the only way to remove the authenticator if you lose this vault or "
+                                "this PC. Steam cannot show it again."),
                              {.tone = facet::Tone::Warning, .icon = icons::token});
     gap(facet::T().spacing.md);
-    if (facet::CopyField("Revocation code", a.sda->revocation_code.c_str(), {.size = facet::ControlSize::Large})) {
+    if (facet::CopyField(trl("Revocation code"), a.sda->revocation_code.c_str(), {.size = facet::ControlSize::Large})) {
         platform::clipboard::set_text(a.sda->revocation_code);
     }
     gap(facet::T().spacing.md);
-    (void)facet::Checkbox("I wrote the revocation code down outside this app", &s.acknowledged);
+    (void)facet::Checkbox(trl("I wrote the revocation code down outside this app"), &s.acknowledged);
 
     begin_footer("##rcode-footer");
     facet::StackSpacer();
-    if (facet::Button("Finish later", {.variant = facet::ButtonVariant::Plain})) close_link(s);
-    facet::ItemTooltip("The authenticator stays half linked. Reopen this flow from the Authenticator screen "
-                       "to enter the activation code.");
+    if (facet::Button(trl("Finish later"), {.variant = facet::ButtonVariant::Plain})) close_link(s);
+    facet::ItemTooltip("%s", tr("The authenticator stays half linked until you enter the activation code from the "
+                                "Authenticator screen."));
     ImGui::BeginDisabled(!s.acknowledged);
-    if (facet::Button("Continue to activation", {.variant = facet::ButtonVariant::Primary})) {
+    if (facet::Button(trl("Continue to activation"), {.variant = facet::ButtonVariant::Primary})) {
         s.bad_code = false;
         s.activation.fill(0);
         s.step = LinkStep::Activation;
@@ -399,14 +401,14 @@ void link_revocation(core::Account& a, LinkFlowState& s) {
 
 // Step 3: the activation code from the SMS or email.
 void link_activation(app::AppState& app, core::Account& a, LinkFlowState& s) {
-    wrapped("Steam sent an activation code by SMS or email. Enter it to finish linking.");
+    wrapped(tr("Steam sent an activation code by SMS or email. Enter it to finish linking."));
     gap(facet::T().spacing.md);
     ImGui::BeginDisabled(s.working);
-    if (facet::TextField("Activation code", s.activation.data(), s.activation.size(),
-                         {.placeholder = "From the SMS or email",
+    if (facet::TextField(trl("Activation code"), s.activation.data(), s.activation.size(),
+                         {.placeholder = tr("From the SMS or email"),
                           .selectAllOnFocus = true,
                           .width = 320.0F,
-                          .error = s.bad_code ? "Steam rejected that code. Enter the newest one it sent." : nullptr})) {
+                          .error = s.bad_code ? tr("Steam rejected that code. Enter the newest one it sent.") : nullptr})) {
         uppercase(s.activation.data());
     }
     const bool submitted = enter_pressed_on_field();
@@ -415,62 +417,61 @@ void link_activation(app::AppState& app, core::Account& a, LinkFlowState& s) {
 
     if (!s.error.empty()) {
         gap(facet::T().spacing.md);
-        error_block("Linking did not finish", s.error, s.error_details);
+        error_block(trl("Linking is not finished"), s.error, s.error_details);
         if (a.sda.has_value() && !a.sda->fully_enrolled) {
             gap(facet::T().spacing.sm);
-            wrapped("A half-linked authenticator is stored in the vault. Reopen this flow later to enter the "
-                    "activation code.",
+            wrapped(tr("A half-linked authenticator is stored in the vault. Reopen this flow later to enter the "
+                       "activation code."),
                     true);
         }
     }
 
-    begin_footer("##activation-footer");
-    if (s.working) {
-        working_line(s.working_text);
-    } else if (facet::Button("It already works", {.variant = facet::ButtonVariant::Plain})) {
-        start_verify(app, s);
-    }
+    gap(facet::T().spacing.lg);
     if (!s.working) {
-        facet::ItemTooltip("Activated this authenticator elsewhere already? Steam confirms it and the link is "
-                           "marked as finished, without an activation code.");
+        const ImVec2 line = ImGui::GetCursorScreenPos();
+        const bool verify = kit::fit_button(trl("It already works"), {.variant = facet::ButtonVariant::Plain});
+        facet::ItemTooltip("%s", tr("For an authenticator that was activated elsewhere: Steam confirms it, and linking "
+                                    "finishes without an activation code."));
+        ImGui::SetCursorScreenPos(line);
+        if (verify) start_verify(app, s);
     }
-    facet::StackSpacer();
-    if (facet::Button(s.error.empty() ? "Cancel" : "Close", {.variant = facet::ButtonVariant::Plain})) close_link(s);
+    begin_working_footer("##activation-footer", s.working, s.working_text);
+    if (facet::Button(s.error.empty() ? trl("Cancel") : trl("Close"), {.variant = facet::ButtonVariant::Plain})) close_link(s);
     ImGui::BeginDisabled(!has_code);
-    if (facet::Button("Finish linking", {.variant = facet::ButtonVariant::Primary, .loading = s.working}) ||
+    if (facet::Button(trl("Finish linking"), {.variant = facet::ButtonVariant::Primary, .loading = s.working}) ||
         (submitted && has_code && !s.working)) {
         start_finalize(app, s);
     }
     ImGui::EndDisabled();
-    facet::EndStack();
+    kit::end_action_line();
 }
 
 void link_done(LinkFlowState& s) {
-    (void)facet::InlineAlert("Authenticator linked", nullptr,
-                             "This app now generates the account's Steam Guard codes and can approve its "
-                             "trade and market confirmations.",
+    (void)facet::InlineAlert(trl("Authenticator linked"), nullptr,
+                             tr("This app now generates the account's Steam Guard codes and can approve its "
+                                "trade and market confirmations."),
                              {.tone = facet::Tone::Success});
     begin_footer("##done-footer");
     facet::StackSpacer();
-    if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) close_link(s);
+    if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) close_link(s);
     facet::EndStack();
 }
 
 // Check-with-Steam mode: one screen, no steps.
 void verify_body(LinkFlowState& s) {
     if (s.working) {
-        working_line(s.working_text);
+        facet::Spinner(tr_msg(s.working_text.empty() ? N_("Waiting for Steam") : s.working_text).c_str());
     } else if (!s.error.empty()) {
-        error_block("Steam did not confirm this authenticator", s.error, s.error_details);
+        error_block(trl("Steam did not confirm this authenticator"), s.error, s.error_details);
     } else if (s.step == LinkStep::Done) {
-        (void)facet::InlineAlert("Steam confirms this authenticator", nullptr,
-                                 "It is the authenticator Steam has on record for the account, and it is "
-                                 "marked as fully linked.",
+        (void)facet::InlineAlert(trl("Steam confirms this authenticator"), nullptr,
+                                 tr("It is the authenticator Steam has on record for the account, and it is "
+                                    "marked as fully linked."),
                                  {.tone = facet::Tone::Success});
     }
     begin_footer("##verify-footer");
     facet::StackSpacer();
-    if (facet::Button("Close", {.variant = s.working ? facet::ButtonVariant::Secondary : facet::ButtonVariant::Primary})) {
+    if (facet::Button(trl("Close"), {.variant = s.working ? facet::ButtonVariant::Secondary : facet::ButtonVariant::Primary})) {
         close_link(s);
     }
     facet::EndStack();
@@ -486,15 +487,15 @@ bool code_matches(const std::string& typed, const std::string& expected) {
 }
 
 void remove_done(RemoveFlowState& s) {
-    (void)facet::InlineAlert(s.scheme == 2 ? "Steam Guard removed" : "Switched to email codes", nullptr,
-                             s.scheme == 2 ? "The account has no Steam Guard now. Only its password protects it."
-                                           : "Steam Guard stays on. Sign-in codes now go to the account's email.",
+    (void)facet::InlineAlert(s.scheme == 2 ? trl("Steam Guard removed") : trl("Switched to email codes"), nullptr,
+                             s.scheme == 2 ? tr("The account has no Steam Guard now. Only its password protects it.")
+                                           : tr("Steam Guard stays on. Sign-in codes now go to the account's email."),
                              {.tone = facet::Tone::Success});
     gap(facet::T().spacing.sm);
-    wrapped("Trades and Community Market listings are on hold for 15 days.", true);
+    wrapped(tr("Trades and Community Market listings are on hold for 15 days."), true);
     begin_footer("##remove-done-footer");
     facet::StackSpacer();
-    if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) s.open = false;
+    if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) s.open = false;
     facet::EndStack();
 }
 
@@ -502,32 +503,33 @@ void remove_done(RemoveFlowState& s) {
 // gets the account back, then the check and the button, so nothing is confirmed unread.
 void remove_body(app::AppState& app, core::Account& a, RemoveFlowState& s) {
     const facet::Theme& t = facet::T();
-    (void)facet::InlineAlert("Trades are held for 15 days", nullptr,
-                             "After the authenticator is removed, Steam holds trades and Community Market "
-                             "listings of this account for 15 days.",
+    (void)facet::InlineAlert(trl("Trades are held for 15 days"), nullptr,
+                             tr("After the authenticator is removed, Steam holds trades and Community Market "
+                                "listings of this account for 15 days."),
                              {.tone = facet::Tone::Warning});
     gap(t.spacing.lg);
 
-    static const facet::ChoiceItem kSchemes[] = {
-        {.label = "Switch to email codes", .detail = "Steam Guard stays on; sign-in codes go to the account's email."},
-        {.label = "Turn Steam Guard off", .detail = "Only the password protects the account. Not recommended."},
+    const facet::ChoiceItem schemes[] = {
+        {.label = trl("Switch to email codes"),
+         .detail = tr("Steam Guard stays on; sign-in codes go to the account's email.")},
+        {.label = trl("Turn Steam Guard off"), .detail = tr("Only the password protects the account. Not recommended.")},
     };
     int scheme_index = s.scheme == 2 ? 1 : 0;
     ImGui::BeginDisabled(s.working);
-    if (facet::RadioGroup("After removal", &scheme_index, kSchemes)) s.scheme = scheme_index == 1 ? 2 : 1;
+    if (facet::RadioGroup(trl("After removal"), &scheme_index, schemes)) s.scheme = scheme_index == 1 ? 2 : 1;
     ImGui::EndDisabled();
     gap(t.spacing.lg);
 
     const bool has_rcode = !a.sda->revocation_code.empty();
     if (has_rcode) {
-        if (facet::CopyField("Revocation code", a.sda->revocation_code.c_str(),
-                             {.masked = true, .helpText = "Keep a copy: it cannot be regenerated."})) {
+        if (facet::CopyField(trl("Revocation code"), a.sda->revocation_code.c_str(),
+                             {.masked = true, .helpText = tr("Keep a copy: it cannot be regenerated.")})) {
             platform::clipboard::set_text(a.sda->revocation_code);
         }
     } else {
-        (void)facet::InlineAlert("No revocation code stored", nullptr,
-                                 "Steam refuses the removal without it. Add the code you saved when the "
-                                 "authenticator was linked, on the Authenticator screen.",
+        (void)facet::InlineAlert(trl("No revocation code stored"), nullptr,
+                                 tr("Steam refuses the removal without it. Add the code you saved when the "
+                                    "authenticator was linked, on the Authenticator screen."),
                                  {.tone = facet::Tone::Destructive});
     }
     gap(t.spacing.lg);
@@ -539,32 +541,31 @@ void remove_body(app::AppState& app, core::Account& a, RemoveFlowState& s) {
     const bool code_ok = code_matches(typed, expected);
     const char* code_error = nullptr;
     if (!expected.empty() && typed.size() >= expected.size() && !code_ok) {
-        code_error = "This is not the current code of this authenticator.";
+        code_error = tr("This is not the current code of this authenticator.");
     }
     ImGui::BeginDisabled(s.working || !has_rcode);
-    if (facet::TextField("Current code", s.code.data(), s.code.size(),
-                         {.placeholder = "5 characters",
+    if (facet::TextField(trl("Current code"), s.code.data(), s.code.size(),
+                         {.placeholder = tr("5 characters"),
                           .maxLength = 5,
                           .selectAllOnFocus = true,
                           .width = 320.0F,
                           .error = code_error,
-                          .helpText = expected.empty() ? "Waiting for the Steam time sync"
-                                                       : "Type the code shown on the Authenticator screen."})) {
+                          .helpText = expected.empty() ? tr("Waiting for the Steam time sync")
+                                                       : tr("Type the code shown on the Authenticator screen.")})) {
         uppercase(s.code.data());
     }
     ImGui::EndDisabled();
 
     if (!s.error.empty()) {
         gap(t.spacing.md);
-        error_block("Steam did not remove the authenticator", s.error, s.error_details);
+        error_block(trl("Steam did not remove the authenticator"), s.error, s.error_details);
     }
 
-    begin_footer("##remove-footer");
-    if (s.working) working_line("Asking Steam to remove the authenticator");
-    facet::StackSpacer();
-    if (facet::Button("Cancel", {.variant = facet::ButtonVariant::Plain})) s.open = false;
+    gap(t.spacing.lg);
+    begin_working_footer("##remove-footer", s.working, N_("Asking Steam to remove the authenticator"));
+    if (facet::Button(trl("Cancel"), {.variant = facet::ButtonVariant::Plain})) s.open = false;
     ImGui::BeginDisabled(!(code_ok && has_rcode));
-    if (facet::Button(s.scheme == 2 ? "Remove Steam Guard" : "Remove authenticator",
+    if (facet::Button(s.scheme == 2 ? trl("Remove Steam Guard") : trl("Remove authenticator"),
                       {.variant = facet::ButtonVariant::Destructive, .loading = s.working})) {
         s.error.clear();
         s.error_details.clear();
@@ -572,7 +573,7 @@ void remove_body(app::AppState& app, core::Account& a, RemoveFlowState& s) {
         dispatch_remove(app, s);
     }
     ImGui::EndDisabled();
-    facet::EndStack();
+    kit::end_action_line();
 }
 
 void account_line(app::AppState& app, const core::Account& a) {
@@ -584,7 +585,7 @@ void missing_account(bool* open, const char* message) {
     (void)facet::InlineAlert("##missing", nullptr, message, {.tone = facet::Tone::Destructive});
     begin_footer("##missing-footer");
     facet::StackSpacer();
-    if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) *open = false;
+    if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) *open = false;
     facet::EndStack();
 }
 
@@ -680,18 +681,33 @@ void close_dialogs_not_for(const std::string& selected_id) {
 void draw_link_dialog(app::AppState& app) {
     LinkFlowState& s = dialogs().link;
     const bool verify = s.mode == LinkFlowState::Mode::Verify;
-    const char* title = verify ? "Check with Steam###authenticator-link" : "Link authenticator###authenticator-link";
+    const char* title =
+        verify ? trl("Check with Steam###authenticator-link") : trl("Link authenticator###authenticator-link");
     const bool was_open = s.open;
-    if (facet::BeginModal(title, &s.open, {.dismissible = !s.working, .closeButton = !s.working, .width = kDialogWidth})) {
+    const char* const steps[] = {trl("Request"), trl("Revocation code"), trl("Activation code"), trl("Done")};
+    float width = kDialogWidth;
+    if (!verify) {
+        // The steps share the width evenly, and the longest label sets how much one needs. The
+        // headline style is semibold like the current step.
+        float widest = 0.0F;
+        for (const char* step : steps) {
+            const std::string_view label(step);
+            const char* end = step + std::min(label.find("##"), label.size());
+            widest = std::max(widest, facet::MeasureText(facet::TextStyle::Headline, step, end).x / facet::Scale());
+        }
+        const facet::Theme& t = facet::T();
+        width = std::clamp(4.0F * (widest + t.spacing.md) + 2.0F * t.spacing.xl, kDialogWidth, 640.0F);
+    }
+    if (facet::BeginModal(title, &s.open, {.dismissible = !s.working, .closeButton = !s.working, .width = width})) {
         auto* a = app.find_account(s.account_id);
         if (a == nullptr) {
-            missing_account(&s.open, kAccountGone);
+            missing_account(&s.open, tr(kAccountGone));
         } else {
             account_line(app, *a);
             if (verify) {
                 verify_body(s);
             } else {
-                facet::StepIndicator("##link-steps", static_cast<int>(s.step), kLinkSteps);
+                facet::StepIndicator("##link-steps", static_cast<int>(s.step), steps);
                 gap(facet::T().spacing.lg);
                 switch (s.step) {
                     case LinkStep::Intro: link_intro(app, s); break;
@@ -713,17 +729,17 @@ void draw_link_dialog(app::AppState& app) {
 void draw_remove_dialog(app::AppState& app) {
     RemoveFlowState& s = dialogs().remove;
     const bool was_open = s.open;
-    if (facet::BeginModal("Remove authenticator###authenticator-remove", &s.open,
+    if (facet::BeginModal(trl("Remove authenticator###authenticator-remove"), &s.open,
                           {.dismissible = !s.working, .closeButton = !s.working, .width = kDialogWidth})) {
         auto* a = app.find_account(s.account_id);
         if (a == nullptr) {
-            missing_account(&s.open, kAccountGone);
+            missing_account(&s.open, tr(kAccountGone));
         } else if (s.done) {
             account_line(app, *a);
             remove_done(s);
         } else if (!a->sda.has_value()) {
             account_line(app, *a);
-            missing_account(&s.open, "This account has no authenticator.");
+            missing_account(&s.open, tr(kNoAuthenticator));
         } else {
             account_line(app, *a);
             remove_body(app, *a, s);

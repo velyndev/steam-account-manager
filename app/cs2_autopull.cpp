@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "core/cs2_gc/cs2_gc_client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_login/session.hpp"
 #include "platform/registry.hpp"
@@ -553,9 +554,8 @@ void AppState::tick_gc_validate() {
                    nfa_dead_notified.insert(a->id).second) {
             ui::widgets::ToastItem t;
             t.id = "nfa-revoked-" + a->id;
-            t.message = "NFA token revoked - " +
-                        (a->web.persona_name.empty() ? a->login : a->web.persona_name) +
-                        " (re-import a token)";
+            t.message = en("The NFA token of {account} no longer works. Import a new one.",
+                           a->web.persona_name.empty() ? a->login : a->web.persona_name);
             t.account_id = a->id;
             t.is_warning = true;
             t.expires_at_unix = now_unix() + settings.notifications.toast_duration_seconds;
@@ -585,7 +585,7 @@ void AppState::refresh_gc_all(bool announce) {
     if (announce && !gc_autopull.active && !gc_validate.active) {
         ui::widgets::ToastItem t;
         t.id = "refresh-gc-uptodate";
-        t.message = "GC data is up to date for all accounts";
+        t.message = en("CS2 data is up to date for all accounts");
         t.is_warning = true;
         t.expires_at_unix = now_unix() + settings.notifications.toast_duration_seconds;
         toasts.push(std::move(t));

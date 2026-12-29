@@ -1,7 +1,7 @@
 #include "ui/screens/confirmations/view.hpp"
 
 #include <algorithm>
-#include <cstdio>
+#include <cmath>
 #include <ctime>
 #include <functional>
 #include <mutex>
@@ -26,13 +26,16 @@
 #include <facet/widgets/overlays.h>
 #include <facet/widgets/selection.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/util.hpp"
 #include "ui/widgets/avatar_cache.hpp"
@@ -88,16 +91,43 @@ bool risky(sda::ConfirmationType type) {
     return type == sda::ConfirmationType::AccountRecovery || type == sda::ConfirmationType::PhoneNumberChange;
 }
 
-const char* type_title(sda::ConfirmationType type, bool short_form) {
+const char* type_name(sda::ConfirmationType type, bool short_form) {
     switch (type) {
-        case sda::ConfirmationType::Trade: return "Trade";
-        case sda::ConfirmationType::MarketListing: return short_form ? "Listing" : "Market listing";
-        case sda::ConfirmationType::PhoneNumberChange: return short_form ? "Phone" : "Phone number change";
-        case sda::ConfirmationType::AccountRecovery: return short_form ? "Recovery" : "Account recovery";
-        case sda::ConfirmationType::FeatureOptOut: return short_form ? "Opt-out" : "Feature opt-out";
+        case sda::ConfirmationType::Trade: return N_("Trade");
+        case sda::ConfirmationType::MarketListing: return short_form ? N_("Listing") : N_("Market listing");
+        case sda::ConfirmationType::PhoneNumberChange: return short_form ? N_("Phone") : N_("Phone number change");
+        case sda::ConfirmationType::AccountRecovery: return short_form ? N_("Recovery") : N_("Account recovery");
+        case sda::ConfirmationType::FeatureOptOut: return short_form ? N_("Opt-out") : N_("Feature opt-out");
         case sda::ConfirmationType::Unknown:
-        default: return "Other";
+        default: return N_("Other");
     }
+}
+
+const char* type_title(sda::ConfirmationType type, bool short_form) {
+    return tr(type_name(type, short_form));
+}
+
+std::string breakdown(std::span<const sda::ConfirmationType> types) {
+    using Type = sda::ConfirmationType;
+    const auto count = [&](Type type) { return static_cast<std::int64_t>(std::count(types.begin(), types.end(), type)); };
+    std::vector<std::string> parts;
+    if (const auto n = count(Type::Trade)) parts.push_back(trn("{n} trade", "{n} trades", n));
+    if (const auto n = count(Type::MarketListing)) parts.push_back(trn("{n} market listing", "{n} market listings", n));
+    if (const auto n = count(Type::PhoneNumberChange)) {
+        parts.push_back(trn("{n} phone number change", "{n} phone number changes", n));
+    }
+    if (const auto n = count(Type::AccountRecovery)) {
+        parts.push_back(trn("{n} account recovery", "{n} account recoveries", n));
+    }
+    if (const auto n = count(Type::FeatureOptOut)) parts.push_back(trn("{n} feature opt-out", "{n} feature opt-outs", n));
+    if (const auto n = count(Type::Unknown)) parts.push_back(trn("{n} other confirmation", "{n} other confirmations", n));
+    std::string out;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        if (i == 0) out = parts[i];
+        else if (i + 1 == parts.size()) out = trf("{list} and {last}", out, parts[i]);
+        else out = trf("{list}, {next}", out, parts[i]);
+    }
+    return out;
 }
 
 // Icons name the kind at a glance in a column of mixed rows: the app's trade glyph for trades,
@@ -123,13 +153,10 @@ ImGuiID row_key(const std::string& account_id, const std::string& conf_id) {
 std::string age_text(std::int64_t unix_seconds, std::int64_t now) {
     if (unix_seconds <= 0) return {};
     const std::int64_t d = now - unix_seconds;
-    if (d < 60) return "Just now";
-    if (d < 3600) return kit::format_count(d / 60) + " min ago";
-    if (d < 86400) return kit::format_count(d / 3600) + " h ago";
-    if (d < 86400 * 30) {
-        const std::int64_t days = d / 86400;
-        return kit::format_count(days) + (days == 1 ? " day ago" : " days ago");
-    }
+    if (d < 60) return tr("Just now");
+    if (d < 3600) return trn("{n} min ago", "{n} min ago", d / 60);
+    if (d < 86400) return trn("{n} h ago", "{n} h ago", d / 3600);
+    if (d < 86400 * 30) return trn("{n} day ago", "{n} days ago", d / 86400);
     return format_date(unix_seconds);
 }
 
@@ -147,8 +174,14 @@ std::string account_name(const app::AppState& state, const std::string& account_
     for (const core::Account& a : state.vault.accounts) {
         if (a.id == account_id) return kit::display_name(state, a);
     }
-    if (state.settings.privacy_mode || fallback_login.empty()) return kit::kHiddenLogin;
+    if (state.settings.privacy_mode || fallback_login.empty()) return tr(kit::kHiddenLogin);
     return fallback_login;
+}
+
+float column_units(float at_least, facet::TextStyle style, float extra, std::initializer_list<const char*> texts) {
+    float widest = 0.0F;
+    for (const char* text : texts) widest = std::max(widest, facet::MeasureText(style, text).x / facet::Scale());
+    return std::max(at_least, std::ceil(widest + extra));
 }
 
 namespace {
@@ -165,9 +198,9 @@ enum class Fix { None, LinkMafile, SignIn, Retry };
 struct Problem {
     const core::Account* account = nullptr;
     facet::Tone tone = facet::Tone::Destructive;
-    const char* title = "";
+    const char* title = "";  // a widget label
     std::string detail;  // what happened and what to do, in plain words
-    std::string raw;     // the worker's own text, for the tooltip; empty for none
+    std::string raw;     // the worker's own English text, for the tooltip; empty for none
     Fix fix = Fix::None;
     bool refreshing = false;
 };
@@ -195,41 +228,42 @@ std::optional<Problem> problem_of(const app::AppState& state, const core::Accoun
     p.raw = error;
     if (!error.empty() && needs_mafile_data(a)) {
         p.tone = facet::Tone::Warning;
-        p.title = "Needs maFile data";
-        p.detail = "The authenticator is missing the secrets confirmations need. Link this account's maFile.";
+        p.title = trl("Needs maFile data");
+        p.detail = tr("The authenticator is missing the secrets confirmations need. Link this account's maFile.");
         p.fix = Fix::LinkMafile;
         return p;
     }
     if (paused) {
         p.tone = facet::Tone::Warning;
-        p.title = "Paused";
-        p.detail = "Its sign-in failed " + kit::format_count(state.settings.confirmations.permanent_failure_threshold) +
-                   " times in a row, so Refresh all accounts skips it. Try it once by hand.";
+        p.title = trl("Paused");
+        p.detail = trn("Its sign-in failed {n} time in a row, so Refresh all accounts skips it. Try it once by hand.",
+                       "Its sign-in failed {n} times in a row, so Refresh all accounts skips it. Try it once by hand.",
+                       state.settings.confirmations.permanent_failure_threshold);
         p.fix = Fix::Retry;
         return p;
     }
     if (error.empty()) return std::nullopt;
     if (contains(error, "no stored password")) {
-        p.title = "Signed out";
-        p.detail = "The session ended and no password is stored, so the app cannot sign in again on its own. "
-                   "Sign in again.";
+        p.title = trl("Signed out");
+        p.detail = tr("The session ended and no password is stored, so the app cannot sign in again on its own. "
+                      "Sign in again.");
         p.fix = Fix::SignIn;
-    } else if (error.rfind("auto-relogin failed", 0) == 0) {
-        p.title = "Sign-in failed";
-        p.detail = "The app could not sign in again on its own. Sign in again with the full login.";
+    } else if (error.rfind("auto-relogin failed", 0) == 0) {  // i18n: not shown
+        p.title = trl("Sign-in failed");
+        p.detail = tr("The app could not sign in again on its own. Sign in again with the password.");
         p.fix = Fix::SignIn;
     } else if (contains(error, "rate-limited") || contains(error, "429")) {
         p.tone = facet::Tone::Warning;
-        p.title = "Steam asked to wait";
-        p.detail = "Steam is limiting requests from this PC for a moment. Wait a minute, then try again.";
+        p.title = trl("Steam asked to wait");
+        p.detail = tr("Steam is limiting requests from this PC for a moment. Wait a minute, then try again.");
         p.fix = Fix::Retry;
     } else if (error.rfind("maFile", 0) == 0) {
-        p.title = "maFile not linked";
-        p.detail = "The chosen file could not be used for this account. Pick this account's own maFile.";
+        p.title = trl("maFile not linked");
+        p.detail = tr("The chosen file could not be used for this account. Pick this account's own maFile.");
         p.fix = Fix::LinkMafile;
     } else {
-        p.title = "Could not load";
-        p.detail = "Steam did not send this account's confirmations. Try again in a moment.";
+        p.title = trl("Could not load");
+        p.detail = tr("Steam did not send this account's confirmations. Try again in a moment.");
         p.fix = Fix::Retry;
     }
     return p;
@@ -261,10 +295,6 @@ Snapshot take_snapshot(const app::AppState& state) {
         for (const auto& c : pl->items) s.rows.push_back({&a, c, row_key(a.id, c.id), name});
     }
     return s;
-}
-
-std::string plural(int n, const char* one, const char* many) {
-    return kit::format_count(n) + " " + (n == 1 ? one : many);
 }
 
 void gap(float units) {
@@ -309,7 +339,7 @@ float rest_height_units() {
 // --- Header -----------------------------------------------------------------------------------
 
 void refresh_button(app::AppState& state, const ViewState& v, const Snapshot& snap) {
-    char label[64];
+    std::string label;
     bool disabled = false;
     bool loading = false;
     std::string tip;
@@ -318,14 +348,14 @@ void refresh_button(app::AppState& state, const ViewState& v, const Snapshot& sn
         loading = std::find(snap.refreshing.begin(), snap.refreshing.end(), only) != snap.refreshing.end();
         const auto cd = refresh_cooldown_remaining(state, only->id);
         if (cd > 0) {
-            std::snprintf(label, sizeof(label), "Refresh in %lld s###refresh", static_cast<long long>(cd));
+            label = trn("Refresh in {n} s", "Refresh in {n} s", cd) + "###refresh";
             disabled = true;
-            tip = "Each account can be checked again a few seconds after its last check.";
+            tip = tr("Each account can be checked again a few seconds after its last check.");
         } else {
-            std::snprintf(label, sizeof(label), "Refresh this account###refresh");
+            label = trl("Refresh this account###refresh");
         }
         ImGui::BeginDisabled(disabled);
-        if (facet::Button(label, {.icon = facet::Icon("refresh"), .loading = loading})) {
+        if (facet::Button(label.c_str(), {.icon = facet::Icon("refresh"), .loading = loading})) {
             submit_account_refresh(state, *only);
         }
         ImGui::EndDisabled();
@@ -347,22 +377,22 @@ void refresh_button(app::AppState& state, const ViewState& v, const Snapshot& sn
             }
         }
         if (eligible > 0 && ready == 0) {
-            std::snprintf(label, sizeof(label), "Refresh in %lld s###refresh", static_cast<long long>(soonest));
+            label = trn("Refresh in {n} s", "Refresh in {n} s", soonest) + "###refresh";
             disabled = true;
-            tip = "Every account was checked moments ago. Each one can be checked again after its cooldown.";
+            tip = tr("Every account was checked moments ago. Each one can be checked again after its cooldown.");
         } else {
-            std::snprintf(label, sizeof(label), "Refresh all accounts###refresh");
+            label = trl("Refresh all accounts###refresh");
             if (eligible == 0) {
                 disabled = true;
-                tip = "Every account is paused after repeated sign-in failures. Try them one by one under Needs "
-                      "attention.";
+                tip = tr("Every account is paused after repeated sign-in failures. Try them one by one under Needs "
+                         "attention.");
             } else if (ready < eligible) {
-                tip = plural(eligible - ready, "account was", "accounts were") +
-                      " checked moments ago and will be skipped.";
+                tip = trn("{n} account was checked moments ago and will be skipped.",
+                          "{n} accounts were checked moments ago and will be skipped.", eligible - ready);
             }
         }
         ImGui::BeginDisabled(disabled);
-        if (facet::Button(label, {.icon = facet::Icon("refresh"), .loading = loading})) refresh_all(state);
+        if (facet::Button(label.c_str(), {.icon = facet::Icon("refresh"), .loading = loading})) refresh_all(state);
         ImGui::EndDisabled();
     }
     if (!tip.empty()) facet::ItemTooltip("%s", tip.c_str());
@@ -375,28 +405,30 @@ void draw_header(app::AppState& state, ViewState& v, const Snapshot& snap) {
     if (!snap.rows.empty()) {
         std::unordered_set<const core::Account*> accounts;
         for (const Row& r : snap.rows) accounts.insert(r.account);
-        context = kit::format_count(static_cast<std::int64_t>(snap.rows.size())) + " waiting on " +
-                  plural(static_cast<int>(accounts.size()), "account", "accounts");
+        context = trn("{n} waiting on {accounts}", "{n} waiting on {accounts}",
+                      static_cast<std::int64_t>(snap.rows.size()),
+                      trn("{n} account", "{n} accounts", static_cast<std::int64_t>(accounts.size())));
     } else if (snap.last_check > 0 && snap.refreshing.empty()) {
-        const std::string age = age_text(snap.last_check, now_seconds());
-        context = "Last checked " + (age == "Just now" ? std::string("just now") : age);
+        const std::int64_t now = now_seconds();
+        context = now - snap.last_check < 60 ? std::string(tr("Last checked just now"))
+                                             : trf("Last checked {age}", age_text(snap.last_check, now));
     }
     if (!snap.refreshing.empty()) {
-        if (!context.empty()) context += ". ";
-        context += "Checking " + (snap.refreshing.size() == 1
-                                      ? kit::display_name(state, *snap.refreshing.front())
-                                      : plural(static_cast<int>(snap.refreshing.size()), "account", "accounts"));
+        if (!context.empty()) context += " \xC2\xB7 ";
+        context += snap.refreshing.size() == 1
+                       ? trf("Checking {account}", kit::display_name(state, *snap.refreshing.front()))
+                       : trn("Checking {n} account", "Checking {n} accounts",
+                             static_cast<std::int64_t>(snap.refreshing.size()));
     }
 
-    kit::PageHeaderScope header("Confirmations", {.context = context.empty() ? nullptr : context.c_str()});
+    kit::PageHeaderScope header(tr("Confirmations"), {.context = context.empty() ? nullptr : context.c_str()});
     refresh_button(state, v, snap);
-    if (facet::Button("History", {.icon = facet::Icon("clock")})) v.history_open = true;
-    facet::ItemTooltip("Every approval and denial, including automatic ones");
+    if (facet::Button(trl("History"), {.icon = facet::Icon("clock")})) v.history_open = true;
     const bool scanning = g_scan_in_progress.load();
-    if (facet::Button("Scan folder for maFiles", {.icon = facet::Icon("folder"), .loading = scanning})) {
+    if (facet::Button(trl("Scan folder for maFiles"), {.icon = facet::Icon("folder"), .loading = scanning})) {
         scan_folder_for_mafiles(state);
     }
-    facet::ItemTooltip("Links maFiles from a folder to accounts that are missing their authenticator secrets");
+    facet::ItemTooltip("%s", tr("Links maFiles to the accounts that are missing their authenticator secrets"));
 }
 
 // --- Filter row and bulk row ------------------------------------------------------------------
@@ -406,7 +438,7 @@ void select_all_checkbox(ViewState& v, const std::vector<Row>& shown, int n_sele
                             : n_selected == static_cast<int>(shown.size()) ? facet::CheckState::On
                                                                              : facet::CheckState::Mixed;
     ImGui::BeginDisabled(shown.empty());
-    if (facet::Checkbox("Select all", &all)) {
+    if (facet::Checkbox(trl("Select all"), &all)) {
         if (all == facet::CheckState::On) {
             for (const Row& r : shown) v.selection.SetItemSelected(r.key, true);
         } else {
@@ -414,10 +446,16 @@ void select_all_checkbox(ViewState& v, const std::vector<Row>& shown, int n_sele
         }
     }
     ImGui::EndDisabled();
-    facet::ItemTooltip("Select rows with their checkboxes, Ctrl or Shift, or Ctrl+A in the table");
+    facet::ItemTooltip("%s", tr("Ctrl, Shift and Ctrl+A select rows in the table too"));
 }
 
 // The narrow layout's way to the overview: a button that says what needs a look.
+std::string overview_label(const Snapshot& snap) {
+    return (snap.problems.empty()
+                ? std::string(tr("Auto-approve is on"))
+                : trn("{n} needs attention", "{n} need attention", static_cast<std::int64_t>(snap.problems.size()))) +
+           "###overview";
+}
 void overview_button(app::AppState& state, ViewState& v, const Snapshot& snap, float width_units);
 
 // Why one row: the filters narrow the table right under them, and selecting acts on what they
@@ -431,12 +469,12 @@ void draw_filter_bar(app::AppState& state, ViewState& v, const Snapshot& snap, c
     if (state.settings.confirmations.show_account_search) {
         kit::account_picker("##account", state, &v.account_filter,
                             {.filter = &kit::has_authenticator,
-                             .placeholder = "All accounts",
-                             .empty_text = "No account has an authenticator",
+                             .placeholder = tr("All accounts"),
+                             .empty_text = tr("No account has an authenticator"),
                              .width = 200.0F});
         if (!v.account_filter.empty()) {
             ImGui::SameLine(0.0F, facet::Px(t.spacing.xs));
-            if (facet::IconButton("Show all accounts", facet::Icon("close"))) v.account_filter.clear();
+            if (facet::IconButton(trl("Show all accounts"), facet::Icon("close"))) v.account_filter.clear();
         }
         ImGui::SameLine(0.0F, facet::Px(t.spacing.md));
     }
@@ -444,7 +482,7 @@ void draw_filter_bar(app::AppState& state, ViewState& v, const Snapshot& snap, c
     // Chips with nothing behind them are left out; a chip still selected stays so it can be undone.
     int counts[kKindCount] = {};
     for (const Row& r : account_rows) ++counts[static_cast<int>(kind_of(r.conf.type))];
-    static const char* const kNames[kKindCount] = {"Trades", "Market listings", "Account changes", "Other"};
+    const char* const names[kKindCount] = {trl("Trades"), trl("Market listings"), trl("Account changes"), trl("Other")};
     std::string details[kKindCount];
     facet::ChoiceItem items[kKindCount];
     bool* flags[kKindCount] = {};
@@ -453,14 +491,17 @@ void draw_filter_bar(app::AppState& state, ViewState& v, const Snapshot& snap, c
     for (int i = 0; i < kKindCount; ++i) {
         if (counts[i] == 0 && !v.kinds[i]) continue;
         details[i] = kit::format_count(counts[i]);
-        items[n_items] = {.label = kNames[i], .detail = details[i].c_str()};
+        items[n_items] = {.label = names[i], .detail = details[i].c_str()};
         flags[n_items] = &v.kinds[i];
         shown_flags[n_items] = v.kinds[i];
         ++n_items;
     }
 
     const bool problems = !snap.problems.empty() || auto_approve_on(state);
-    const float button_w = (!wide && problems) ? 176.0F : 0.0F;
+    const float button_w =
+        (!wide && problems)
+            ? std::max(176.0F, kit::fit_width(overview_label(snap).c_str(), facet::ControlSize::Inherit, true))
+            : 0.0F;
     const float used_w = (ImGui::GetCursorPosX() - start_x) / facet::Scale();
     const float chips_w = row_w - used_w - button_w - (button_w > 0.0F ? t.spacing.sm : 0.0F);
     if (n_items > 0 && chips_w > 0.0F) {
@@ -483,13 +524,13 @@ void draw_bulk_row(app::AppState& state, ViewState& v, const std::vector<const R
     facet::BeginStack("##bulk", {.orientation = facet::Orientation::Horizontal,
                                  .align = facet::LayoutAlign::Center,
                                  .width = facet::AvailableWidthUnits()});
-    const std::string clear = "Clear selection (" + kit::format_count(n) + ")###clear-selection";
+    const std::string clear = trf("Clear selection ({count})", kit::format_count(n)) + "###clear-selection";
     if (facet::Button(clear.c_str(), {.variant = facet::ButtonVariant::Plain, .icon = facet::Icon("close")})) {
         v.selection.Clear();
     }
     facet::StackSpacer();
-    const std::string deny = "Deny selected (" + kit::format_count(n) + ")###deny-selected";
-    const std::string approve = "Approve selected (" + kit::format_count(n) + ")###approve-selected";
+    const std::string deny = trf("Deny selected ({count})", kit::format_count(n)) + "###deny-selected";
+    const std::string approve = trf("Approve selected ({count})", kit::format_count(n)) + "###approve-selected";
     if (kit::quiet_destructive_button(deny.c_str(), facet::Icon("close"))) ask_decision(state, picks_of(selected), false);
     if (facet::Button(approve.c_str(), {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("check")})) {
         ask_decision(state, picks_of(selected), true);
@@ -498,15 +539,6 @@ void draw_bulk_row(app::AppState& state, ViewState& v, const std::vector<const R
 }
 
 // --- The table --------------------------------------------------------------------------------
-
-const facet::DataTableColumn kColumns[] = {
-    {.label = "Account", .width = 176.0F},
-    {.label = "Details"},
-    {.label = "Created",
-     .width = 80.0F,
-     .flags = ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending},
-    {.label = "##actions", .width = 124.0F, .flags = ImGuiTableColumnFlags_NoSort},
-};
 
 float table_row_units() {
     const facet::Theme& t = facet::T();
@@ -525,7 +557,23 @@ void draw_table(app::AppState& state, ViewState& v, std::vector<Row>& shown, fac
         return (*rows)[static_cast<std::size_t>(index)].key;
     };
     const std::int64_t now = now_seconds();
-    if (facet::BeginDataTable("##pending", kColumns, static_cast<int>(shown.size()), &v.selection,
+    const facet::Theme& t = facet::T();
+    const float sort_arrow = t.spacing.lg;
+    const float age_w = column_units(80.0F, facet::TextStyle::Body, 0.0F,
+                                     {trn("{n} min ago", "{n} min ago", 59).c_str(),
+                                      trn("{n} day ago", "{n} days ago", 29).c_str(), tr("Just now")});
+    const float actions_w = kit::fit_width(trl("Approve"), facet::ControlSize::Small, true) + t.spacing.lg +
+                            t.metrics.controlHeightSmall;
+    const facet::DataTableColumn columns[] = {
+        {.label = trl("Account"), .width = 176.0F},
+        {.label = trl("Details")},
+        {.label = trl("Created"),
+         .width = column_units(age_w, facet::TextStyle::Body, sort_arrow, {tr("Created")}),
+         .flags = ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending},
+        {.label = "##actions", .width = std::max(124.0F, actions_w), .flags = ImGuiTableColumnFlags_NoSort},
+    };
+    kit::refit_columns("##pending", columns);
+    if (facet::BeginDataTable("##pending", columns, static_cast<int>(shown.size()), &v.selection,
                               {.sortable = true, .rowHeight = table_row_units(), .state = data_state,
                                .width = width_units, .height = height_units})) {
         if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsDirty) {
@@ -548,7 +596,6 @@ void draw_table(app::AppState& state, ViewState& v, std::vector<Row>& shown, fac
                     kit::RowCell cell;
                     bool picked = v.selection.Contains(r.key);
                     if (facet::Checkbox("##pick", &picked)) v.selection.SetItemSelected(r.key, picked);
-                    facet::ItemTooltip("Select");
                     cell.next();
                     kit::account_row(state, *r.account);
                 }
@@ -575,7 +622,7 @@ void draw_table(app::AppState& state, ViewState& v, std::vector<Row>& shown, fac
                 ImGui::TableNextColumn();
                 {
                     kit::RowCell cell({.gap = facet::Gap::Loose});
-                    if (facet::Button("Approve", {.icon = facet::Icon("check"), .size = facet::ControlSize::Small})) {
+                    if (facet::Button(trl("Approve"), {.icon = facet::Icon("check"), .size = facet::ControlSize::Small})) {
                         if (risky(r.conf.type)) {
                             ask_decision(state, {{r.account->id, r.conf}}, true);
                         } else {
@@ -583,7 +630,7 @@ void draw_table(app::AppState& state, ViewState& v, std::vector<Row>& shown, fac
                         }
                     }
                     cell.next();
-                    if (facet::IconButton("Deny", facet::Icon("close"),
+                    if (facet::IconButton(trl("Deny"), facet::Icon("close"),
                                           {.variant = facet::ButtonVariant::Secondary,
                                            .size = facet::ControlSize::Small})) {
                         ask_decision(state, {{r.account->id, r.conf}}, false);
@@ -603,26 +650,22 @@ void fix_button(app::AppState& state, const Problem& p) {
     const core::Account& a = *p.account;
     switch (p.fix) {
         case Fix::LinkMafile:
-            if (facet::Button("Link maFile", {.size = facet::ControlSize::Small, .loading = p.refreshing})) {
+            if (facet::Button(trl("Link maFile"), {.size = facet::ControlSize::Small, .loading = p.refreshing})) {
                 link_mafile_for_account(state, a);
             }
             break;
         case Fix::SignIn:
-            if (facet::Button("Sign in again", {.size = facet::ControlSize::Small})) {
+            if (facet::Button(trl("Sign in again"), {.size = facet::ControlSize::Small})) {
                 kit::go_to(state, app::Screen::AddAccount);
             }
-            facet::ItemTooltip("Opens Add account, where the full login stores a new session");
+            facet::ItemTooltip("%s", tr("Opens Add account, where signing in with the password stores a new session"));
             break;
         case Fix::Retry: {
             const auto cd = refresh_cooldown_remaining(state, a.id);
-            char label[48];
-            if (cd > 0) {
-                std::snprintf(label, sizeof(label), "Try again in %lld s###retry", static_cast<long long>(cd));
-            } else {
-                std::snprintf(label, sizeof(label), "Try again###retry");
-            }
+            const std::string label = cd > 0 ? trn("Try again in {n} s", "Try again in {n} s", cd) + "###retry"
+                                             : std::string(trl("Try again###retry"));
             ImGui::BeginDisabled(cd > 0);
-            if (facet::Button(label, {.size = facet::ControlSize::Small, .loading = p.refreshing})) {
+            if (facet::Button(label.c_str(), {.size = facet::ControlSize::Small, .loading = p.refreshing})) {
                 submit_account_refresh(state, a);
             }
             ImGui::EndDisabled();
@@ -637,15 +680,15 @@ void fix_button(app::AppState& state, const Problem& p) {
 void draw_overview(app::AppState& state, ViewState& v, const Snapshot& snap, bool with_hint) {
     const facet::Theme& t = facet::T();
     if (with_hint) {
-        facet::StyledText("Select a confirmation to see what it is, or tick several to approve or deny them "
-                          "together.",
+        facet::StyledText(tr("Select a confirmation to see what it is, or tick several to approve or deny them "
+                             "together."),
                           {.secondary = true, .wrap = true});
     }
     if (!snap.problems.empty()) {
         if (with_hint) gap(t.spacing.lg);
-        const std::string count =
-            plural(static_cast<int>(snap.problems.size()), "account needs attention", "accounts need attention");
-        (void)facet::SectionHeader("Needs attention", {.description = count.c_str(), .divider = true});
+        const std::string count = trn("{n} account needs attention", "{n} accounts need attention",
+                                      static_cast<std::int64_t>(snap.problems.size()));
+        (void)facet::SectionHeader(trl("Needs attention"), {.description = count.c_str(), .divider = true});
         for (std::size_t i = 0; i < snap.problems.size(); ++i) {
             const Problem& p = snap.problems[i];
             ImGui::PushID(p.account->id.c_str());
@@ -658,7 +701,7 @@ void draw_overview(app::AppState& state, ViewState& v, const Snapshot& snap, boo
                              {.layout = kit::AccountRowOptions::Layout::OneLine, .show_login = false});
             facet::StatusPill(p.title, {.tone = p.tone, .size = facet::ControlSize::Small});
             facet::StyledText(p.detail.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
-            if (!p.raw.empty()) facet::ItemTooltip("Details: %s", p.raw.c_str());
+            if (!p.raw.empty()) facet::ItemTooltip("%s", trf("Details: {error}", tr_msg(p.raw)).c_str());
             fix_button(state, p);
             ImGui::PopID();
         }
@@ -666,32 +709,25 @@ void draw_overview(app::AppState& state, ViewState& v, const Snapshot& snap, boo
     if (auto_approve_on(state)) {
         const auto& c = state.settings.confirmations;
         gap(t.spacing.lg);
-        (void)facet::SectionHeader("Auto-approve is on", {.divider = true});
+        (void)facet::SectionHeader(trl("Auto-approve is on"), {.divider = true});
         const char* message = c.auto_approve_market && c.auto_approve_phone_change
-                                  ? "Market listings and phone number changes are approved automatically as soon as "
-                                    "they are found. Each one is recorded in history."
+                                  ? tr("Market listings and phone number changes are approved automatically as soon as "
+                                       "they are found. Each one is recorded in history.")
                               : c.auto_approve_market
-                                  ? "Market listings are approved automatically as soon as they are found. Each one "
-                                    "is recorded in history."
-                                  : "Phone number changes are approved automatically as soon as they are found. Each "
-                                    "one is recorded in history.";
+                                  ? tr("Market listings are approved automatically as soon as they are found. Each one "
+                                       "is recorded in history.")
+                                  : tr("Phone number changes are approved automatically as soon as they are found. Each "
+                                       "one is recorded in history.");
         facet::StyledText(message, {.wrap = true});
         gap(t.spacing.sm);
-        if (facet::Link("Change in settings")) kit::open_settings(state, SettingsCategory::SteamGuard);
+        if (facet::Link(trl("Change in settings"))) kit::open_settings(state, SettingsCategory::SteamGuard);
         ImGui::SameLine(0.0F, facet::Px(t.spacing.lg));
-        if (facet::Link("Show history")) v.history_open = true;
+        if (facet::Link(trl("Show history"))) v.history_open = true;
     }
 }
 
 void overview_button(app::AppState& state, ViewState& v, const Snapshot& snap, float width_units) {
-    std::string label;
-    if (!snap.problems.empty()) {
-        label = plural(static_cast<int>(snap.problems.size()), "needs attention", "need attention");
-    } else {
-        label = "Auto-approve is on";
-    }
-    label += "###overview";
-    if (facet::Button(label.c_str(), {.icon = facet::Icon("warning"), .width = width_units})) {
+    if (facet::Button(overview_label(snap).c_str(), {.icon = facet::Icon("warning"), .width = width_units})) {
         v.overview_open = !v.overview_open;
     }
     if (facet::BeginPopover("##overview-popover", &v.overview_open,
@@ -707,43 +743,31 @@ void draw_selection(app::AppState& state, ViewState& v, const std::vector<const 
     const facet::Theme& t = facet::T();
     const int n = static_cast<int>(selected.size());
     std::unordered_set<const core::Account*> accounts;
-    int counts[kKindCount] = {};
-    int risky_n = 0;
+    std::vector<sda::ConfirmationType> types;
     for (const Row* r : selected) {
         accounts.insert(r->account);
-        ++counts[static_cast<int>(kind_of(r->conf.type))];
-        if (risky(r->conf.type)) ++risky_n;
+        types.push_back(r->conf.type);
     }
-    facet::Text(facet::TextStyle::Title3, "%s selected", kit::format_count(n).c_str());
-    static const char* const kOne[kKindCount] = {"trade", "market listing", "account change", "other"};
-    static const char* const kMany[kKindCount] = {"trades", "market listings", "account changes", "others"};
-    std::vector<std::string> parts;
-    for (int i = 0; i < kKindCount; ++i) {
-        if (counts[i] > 0) parts.push_back(plural(counts[i], kOne[i], kMany[i]));
-    }
-    std::string what;
-    for (std::size_t i = 0; i < parts.size(); ++i) {
-        if (i > 0) what += i + 1 == parts.size() ? " and " : ", ";
-        what += parts[i];
-    }
-    what += " on " + plural(static_cast<int>(accounts.size()), "account.", "accounts.");
+    facet::Text(facet::TextStyle::Title3, "%s", trf("{count} selected", kit::format_count(n)).c_str());
+    const std::string what = trf("{confirmations} on {accounts}.", breakdown(types),
+                                 trn("{n} account", "{n} accounts", static_cast<std::int64_t>(accounts.size())));
     facet::StyledText(what.c_str(), {.secondary = true, .wrap = true});
-    if (risky_n > 0) {
+    if (std::any_of(types.begin(), types.end(), &risky)) {
         gap(t.spacing.sm);
-        facet::StyledText("Account recoveries and phone number changes are left out of a bulk approve unless you "
-                          "include them in the next step.",
+        facet::StyledText(tr("Account recoveries and phone number changes are left out of a bulk approve unless you "
+                             "include them in the next step."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     }
     gap(t.spacing.lg);
-    const std::string approve = "Approve selected (" + kit::format_count(n) + ")###approve-selected";
-    const std::string deny = "Deny selected (" + kit::format_count(n) + ")###deny-selected";
+    const std::string approve = trf("Approve selected ({count})", kit::format_count(n)) + "###approve-selected";
+    const std::string deny = trf("Deny selected ({count})", kit::format_count(n)) + "###deny-selected";
     if (facet::Button(approve.c_str(), {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("check")})) {
         ask_decision(state, picks_of(selected), true);
     }
     gap(t.spacing.sm);
     if (kit::quiet_destructive_button(deny.c_str(), facet::Icon("close"))) ask_decision(state, picks_of(selected), false);
     gap(t.spacing.sm);
-    if (facet::Button("Clear selection", {.variant = facet::ButtonVariant::Plain})) v.selection.Clear();
+    if (facet::Button(trl("Clear selection"), {.variant = facet::ButtonVariant::Plain})) v.selection.Clear();
 }
 
 // Why the decision sits right under the description: the column answers "what am I approving"
@@ -753,7 +777,7 @@ void draw_detail(app::AppState& state, const Row& r) {
     const sda::Confirmation& c = r.conf;
     if (!c.icon_url.empty()) {
         if (ID3D11ShaderResourceView* tex = widgets::texture_for(c.icon_url)) {
-            facet::ImageView("Item picture", tex,
+            facet::ImageView("##item-picture", tex,
                              {.fit = facet::ImageFit::Contain, .corners = facet::Radius::Element, .showStates = false,
                               .width = 64.0F, .height = 64.0F});
         }
@@ -762,7 +786,7 @@ void draw_detail(app::AppState& state, const Row& r) {
     facet::StyledText(c.headline.c_str(), {.style = facet::TextStyle::Title3, .wrap = true});
     if (!c.summary.empty()) facet::StyledText(c.summary.c_str(), {.secondary = true, .wrap = true});
     gap(t.spacing.md);
-    if (facet::Button("Approve", {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("check")})) {
+    if (facet::Button(trl("Approve"), {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("check")})) {
         if (risky(c.type)) {
             ask_decision(state, {{r.account->id, c}}, true);
         } else {
@@ -770,29 +794,29 @@ void draw_detail(app::AppState& state, const Row& r) {
         }
     }
     ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
-    if (kit::quiet_destructive_button("Deny", facet::Icon("close"))) ask_decision(state, {{r.account->id, c}}, false);
+    if (kit::quiet_destructive_button(trl("Deny"), facet::Icon("close"))) ask_decision(state, {{r.account->id, c}}, false);
     gap(t.spacing.lg);
 
     const std::string name = kit::display_name(state, *r.account);
     const std::string login = kit::login_text(state, *r.account);
     const std::string created = date_time_text(c.creation_unix) + " (" + age_text(c.creation_unix, now_seconds()) + ")";
-    (void)facet::SectionHeader("Where it came from", {.divider = true});
+    (void)facet::SectionHeader(trl("Where it came from"), {.divider = true});
     {
-        facet::KeyValueListScope list("##facts-list", {.labelWidth = 88.0F, .copyable = true});
-        facet::KeyValue("Account", name.c_str());
-        if (login != name) facet::KeyValue("Login", login.c_str());
-        if (c.creation_unix > 0) facet::KeyValue("Created", created.c_str());
-        facet::KeyValue("Confirmation", c.id.c_str());
-        if (!c.creator_id.empty()) {
-            const char* what = c.type == sda::ConfirmationType::Trade           ? "Trade offer"
-                               : c.type == sda::ConfirmationType::MarketListing ? "Listing"
-                                                                                : "Source";
-            facet::KeyValue(what, c.creator_id.c_str());
-        }
+        const char* source = c.type == sda::ConfirmationType::Trade           ? N_("Trade offer")
+                             : c.type == sda::ConfirmationType::MarketListing ? N_("Listing")
+                                                                              : N_("Source");
+        const float label_w = column_units(88.0F, facet::TextStyle::Body, t.spacing.md,
+                                           {tr("Account"), tr("Login"), tr("Created"), tr("Confirmation"), tr(source)});
+        facet::KeyValueListScope list("##facts-list", {.labelWidth = label_w, .copyable = true});
+        facet::KeyValue(trl("Account"), name.c_str());
+        if (login != name) facet::KeyValue(trl("Login"), login.c_str());
+        if (c.creation_unix > 0) facet::KeyValue(trl("Created"), created.c_str());
+        facet::KeyValue(trl("Confirmation"), c.id.c_str());
+        if (!c.creator_id.empty()) facet::KeyValue(trl(source), c.creator_id.c_str());
     }
     if (c.type == sda::ConfirmationType::Trade) {
         gap(t.spacing.sm);
-        if (facet::Link("See both sides in Trade offers")) kit::go_to(state, app::Screen::TradeOffers);
+        if (facet::Link(trl("See both sides in Trade offers"))) kit::go_to(state, app::Screen::TradeOffers);
     }
 }
 
@@ -801,13 +825,13 @@ void draw_main(app::AppState& state, ViewState& v, const Snapshot& snap, std::ve
     const bool loaded = state.pending_confirmations_loaded.load(std::memory_order_relaxed);
     const float h = rest_height_units();
     if (!snap.rows.empty() && shown.empty()) {
-        if (kit::empty_state("No confirmations match the filters",
-                             {.message = (plural(static_cast<int>(snap.rows.size()), "confirmation is",
-                                                 "confirmations are") +
-                                          " hidden by the account or type filter.")
+        if (kit::empty_state(trl("No confirmations match the filters"),
+                             {.message = trn("{n} confirmation is hidden by the account or type filter.",
+                                             "{n} confirmations are hidden by the account or type filter.",
+                                             static_cast<std::int64_t>(snap.rows.size()))
                                              .c_str(),
                               .icon = facet::Icon("filter"),
-                              .action_label = "Clear filters",
+                              .action_label = trl("Clear filters"),
                               .width = width_units,
                               .height = h})) {
             v.account_filter.clear();
@@ -816,10 +840,10 @@ void draw_main(app::AppState& state, ViewState& v, const Snapshot& snap, std::ve
     } else if (snap.rows.empty() && (!snap.refreshing.empty() || (!loaded && snap.checked_accounts > 0))) {
         draw_table(state, v, shown, facet::DataState::Loading, width_units, h);
     } else if (snap.rows.empty() && snap.checked_accounts > 0 && snap.failed_accounts == snap.checked_accounts) {
-        if (kit::empty_state("No account could be checked",
-                             {.message = "Each account's problem and its fix are listed under Needs attention.",
+        if (kit::empty_state(trl("No account could be checked"),
+                             {.message = tr("Each account's problem and its fix are listed under Needs attention."),
                               .icon = facet::Icon("error"),
-                              .action_label = "Try again",
+                              .action_label = trl("Try again"),
                               .action_icon = facet::Icon("refresh"),
                               .tone = facet::Tone::Destructive,
                               .width = width_units,
@@ -827,9 +851,9 @@ void draw_main(app::AppState& state, ViewState& v, const Snapshot& snap, std::ve
             refresh_all(state);
         }
     } else if (snap.rows.empty()) {
-        (void)kit::empty_state("Nothing is waiting for confirmation",
-                               {.message = "New trades, listings and account changes show up here when an account "
-                                           "is checked.",
+        (void)kit::empty_state(trl("Nothing is waiting for confirmation"),
+                               {.message = tr("New trades, listings and account changes show up here when an account "
+                                              "is checked."),
                                 .icon = icons::confirmations,
                                 .width = width_units,
                                 .height = h});
@@ -901,11 +925,11 @@ void draw(app::AppState& state) {
         draw_header(state, v, snap);
 
         if (snap.guarded_accounts == 0) {
-            if (kit::empty_state("No account has an authenticator",
-                                 {.message = "Confirmations need a linked Steam Guard authenticator. Link one on the "
-                                             "Authenticator screen.",
+            if (kit::empty_state(trl("No account has an authenticator"),
+                                 {.message = tr("Confirmations need a linked Steam Guard authenticator. Link one on the "
+                                                "Authenticator screen."),
                                   .icon = icons::authenticator,
-                                  .action_label = "Open Authenticator",
+                                  .action_label = trl("Open Authenticator"),
                                   .height = rest_height_units()})) {
                 kit::go_to(state, app::Screen::Authenticator);
             }
@@ -932,9 +956,9 @@ void draw(app::AppState& state) {
                 draw_main(state, v, snap, shown, main_w);
                 ImGui::EndGroup();
                 ImGui::SameLine(0.0F, facet::Px(t.spacing.lg));
-                const char* title = n_selected >= 2      ? "Selection###context"
-                                    : detail_row != nullptr ? "Details###context"
-                                                            : "Overview###context";
+                const char* title = n_selected >= 2         ? trl("Selection###context")
+                                    : detail_row != nullptr ? trl("Details###context")
+                                                            : trl("Overview###context");
                 facet::BeginCard(title, {.width = column_w, .height = h});
                 // The card adds its header and padding around the scroll area, so the scroll area
                 // leaves the overhang measured last frame free and the card ends on the table's
@@ -956,7 +980,7 @@ void draw(app::AppState& state) {
                 draw_main(state, v, snap, shown, 0.0F);
                 const bool want = detail_row != nullptr && n_selected < 2;
                 v.drawer_open = want;
-                if (facet::BeginDrawer("Details###conf-drawer", &v.drawer_open,
+                if (facet::BeginDrawer(trl("Details###conf-drawer"), &v.drawer_open,
                                        {.side = facet::DrawerSide::End, .extent = 340.0F, .modal = false})) {
                     if (detail_row != nullptr) draw_detail(state, *detail_row);
                     facet::EndDrawer();

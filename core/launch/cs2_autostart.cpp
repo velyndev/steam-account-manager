@@ -11,6 +11,7 @@
 
 #include <windows.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/launch/steam_launcher.hpp"
 #include "core/log.hpp"
 #include "platform/process.hpp"
@@ -52,7 +53,7 @@ void run_loader(std::uint32_t cs2_pid, const std::filesystem::path& loader) {
     }
     SAM_LOG_ERROR("cs2_autostart: gamesense loader failed after {} attempts",
                   kLoaderAttempts);
-    notify("Gamesense loader failed to start.", true);
+    notify(en("The gamesense loader could not be started."), true);
 }
 
 void run_luminary_loader(const std::filesystem::path& loader) {
@@ -68,7 +69,7 @@ void run_luminary_loader(const std::filesystem::path& loader) {
     }
     SAM_LOG_ERROR("cs2_autostart: luminary loader failed after {} attempts",
                   kLoaderAttempts);
-    notify("Luminary loader failed to start.", true);
+    notify(en("The luminary loader could not be started."), true);
 }
 
 void worker_body(std::uint64_t gen, core::LoginMethod method,
@@ -82,7 +83,7 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
     auto steam_exe = resolve_steam_exe(tmp);
     if (!steam_exe) {
         SAM_LOG_WARN("cs2_autostart: steam.exe not found; skipping");
-        notify("Steam install not found; cannot launch CS2.", true);
+        notify(en("Steam was not found on this PC, so CS2 was not launched."), true);
         return;
     }
 
@@ -106,22 +107,22 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
     }
     if (!logged_in) {
         SAM_LOG_WARN("cs2_autostart: login did not complete in time; not launching CS2");
-        notify("Login timed out - CS2 not launched.", true);
+        notify(en("The sign-in took too long, so CS2 was not launched."), true);
         return;
     }
 
     if (!platform::process::launch(*steam_exe, L"-- steam://rungameid/730")) {
         SAM_LOG_ERROR("cs2_autostart: failed to launch steam://rungameid/730");
-        notify("Failed to launch CS2.", true);
+        notify(en("CS2 could not be launched."), true);
         return;
     }
     SAM_LOG_INFO("cs2_autostart: requested CS2 launch (appid 730)");
-    notify("Launching CS2...", false);
+    notify(en("Launching CS2"), false);
 
     if (method == core::LoginMethod::LaunchCs2Luminary) {
         if (lum_loader.empty()) {
             SAM_LOG_WARN("cs2_autostart: luminary selected but no loader configured; CS2 only");
-            notify("No luminary loader configured.", true);
+            notify(en("No luminary loader is chosen in Settings."), true);
             return;
         }
 
@@ -140,11 +141,11 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
         }
         if (!cs2_found) {
             SAM_LOG_WARN("cs2_autostart: cs2.exe did not appear; skipping luminary");
-            notify("CS2 didn't start - luminary not launched.", true);
+            notify(en("CS2 did not start, so luminary was not launched."), true);
             return;
         }
 
-        notify("Waiting for CS2 window...", false);
+        notify(en("Waiting for the CS2 window"), false);
         constexpr auto kWindowTimeout = 120s;
         const auto win_deadline = clk::now() + kWindowTimeout;
         bool window_found = false;
@@ -174,7 +175,7 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
             SAM_LOG_WARN("cs2_autostart: CS2 window did not appear; launching luminary anyway");
 
         SAM_LOG_INFO("cs2_autostart: launching luminary loader");
-        notify("Launching luminary...", false);
+        notify(en("Launching luminary"), false);
         run_luminary_loader(lum_loader);
         return;
     }
@@ -183,7 +184,7 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
 
     if (loader.empty()) {
         SAM_LOG_WARN("cs2_autostart: gamesense selected but no loader configured; CS2 only");
-        notify("No gamesense loader configured.", true);
+        notify(en("No gamesense loader is chosen in Settings."), true);
         return;
     }
 
@@ -200,13 +201,13 @@ void worker_body(std::uint64_t gen, core::LoginMethod method,
     }
     if (cs2_pid == 0) {
         SAM_LOG_WARN("cs2_autostart: cs2.exe did not appear; skipping gamesense");
-        notify("CS2 didn't start - gamesense not injected.", true);
+        notify(en("CS2 did not start, so gamesense was not launched."), true);
         return;
     }
 
     std::this_thread::sleep_for(kInjectSettle);
     SAM_LOG_INFO("cs2_autostart: injecting gamesense into cs2 pid={}", cs2_pid);
-    notify("Launching gamesense...", false);
+    notify(en("Launching gamesense"), false);
     run_loader(cs2_pid, loader);
 }
 

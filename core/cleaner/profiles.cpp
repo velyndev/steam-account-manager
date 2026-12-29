@@ -1,5 +1,7 @@
 #include "core/cleaner/profiles.hpp"
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::cleaner {
 namespace {
 
@@ -44,24 +46,21 @@ std::vector<std::string> full_wipe() {
 const std::vector<Profile>& builtins() {
     static const std::vector<Profile> profiles = [] {
         std::vector<Profile> p;
-        p.push_back(Profile{L"Quick Clean",
-                            L"Caches, logs and crash dumps only. No account is signed out and "
-                            L"nothing account-specific is touched, so this is safe to run on "
-                            L"every launch.",
+        p.push_back(Profile{N_("Quick clean"),
+                            N_("Caches, logs and crash dumps only. No account is signed out and nothing that belongs "
+                               "to an account is touched, so this is safe to run on every launch."),
                             caches_and_logs(), false});
-        p.push_back(Profile{L"Account Reset",
-                            L"Quick Clean plus the account residue: loginusers.vdf, the "
-                            L"ConnectCache login tokens in config.vdf and local.vdf, ssfn "
-                            L"sentry files, the HKCU autologin values, htmlcache and the "
-                            L"per-account caches. loginusers.vdf and the ConnectCache are edited "
-                            L"entry by entry, so accounts on the keep list stay signed in; every "
-                            L"other account is signed out of this PC.",
+        p.push_back(Profile{N_("Account reset"),
+                            N_("Quick clean plus what accounts leave behind: loginusers.vdf, the ConnectCache login "
+                               "tokens in config.vdf and local.vdf, ssfn sentry files, the HKCU autologin values, "
+                               "htmlcache and the caches of each account. loginusers.vdf and the ConnectCache are "
+                               "edited entry by entry, so accounts on the keep list stay signed in. Every other "
+                               "account is signed out of this PC."),
                             account_residue(), false});
-        p.push_back(Profile{L"Full Wipe",
-                            L"Account Reset plus each non-preserved account's whole userdata "
-                            L"folder: cloud saves, game settings, CS2 configs and launch "
-                            L"options, controller bindings, screenshots and non-Steam shortcuts. "
-                            L"Destructive and not undoable.",
+        p.push_back(Profile{N_("Full wipe"),
+                            N_("Account reset plus the whole userdata folder of every account that is not on the keep "
+                               "list: cloud saves, game settings, CS2 configs and launch options, controller bindings, "
+                               "screenshots and non-Steam shortcuts. This cannot be undone."),
                             full_wipe(), true});
         return p;
     }();

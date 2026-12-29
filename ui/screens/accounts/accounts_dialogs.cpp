@@ -26,6 +26,7 @@
 
 #include "app/cleaner_runner.hpp"
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/profile/edit.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/feedback.hpp"
@@ -74,19 +75,20 @@ std::uint32_t pack_rgba(const ImVec4& c) {
 // so the dialog offers that as a button next to Cancel.
 void remove_dialog(app::AppState& state) {
     ScreenState& s = screen();
-    if (!facet::BeginModal("Remove account?", &s.remove_open, {.closeButton = false})) return;
-    std::string message = "This account";
-    if (const core::Account* a = state.find_account(s.remove_id)) message = kit::display_name(state, *a);
-    message += " is removed from this vault together with its saved password, sign-in tokens and Steam Guard "
-               "secrets. This cannot be undone, so export it first if you may need it again.";
+    if (!facet::BeginModal(trl("Remove account?"), &s.remove_open, {.closeButton = false})) return;
+    const core::Account* account = state.find_account(s.remove_id);
+    const std::string message =
+        trf("{account} is removed from this vault together with its saved password, sign-in tokens and Steam Guard "
+            "secrets. This cannot be undone, so export it first if you may need it again.",
+            account != nullptr ? kit::display_name(state, *account) : std::string(tr("This account")));
     facet::StyledText(message.c_str(), {.wrap = true});
     begin_actions("##remove-actions");
-    if (facet::Button("Export first...", {.icon = facet::Icon("upload")})) {
+    if (facet::Button(trl("Export first..."), {.icon = facet::Icon("upload")})) {
         request_export({s.remove_id});
         s.remove_open = false;
     }
-    if (facet::Button("Cancel")) s.remove_open = false;
-    if (facet::Button("Remove account", {.variant = facet::ButtonVariant::Destructive, .icon = facet::Icon("trash")})) {
+    if (facet::Button(trl("Cancel"))) s.remove_open = false;
+    if (facet::Button(trl("Remove account"), {.variant = facet::ButtonVariant::Destructive, .icon = facet::Icon("trash")})) {
         state.remove_accounts({s.remove_id});
         if (state.selected_account_id == s.remove_id) state.selected_account_id.clear();
         save(state);
@@ -99,9 +101,9 @@ void remove_dialog(app::AppState& state) {
 
 void bulk_remove_dialog(app::AppState& state) {
     ScreenState& s = screen();
-    const std::size_t n = state.selected_account_ids.size();
+    const auto n = static_cast<std::int64_t>(state.selected_account_ids.size());
     std::string names;
-    std::size_t listed = 0;
+    std::int64_t listed = 0;
     for (const core::Account& a : state.vault.accounts) {
         if (state.selected_account_ids.count(a.id) == 0) continue;
         if (listed == 5) break;
@@ -109,16 +111,15 @@ void bulk_remove_dialog(app::AppState& state) {
         names += kit::display_name(state, a);
         ++listed;
     }
-    char head[96];
-    std::snprintf(head, sizeof(head), "%zu accounts are removed from this vault together with their secrets: ", n);
-    std::string message = head + names;
-    if (n > listed) message += " and " + std::to_string(n - listed) + " more";
-    message += ". This cannot be undone.";
-    char confirm[48];
-    std::snprintf(confirm, sizeof(confirm), "Remove %zu accounts", n);
-    char title[48];
-    std::snprintf(title, sizeof(title), "Remove %zu accounts?###bulk-remove", n);
-    if (kit::destructive_dialog(title, &s.bulk_remove_open, message.c_str(), confirm) == facet::DialogResult::Confirmed) {
+    if (n > listed) names = trn("{names} and {n} more", "{names} and {n} more", n - listed, names);
+    const std::string message =
+        trn("{n} account is removed from this vault together with its secrets: {names}. This cannot be undone.",
+            "{n} accounts are removed from this vault together with their secrets: {names}. This cannot be undone.", n,
+            names);
+    const std::string confirm = trn("Remove {n} account", "Remove {n} accounts", n) + "###bulk-remove-confirm";
+    const std::string title = trn("Remove {n} account?", "Remove {n} accounts?", n) + "###bulk-remove";
+    if (kit::destructive_dialog(title.c_str(), &s.bulk_remove_open, message.c_str(), confirm.c_str()) ==
+        facet::DialogResult::Confirmed) {
         state.remove_accounts(state.selected_account_ids);
         state.selected_account_ids.clear();
         state.selection_mode = false;
@@ -131,8 +132,8 @@ void bulk_remove_dialog(app::AppState& state) {
 // What went wrong in plain words and the one thing that fixes it, chosen from the raw text of
 // the launcher (which stays behind "Details" for support).
 struct SignInProblem {
-    const char* text;
-    const char* action;  // the Primary button; null for "Try again"
+    const char* text;    // translated
+    const char* action;  // label of the Primary button; null for "Try again"
     SettingsCategory category = SettingsCategory::SignInLaunch;
 };
 
@@ -145,44 +146,45 @@ bool contains(const std::string& haystack, const char* needle) {
 SignInProblem classify(const std::string& raw) {
     if (contains(raw, "path") || contains(raw, "not be found") || contains(raw, "not found") ||
         contains(raw, "steam.exe")) {
-        return {"The app could not find Steam on this PC. Check the Steam folder in the sign-in settings.",
-                "Open sign-in settings"};
+        return {tr("The app could not find Steam on this PC. Check the Steam folder in the sign-in settings."),
+                trl("Open sign-in settings")};
     }
-    if (contains(raw, "password")) {
-        return {"This way of signing in needs the account's saved password, and there is none. Add the password, "
-                "or choose another way to sign in from the arrow next to Sign in to Steam.",
+    if (contains(raw, "stored password")) {
+        return {tr("This way of signing in needs the account's saved password, and there is none. Add the password, "
+                   "or choose another way to sign in from the arrow next to Sign in to Steam."),
                 nullptr};
     }
     if (contains(raw, "token")) {
-        return {"Steam did not accept the saved sign-in for this account. Try again; if it keeps failing, sign in "
-                "with the password or import a fresh token.",
+        return {tr("Steam did not accept the saved sign-in for this account. Try again; if it keeps failing, sign in "
+                   "with the password or import a fresh token."),
                 nullptr};
     }
     if (contains(raw, "loader")) {
-        return {"The CS2 loader could not be set up. Choose its file again in the loader settings.",
-                "Open loader settings", SettingsCategory::Loaders};
+        return {tr("The CS2 loader could not be set up. Choose its file again in the loader settings."),
+                trl("Open loader settings"), SettingsCategory::Loaders};
     }
-    return {"Steam could not be started for this account. Try again; if it keeps failing, copy the details for "
-            "support.",
+    return {tr("Steam could not be started for this account. Try again; if it keeps failing, copy the details for "
+               "support."),
             nullptr};
 }
 
 void launch_failed_dialog(app::AppState& state) {
     ScreenState& s = screen();
     bool open = !state.launch_error.empty();
-    if (facet::BeginModal("Couldn't sign in", &open, {.closeButton = false})) {
+    if (facet::BeginModal(trl("Could not sign in"), &open, {.closeButton = false})) {
         const SignInProblem problem = classify(state.launch_error);
         facet::StyledText(problem.text, {.wrap = true});
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
-        if (facet::BeginDisclosure("Details", nullptr)) {
-            facet::StyledText(state.launch_error.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true,
-                                                           .wrap = true});
-            facet::CopyButton("Copy details", state.launch_error.c_str(),
+        if (facet::BeginDisclosure(trl("Details"), nullptr)) {
+            facet::StyledText(tr_msg(state.launch_error).c_str(), {.style = facet::TextStyle::Footnote, .secondary = true,
+                                                                   .wrap = true});
+            // Copied in English, so whoever helps can read it.
+            facet::CopyButton(trl("Copy details"), state.launch_error.c_str(),
                               {.variant = facet::ButtonVariant::Plain, .iconOnly = false});
             facet::EndDisclosure();
         }
         begin_actions("##launch-actions");
-        if (facet::Button("Close")) open = false;
+        if (facet::Button(trl("Close"))) open = false;
         if (problem.action != nullptr) {
             if (facet::Button(problem.action, {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("settings")})) {
                 kit::open_settings(state, problem.category);
@@ -191,7 +193,7 @@ void launch_failed_dialog(app::AppState& state) {
         } else {
             core::Account* a = state.find_account(s.last_sign_in_id);
             ImGui::BeginDisabled(a == nullptr);
-            if (facet::Button("Try again", {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("refresh")})) {
+            if (facet::Button(trl("Try again"), {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("refresh")})) {
                 open = false;
                 state.launch_error.clear();
                 if (a != nullptr) sign_in(state, *a);
@@ -209,10 +211,10 @@ void launch_failed_dialog(app::AppState& state) {
 void quick_clean_dialog(app::AppState& state) {
     ScreenState& s = screen();
     if (state.settings.safe_mode) s.quick_clean_open = false;
-    if (kit::confirm_dialog("Clean Steam caches?", &s.quick_clean_open,
-                            "Closes Steam, then deletes its caches, logs and crash dumps. No account is signed out "
-                            "and no saved login is touched.",
-                            "Clean Steam caches") == facet::DialogResult::Confirmed) {
+    if (kit::confirm_dialog(trl("Clean Steam caches?"), &s.quick_clean_open,
+                            tr("Closes Steam, then deletes its caches, logs and crash dumps. No account is signed out "
+                               "and no saved login is touched."),
+                            trl("Clean Steam caches")) == facet::DialogResult::Confirmed) {
         app::cleaner_runner::run_async(state, app::cleaner_runner::Trigger::QuickClean);
     }
 }
@@ -228,10 +230,10 @@ void group_dialog(app::AppState& state) {
         }
         if (existing == nullptr) g.open = false;
     }
-    if (!facet::BeginModal(g.create ? "New group###group-dialog" : "Edit group###group-dialog", &g.open)) return;
+    if (!facet::BeginModal(g.create ? trl("New group###group-dialog") : trl("Edit group###group-dialog"), &g.open)) return;
     const bool name_ok = !g.name.empty();
-    facet::BeginSettingsRow("Name");
-    facet::TextField("##value", &g.name, {.placeholder = "Main accounts", .maxLength = 63});
+    facet::BeginSettingsRow(trl("Name"));
+    facet::TextField("##value", &g.name, {.placeholder = tr("Main accounts"), .maxLength = 63});
     facet::EndSettingsRow();
     // Preset group colors (user data, the dot next to a group) plus a custom color.
     static const ImVec4 kPresets[] = {
@@ -239,15 +241,16 @@ void group_dialog(app::AppState& state) {
         {0.86F, 0.33F, 0.36F, 1.0F}, {0.64F, 0.42F, 0.90F, 1.0F}, {0.20F, 0.72F, 0.78F, 1.0F},
         {0.91F, 0.44F, 0.70F, 1.0F}, {0.55F, 0.58F, 0.64F, 1.0F},
     };
-    static const char* const kPresetNames[] = {"Blue", "Green", "Orange", "Red", "Purple", "Teal", "Pink", "Gray"};
-    facet::BeginSettingsRow("Color");
-    facet::SwatchPalette("##value", &g.color, kPresets, nullptr, {.names = kPresetNames});
-    facet::ColorWell("Custom##custom", &g.color, {.helpText = "Shown as the dot next to the group in the list."});
+    const char* const preset_names[] = {tr("Blue"),   tr("Green"), tr("Orange"), tr("Red"),
+                                        tr("Purple"), tr("Teal"),  tr("Pink"),   tr("Gray")};
+    facet::BeginSettingsRow(trl("Color"));
+    facet::SwatchPalette("##value", &g.color, kPresets, nullptr, {.names = preset_names});
+    facet::ColorWell(trl("Custom##custom"), &g.color, {.helpText = tr("Shown as the dot next to the group in the list.")});
     facet::EndSettingsRow();
     begin_actions("##group-actions");
-    if (facet::Button("Cancel")) g.open = false;
+    if (facet::Button(trl("Cancel"))) g.open = false;
     ImGui::BeginDisabled(!name_ok);
-    if (facet::Button(g.create ? "Create group" : "Save group", {.variant = facet::ButtonVariant::Primary})) {
+    if (facet::Button(g.create ? trl("Create group") : trl("Save group"), {.variant = facet::ButtonVariant::Primary})) {
         if (g.create) {
             core::Group group;
             group.id = make_group_id();
@@ -268,12 +271,12 @@ void group_dialog(app::AppState& state) {
 
 void delete_group_dialog(app::AppState& state) {
     ScreenState& s = screen();
-    std::string name = "This group";
+    std::string message = tr("This group is deleted. Its accounts stay in the vault and move to Ungrouped.");
     for (const core::Group& g : state.vault.groups) {
-        if (g.id == s.delete_group_id) name = "\"" + g.name + "\"";
+        if (g.id != s.delete_group_id) continue;
+        message = trf("\"{group}\" is deleted. Its accounts stay in the vault and move to Ungrouped.", g.name);
     }
-    const std::string message = name + " is deleted. Its accounts stay in the vault and move to Ungrouped.";
-    if (kit::destructive_dialog("Delete group?", &s.delete_group_open, message.c_str(), "Delete group") ==
+    if (kit::destructive_dialog(trl("Delete group?"), &s.delete_group_open, message.c_str(), trl("Delete group")) ==
         facet::DialogResult::Confirmed) {
         for (core::Account& a : state.vault.accounts) {
             if (a.group_id == s.delete_group_id) a.group_id.clear();
@@ -288,39 +291,41 @@ void delete_group_dialog(app::AppState& state) {
 
 void username_dialog(app::AppState& state) {
     UsernameDialog& d = screen().username;
-    if (!facet::BeginModal("Change Steam name", &d.open)) return;
+    if (!facet::BeginModal(trl("Change Steam name"), &d.open)) return;
     const core::Account* acc = state.find_account(d.account_id);
     if (acc == nullptr) {
-        facet::InlineAlert("##gone", nullptr, "This account no longer exists.", {.tone = facet::Tone::Warning});
+        facet::InlineAlert("##gone", nullptr, tr("This account no longer exists."), {.tone = facet::Tone::Warning});
         begin_actions("##username-gone");
-        if (facet::Button("Close")) d.open = false;
+        if (facet::Button(trl("Close"))) d.open = false;
         end_actions();
         facet::EndModal();
         return;
     }
-    facet::StyledText(("The public display name of " + kit::login_text(state, *acc) + " on Steam.").c_str(),
+    facet::StyledText(trf("The public display name of {account} on Steam.", kit::login_text(state, *acc)).c_str(),
                       {.secondary = true, .wrap = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
     ImGui::BeginDisabled(d.busy);
-    facet::TextField("##persona", &d.name, {.placeholder = "New display name", .maxLength = 32});
+    facet::TextField("##persona", &d.name, {.placeholder = tr("New display name"), .maxLength = 32});
     ImGui::EndDisabled();
 
     const std::int64_t cooldown = state.persona_change_cooldown_seconds(acc->id);
     if (cooldown > 0) {
-        char msg[96];
-        std::snprintf(msg, sizeof(msg), "Steam limits name changes. Try again in %lldm %02llds.",
-                      static_cast<long long>(cooldown / 60), static_cast<long long>(cooldown % 60));
-        facet::InlineAlert("##rate", nullptr, msg, {.tone = facet::Tone::Warning, .icon = facet::Icon("clock")});
+        const std::string wait =
+            cooldown > 60 ? trn("Steam limits name changes. Try again in {n} minute.",
+                                "Steam limits name changes. Try again in {n} minutes.", (cooldown + 59) / 60)
+                          : trn("Steam limits name changes. Try again in {n} second.",
+                                "Steam limits name changes. Try again in {n} seconds.", cooldown);
+        facet::InlineAlert("##rate", nullptr, wait.c_str(), {.tone = facet::Tone::Warning, .icon = facet::Icon("clock")});
     }
     if (!d.status.empty()) {
-        facet::InlineAlert("##status", nullptr, d.status.c_str(),
+        facet::InlineAlert("##status", nullptr, tr_msg(d.status).c_str(),
                            {.tone = d.status_error ? facet::Tone::Destructive : facet::Tone::Success});
     }
 
     begin_actions("##username-actions");
-    if (facet::Button(d.status.empty() || d.status_error ? "Cancel" : "Close")) d.open = false;
+    if (facet::Button(d.status.empty() || d.status_error ? trl("Cancel") : trl("Close"))) d.open = false;
     ImGui::BeginDisabled(d.busy || d.name.empty() || cooldown > 0);
-    if (facet::Button("Change name", {.variant = facet::ButtonVariant::Primary, .loading = d.busy})) {
+    if (facet::Button(trl("Change name"), {.variant = facet::ButtonVariant::Primary, .loading = d.busy})) {
         d.busy = true;
         d.status.clear();
         const std::string new_name = d.name;
@@ -352,10 +357,10 @@ void username_dialog(app::AppState& state) {
                 if (dlg.account_id != snapshot.id) return;
                 dlg.busy = false;
                 if (res.ok) {
-                    dlg.status = "Display name changed to \"" + shown + "\".";
+                    dlg.status = en("Display name changed to \"{name}\".", shown);
                     dlg.status_error = false;
                 } else {
-                    dlg.status = res.error.empty() ? std::string("Steam did not accept the new name.") : res.error;
+                    dlg.status = res.error.empty() ? en("Steam did not accept the new name.") : res.error;
                     dlg.status_error = true;
                 }
             });

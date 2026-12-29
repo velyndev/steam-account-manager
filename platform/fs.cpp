@@ -10,6 +10,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 
 #pragma comment(lib, "advapi32.lib")
@@ -49,7 +50,7 @@ void atomic_write_file(const std::filesystem::path& path,
                             FILE_ATTRIBUTE_NORMAL,
                             nullptr);
     if (h == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("atomic_write_file: CreateFileW failed");
+        throw std::runtime_error(en("The file could not be written (Windows error {code}).", GetLastError()));
     }
 
     std::size_t written_total = 0;
@@ -61,16 +62,16 @@ void atomic_write_file(const std::filesystem::path& path,
             const DWORD err = GetLastError();
             CloseHandle(h);
             DeleteFileW(tmp_w.c_str());
-            throw std::runtime_error("atomic_write_file: WriteFile failed (" +
-                                     std::to_string(err) + ")");
+            throw std::runtime_error(en("The file could not be written (Windows error {code}).", err));
         }
         written_total += written;
     }
 
     if (!FlushFileBuffers(h)) {
+        const DWORD err = GetLastError();
         CloseHandle(h);
         DeleteFileW(tmp_w.c_str());
-        throw std::runtime_error("atomic_write_file: FlushFileBuffers failed");
+        throw std::runtime_error(en("The file could not be written (Windows error {code}).", err));
     }
     CloseHandle(h);
 
@@ -78,8 +79,7 @@ void atomic_write_file(const std::filesystem::path& path,
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         const DWORD err = GetLastError();
         DeleteFileW(tmp_w.c_str());
-        throw std::runtime_error("atomic_write_file: MoveFileExW failed (" +
-                                 std::to_string(err) + ")");
+        throw std::runtime_error(en("The file could not be written (Windows error {code}).", err));
     }
 
     if (restrict_acl) restrict_to_current_user(path);
@@ -144,12 +144,12 @@ bool set_file_read_only(const std::filesystem::path& path, bool read_only) {
 std::vector<std::uint8_t> read_binary_file(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
-        throw std::runtime_error("read_binary_file: open failed");
+        throw std::runtime_error(en("The file could not be opened."));
     }
     f.seekg(0, std::ios::end);
     const auto size = f.tellg();
     if (size < 0) {
-        throw std::runtime_error("read_binary_file: tellg failed");
+        throw std::runtime_error(en("The file could not be read."));
     }
     f.seekg(0, std::ios::beg);
     std::vector<std::uint8_t> buf(static_cast<std::size_t>(size));

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "core/account_store/account.hpp"
+#include "core/i18n/i18n.hpp"
 
 namespace sam::sda {
 
@@ -39,7 +40,7 @@ struct ConfirmationFetchResult {
 // `{"success":false}` with no `message` field. The caller may want to refetch
 // the list (the cid/ck may be stale) or trigger an auto-relogin (the cookie
 // may be stale or the access_token may have drifted off the mobile audience).
-inline constexpr char kRespondSuccessFalse[] = "steam: success=false";
+inline constexpr char kRespondSuccessFalse[] = N_("steam: success=false");
 
 ConfirmationFetchResult fetch_confirmations(const core::Account& account);
 

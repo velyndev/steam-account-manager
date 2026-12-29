@@ -9,6 +9,8 @@
 
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::ui::widgets {
 
 namespace {
@@ -37,9 +39,9 @@ facet::ToastOptions facet_options(const ToastItem& t, std::int64_t now) {
     facet::ToastOptions o;
     o.tone = facet_tone(t);
     if (t.on_click_action == ToastClickAction::Settings) {
-        o.actionLabel = "Open settings";
+        o.actionLabel = trl("Open settings");
     } else if (!t.account_id.empty()) {
-        o.actionLabel = "Show account";
+        o.actionLabel = trl("Show account");
     }
     if (t.expires_at_unix <= 0) {
         o.duration = -1.0F;
@@ -94,7 +96,7 @@ void ToastStack::render(const std::function<void(const ToastItem&)>& on_click) {
             continue;
         }
         if (e.facet_id == 0) {
-            e.facet_id = facet::ShowToast(e.item.message.c_str(), facet_options(e.item, now)).value;
+            e.facet_id = facet::ShowToast(tr_msg(e.item.message).c_str(), facet_options(e.item, now)).value;
             e.changed = false;
             if (e.facet_id == 0) {  // outside a frame; try again next frame
                 ++it;
@@ -103,9 +105,9 @@ void ToastStack::render(const std::function<void(const ToastItem&)>& on_click) {
         } else if (e.changed) {
             const facet::ToastId shown{e.facet_id};
             if (facet::IsToastVisible(shown)) {
-                facet::UpdateToast(shown, e.item.message.c_str(), facet_options(e.item, now));
+                facet::UpdateToast(shown, tr_msg(e.item.message).c_str(), facet_options(e.item, now));
             } else {
-                e.facet_id = facet::ShowToast(e.item.message.c_str(), facet_options(e.item, now)).value;
+                e.facet_id = facet::ShowToast(tr_msg(e.item.message).c_str(), facet_options(e.item, now)).value;
                 e.hidden_frames = 0;
             }
             e.changed = false;

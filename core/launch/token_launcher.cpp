@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "core/cs2_config/workshop_block.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/first_login_reapply.hpp"
 #include "core/launch/hwid_inject.hpp"
 #include "core/launch/launch_gen.hpp"
@@ -47,15 +48,15 @@ constexpr int kTokenSignInTimeoutSeconds = 180;
 
 LaunchResult launch_account_with_token(const core::Account& a, const LaunchOptions& opts) {
     if (a.refresh_token.empty() || a.steam_id_64 == 0)
-        return fail("Token login needs a refresh token and a resolved Steam ID.");
+        return fail(en("Signing in with a token needs a sign-in token and the Steam ID of the account."));
     if (a.login.empty())
-        return fail("Token login needs the account name; edit the account and set it.");
+        return fail(en("Signing in with a token needs the login of the account. Add it under Edit account."));
 
     const std::int64_t exp = steam_login::jwt_expiry(a.refresh_token);
     if (exp != 0 && exp <= now_seconds())
-        return fail("The login token is expired; re-mint or import a fresh one.");
+        return fail(en("The sign-in token has expired. Import a new one."));
     if (steam_login::jwt_audience(a.refresh_token).find("client") == std::string::npos)
-        return fail("This token can't sign into the Steam client (no \"client\" audience).");
+        return fail(en("This sign-in token is not made for the Steam client. Import another one."));
 
     LaunchResult out;
     auto steam_exe = resolve_steam_exe(out);
@@ -82,7 +83,7 @@ LaunchResult launch_account_with_token(const core::Account& a, const LaunchOptio
     platform::registry::set_auto_login_user(widen_ascii(login));
     steam_local::ensure_loginusers_entry(a.steam_id_64, login, a.web.persona_name);
     if (!steam_local::write_connect_cache_token(login, a.refresh_token))
-        return fail("Could not write the login token to Steam's local.vdf.");
+        return fail(en("The sign-in token could not be written to Steam's local.vdf."));
 
     const auto injected_cc = steam_local::read_connect_cache_value(login);
 
@@ -99,7 +100,7 @@ LaunchResult launch_account_with_token(const core::Account& a, const LaunchOptio
     auto pid = platform::process::launch(*steam_exe, fallback ? L"-cef-force-accessibility" : L"");
     if (!pid) {
         out.status = LaunchStatus::SpawnFailed;
-        out.message = "CreateProcess for steam.exe failed";
+        out.message = en("Steam could not be started.");
         return out;
     }
 

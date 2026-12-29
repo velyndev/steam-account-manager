@@ -183,7 +183,7 @@ void setup_checking(AppState& state) {
 
 void setup_stopped(AppState& state) {
     open(state);
-    state.item_check.stopped = "Steam is limiting inventory requests for now. Check again in a few minutes.";
+    state.item_check.stopped = "Steam is limiting inventory requests for now. Try again in a few minutes.";
     state.items_catalog().store_failure(app::ui_capture::demo_account_id(6), app::CheckResult::Limited,
                                         "rate limited by Steam (429)", now_seconds());
     state.item_pricing.stopped = "Steam is limiting market requests for now. Try again in a few minutes.";

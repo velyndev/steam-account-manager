@@ -4,7 +4,6 @@
 #include <array>
 #include <cctype>
 #include <chrono>
-#include <cstdio>
 #include <string>
 #include <unordered_map>
 #include <span>
@@ -23,17 +22,19 @@
 #include <facet/widgets/inputs.h>
 #include <facet/widgets/layout.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/sda/totp.hpp"
 #include "core/time_aligner.hpp"
 #include "platform/clipboard.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
-#include "ui/kit/transient.hpp"
 #include "ui/kit/feedback.hpp"
+#include "ui/kit/format.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/secrets.hpp"
+#include "ui/kit/transient.hpp"
 #include "ui/screens/authenticator/dialogs.hpp"
 #include "ui/widgets/export_accounts.hpp"
 
@@ -109,14 +110,18 @@ std::vector<core::Account*> visible_accounts(app::AppState& state, const std::st
     return out;
 }
 
+void toast_code_copied(app::AppState& state, const core::Account& a) {
+    kit::show_toast(state, trf("Copied the code of {account}", kit::display_name(state, a)),
+                    {.tone = widgets::ToastTone::Success, .id = "authenticator-copied", .seconds = 3});
+}
+
 // Copies the current code of `a` the way the code widget does, and says so in a toast.
 void copy_code(app::AppState& state, const core::Account& a) {
     if (!a.sda.has_value() || !time_aligner::synced()) return;
     const std::string code = sda::generate_code(a.sda->shared_secret, time_aligner::aligned_now());
     if (code.empty()) return;
     platform::clipboard::set_text_with_auto_clear(code, std::chrono::seconds(state.settings.clipboard_clear_seconds));
-    kit::show_toast(state, "Copied the code of " + kit::display_name(state, a),
-                    {.tone = widgets::ToastTone::Success, .id = "authenticator-copied", .seconds = 3});
+    toast_code_copied(state, a);
 }
 
 void select_account(app::AppState& state, const core::Account& a) {
@@ -136,7 +141,7 @@ void draw_list(app::AppState& state, const std::vector<core::Account*>& accounts
         ImGui::SetKeyboardFocusHere();
         ui.focus_search = false;
     }
-    (void)facet::SearchField("##authenticator-search", &ui.query, {.placeholder = "Filter accounts"});
+    (void)facet::SearchField("##authenticator-search", &ui.query, {.placeholder = tr("Filter accounts")});
     const ImGuiID field_id = ImGui::GetItemID();
     int move = 0;
     if (ImGui::IsItemActive()) {
@@ -148,7 +153,7 @@ void draw_list(app::AppState& state, const std::vector<core::Account*>& accounts
     const bool enter = ImGui::IsItemDeactivated() &&
                        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
     if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
-        facet::ItemTooltip("Type to filter. Up and Down choose an account, Enter copies its code.");
+        facet::ItemTooltip("%s", tr("Up and Down choose an account, Enter copies its code."));
     }
 
     const int count = static_cast<int>(accounts.size());
@@ -179,7 +184,7 @@ void draw_list(app::AppState& state, const std::vector<core::Account*>& accounts
 
     if (facet::BeginVirtualList("##authenticator-accounts", count, &selection,
                                 {.rowHeight = t.list.rowHeightLarge,
-                                 .emptyText = ui.query.empty() ? "No accounts" : "No account matches the filter"})) {
+                                 .emptyText = ui.query.empty() ? tr("No accounts") : tr("No account matches the filter")})) {
         facet::RowRange rows;
         while (facet::NextVisibleRows(&rows)) {
             for (int i = rows.first; i < rows.last; ++i) {
@@ -190,8 +195,8 @@ void draw_list(app::AppState& state, const std::vector<core::Account*>& accounts
                     copy_code(state, a);
                 }
                 const char* detail = nullptr;
-                if (!a.sda.has_value()) detail = "No authenticator";
-                else if (!a.sda->fully_enrolled) detail = "Activation not finished";
+                if (!a.sda.has_value()) detail = tr("No authenticator");
+                else if (!a.sda->fully_enrolled) detail = tr("Activation not finished");
                 kit::account_row(state, a, {.detail = detail});
                 ImGui::PopID();
             }
@@ -235,23 +240,20 @@ void draw_hero(app::AppState& state, const core::Account& a) {
     const kit::AuthenticatorCodeResult result =
         kit::authenticator_code(state, a, {.hero = true, .hero_code_size = 48.0F, .key = "hero-code"});
     if (result.unreadable) {
-        if (facet::InlineAlert("This authenticator's secret is damaged", nullptr,
-                               "The secret saved for it cannot make codes. Import the account's maFile again "
-                               "to repair it.",
-                               {.tone = facet::Tone::Destructive, .actionLabel = "Import maFile"}) ==
+        if (facet::InlineAlert(trl("This authenticator's secret is damaged"), nullptr,
+                               tr("The secret saved for it cannot make codes. Import the account's maFile again "
+                                  "to repair it."),
+                               {.tone = facet::Tone::Destructive, .actionLabel = trl("Import maFile")}) ==
             facet::InlineAlertAction::Action) {
             open_mafile_import(state);
         }
-        if (facet::BeginDisclosure("Details", nullptr, {.style = facet::DisclosureStyle::Link})) {
-            facet::StyledText("The shared secret in the vault is empty or is not valid base64.",
+        if (facet::BeginDisclosure(trl("Details"), nullptr, {.style = facet::DisclosureStyle::Link})) {
+            facet::StyledText(tr("The shared secret in the vault is empty or is not valid base64."),
                               {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
             facet::EndDisclosure();
         }
     }
-    if (result.copied) {
-        kit::show_toast(state, "Copied the code of " + kit::display_name(state, a),
-                        {.tone = widgets::ToastTone::Success, .id = "authenticator-copied", .seconds = 3});
-    }
+    if (result.copied) toast_code_copied(state, a);
     if (result.synced) {
         if (state.settings.sda.auto_copy_on_select && ui.last_picked_id != a.id) {
             const std::string code = sda::generate_code(a.sda->shared_secret, time_aligner::aligned_now());
@@ -272,40 +274,32 @@ void draw_notices(app::AppState& state, const core::Account& a) {
     const bool synced = time_aligner::synced();
     const std::int64_t stale = time_aligner::seconds_since_last_success();
     if (!synced || stale >= kSyncStaleAfterSeconds) {
-        char message[160];
-        const char* title = "Waiting for the Steam time sync";
-        if (!synced) {
-            std::snprintf(message, sizeof(message), "Codes show once this PC's clock is matched to Steam's.");
-        } else {
-            title = "Time sync is out of date";
-            const long long mins = static_cast<long long>(stale / 60);
-            std::snprintf(message, sizeof(message),
-                          mins >= 60 ? "Last matched to Steam's clock %lld h ago. Codes can be off if this PC's "
-                                       "clock drifted."
-                                     : "Last matched to Steam's clock %lld min ago. Codes can be off if this PC's "
-                                       "clock drifted.",
-                          mins >= 60 ? mins / 60 : mins);
-        }
+        const std::int64_t mins = stale / 60;
+        const std::string message =
+            !synced ? std::string(tr("Codes show once this PC's clock is matched to Steam's."))
+                    : trf("Last matched to Steam's clock {age}. Codes can be off if this PC's clock drifted.",
+                          mins >= 60 ? trn("{n} h ago", "{n} h ago", mins / 60) : trn("{n} min ago", "{n} min ago", mins));
         gap(t.spacing.md);
-        if (facet::InlineAlert(title, nullptr, message,
-                               {.tone = facet::Tone::Warning, .actionLabel = "Sync with Steam now"}) ==
+        if (facet::InlineAlert(synced ? trl("Time sync is out of date") : trl("Waiting for the Steam time sync"), nullptr,
+                               message.c_str(),
+                               {.tone = facet::Tone::Warning, .actionLabel = trl("Sync with Steam now")}) ==
             facet::InlineAlertAction::Action) {
             time_aligner::sync_now_async();
         }
     }
     if (!a.sda->fully_enrolled) {
         gap(t.spacing.md);
-        if (facet::InlineAlert("Linking is not finished", nullptr,
-                               "The revocation code is saved, but the activation code was never confirmed, so "
-                               "Steam may not accept these codes yet.",
-                               {.tone = facet::Tone::Warning, .actionLabel = "Enter activation code"}) ==
+        if (facet::InlineAlert(trl("Linking is not finished"), nullptr,
+                               tr("The revocation code is saved, but the activation code was never confirmed, so "
+                                  "Steam may not accept these codes yet."),
+                               {.tone = facet::Tone::Warning, .actionLabel = trl("Enter activation code")}) ==
             facet::InlineAlertAction::Action) {
             auth::request_link(state, a.id);
         }
     }
 }
 
-// One action of the row: a label and how to draw it.
+// One action of the row: a widget label and how to draw it.
 struct RowButton {
     const char* label;
     facet::Icon icon{};
@@ -313,8 +307,8 @@ struct RowButton {
 };
 
 // One row of the authenticator list: icon, title, one line of description (or a value), and
-// small trailing buttons that fit their labels, right-aligned. Returns the index of the button
-// activated this frame, or -1.
+// small buttons that fit their labels, at the trailing end or, where the title needs that room,
+// under the text. Returns the index of the button activated this frame, or -1.
 int action_row(const char* id, facet::Icon icon, const char* title, const char* description,
                std::span<const RowButton> buttons, bool value_line = false, bool destructive = false) {
     const facet::Theme& t = facet::T();
@@ -324,16 +318,18 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
     const ImVec2 row_origin = ImGui::GetCursorScreenPos();
     const ImVec2 top_left(row_origin.x, row_origin.y + pad);
     const float avail_px = ImGui::GetContentRegionAvail().x;
-    const float text_h = facet::MeasureText(facet::TextStyle::Body, "Ag").y +
-                         facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;
+    const float text_h = facet::MeasureText(facet::TextStyle::Body, "Ag").y +      // i18n: not shown
+                         facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;  // i18n: not shown
     const float icon_px = facet::Px(16.0F);
     const float button_h = facet::Px(t.metrics.controlHeightSmall);
 
     // The width of the button group, measured on the last frame (the first frame estimates it).
-    // Kept per set of labels: a row whose buttons change (Show code or Hide code, another
-    // account's) has a width of its own for each set, so it is placed right in the first frame.
+    // Kept per set of labels and language: a row whose buttons change (Show code or Hide code,
+    // another account's) has a width of its own for each set, so it is placed right in the first
+    // frame.
     ImGuiStorage* storage = ImGui::GetStateStorage();
-    ImGuiID width_key = ImGui::GetID("##buttons-width");
+    const std::uint32_t language = i18n::generation();
+    ImGuiID width_key = ImHashData(&language, sizeof(language), ImGui::GetID("##buttons-width"));
     for (const RowButton& b : buttons) width_key = ImHashStr(b.label, 0, width_key);
     // A set never measured is laid out unseen for its first frame (as kit row lines are), so the
     // buttons never show at the estimated place.
@@ -342,8 +338,12 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
     float buttons_px = unseen ? facet::Px(88.0F) * static_cast<float>(buttons.size()) : stored_px;
 
     const float text_x = top_left.x + icon_px + facet::Px(t.spacing.md);
+    const float room_px = top_left.x + avail_px - text_x;
+    // The buttons stand beside the text, or under it where they would leave the title no room.
+    const bool below = !buttons.empty() &&
+                       facet::MeasureText(facet::TextStyle::Body, title).x + facet::Px(t.spacing.lg) + buttons_px > room_px;
     const float text_units =
-        std::max(64.0F, (top_left.x + avail_px - buttons_px - facet::Px(t.spacing.lg) - text_x) / scale);
+        std::max(64.0F, (below ? room_px : room_px - buttons_px - facet::Px(t.spacing.lg)) / scale);
 
     ImGui::SetCursorScreenPos(ImVec2(top_left.x, top_left.y + std::floor((text_h - icon_px) * 0.5F)));
     facet::IconGlyph(icon, icon_px, ImGui::GetColorU32(destructive ? t.colors.destructive : t.colors.labelSecondary));
@@ -358,8 +358,9 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
     facet::EndStack();
 
     int pressed = -1;
-    const float buttons_x = top_left.x + avail_px - buttons_px;
-    ImGui::SetCursorScreenPos(ImVec2(buttons_x, top_left.y + std::floor((text_h - button_h) * 0.5F)));
+    const float buttons_x = below ? text_x : top_left.x + avail_px - buttons_px;
+    const float buttons_y = below ? text_h + facet::Px(t.spacing.sm) : std::floor((text_h - button_h) * 0.5F);
+    ImGui::SetCursorScreenPos(ImVec2(buttons_x, top_left.y + buttons_y));
     float measured_left = 0.0F;
     float measured_right = 0.0F;
     if (unseen) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
@@ -379,7 +380,8 @@ int action_row(const char* id, facet::Icon icon, const char* title, const char* 
 
     // Close the row with an item of its full height, so the card grows to include it.
     ImGui::SetCursorScreenPos(row_origin);
-    ImGui::Dummy(ImVec2(avail_px, std::max(text_h, button_h) + 2.0F * pad));
+    const float content_h = below ? buttons_y + button_h : std::max(text_h, button_h);
+    ImGui::Dummy(ImVec2(avail_px, content_h + 2.0F * pad));
     ImGui::PopID();
     return pressed;
 }
@@ -394,18 +396,18 @@ void revocation_row(app::AppState& state, core::Account& a) {
         const std::int64_t now = unix_now();
         std::int64_t& until = rcode_reveal_until()[a.id];
         const bool revealed = until > now;
-        const RowButton hidden_buttons[] = {{"Show code", facet::Icon("eye")}, {"Copy", facet::Icon("copy")}};
-        const RowButton shown_buttons[] = {{"Hide", facet::Icon("eye-off")}, {"Copy", facet::Icon("copy")}};
-        const int hit = action_row("revocation", icons::token, "Revocation code",
+        const RowButton hidden_buttons[] = {{trl("Show code"), facet::Icon("eye")}, {trl("Copy"), facet::Icon("copy")}};
+        const RowButton shown_buttons[] = {{trl("Hide code"), facet::Icon("eye-off")}, {trl("Copy"), facet::Icon("copy")}};
+        const int hit = action_row("revocation", icons::token, tr("Revocation code"),
                                    revealed ? code.c_str()
-                                            : "Gets the account back if this app is lost. Keep a copy outside it.",
+                                            : tr("Gets the account back if this app is lost. Keep a copy outside it."),
                                    revealed ? std::span<const RowButton>(shown_buttons)
                                             : std::span<const RowButton>(hidden_buttons),
                                    revealed);
         if (hit == 0) until = revealed ? 0 : now + kRevocationRevealSeconds;
         if (hit == 1) {
             platform::clipboard::set_text(code);
-            kit::show_toast(state, "Copied the revocation code",
+            kit::show_toast(state, tr("Copied the revocation code"),
                             {.tone = widgets::ToastTone::Success, .id = "authenticator-rcode-copied", .seconds = 3});
         }
         return;
@@ -415,8 +417,8 @@ void revocation_row(app::AppState& state, core::Account& a) {
         ui.rcode_input_owner = a.id;
         ui.rcode_input.fill(0);
     }
-    (void)action_row("revocation", icons::token, "Revocation code",
-                     "Not saved. Add the code you wrote down when linking, or removal is not possible.", {}, false);
+    (void)action_row("revocation", icons::token, tr("Revocation code"),
+                     tr("Not saved. Add the code you wrote down when linking, or removal is not possible."), {}, false);
     const float indent = 16.0F + t.spacing.md;
     ImGui::Indent(facet::Px(indent));
     (void)facet::TextField("##revocation-input", ui.rcode_input.data(), ui.rcode_input.size(),
@@ -424,14 +426,13 @@ void revocation_row(app::AppState& state, core::Account& a) {
     ImGui::SameLine(0.0F, facet::Px(t.spacing.sm));
     const std::string trimmed = trim_copy(ui.rcode_input.data());
     ImGui::BeginDisabled(trimmed.empty());
-    if (facet::Button("Save code")) {
+    if (facet::Button(trl("Save code"))) {
         a.sda->revocation_code = trimmed;
         state.vault_dirty = true;
         state.save_vault_if_dirty();
         ui.rcode_input.fill(0);
     }
     ImGui::EndDisabled();
-    facet::ItemTooltip("Saves it in the vault. Steam cannot regenerate this code.");
     ImGui::Unindent(facet::Px(indent));
     gap(t.spacing.sm);
 }
@@ -439,36 +440,36 @@ void revocation_row(app::AppState& state, core::Account& a) {
 // Why one card with a compact list: the revocation code and the occasional tasks read as one
 // list of what can be done, each with a line on what it does; removal ends it behind a divider.
 void draw_manage(app::AppState& state, core::Account& a) {
-    facet::BeginCard("Manage");
+    facet::BeginCard(trl("Manage"));
     revocation_row(state, a);
     facet::Separator();
-    static const RowButton kShowLink[] = {{"Show link"}};
-    if (action_row("backup", facet::Icon("download"), "Back up", "A setup link for another authenticator app",
-                   kShowLink) == 0) {
+    const RowButton show_link[] = {{trl("Show link")}};
+    if (action_row("backup", facet::Icon("download"), tr("Back up"), tr("A setup link for another authenticator app"),
+                   show_link) == 0) {
         auth::request_backup(a.id);
     }
     facet::Separator();
-    static const RowButton kExport[] = {{"Export"}};
-    if (action_row("export", facet::Icon("file"), "Export maFiles",
-                   "Encrypted files for SDA or another copy of this app", kExport) == 0) {
+    const RowButton export_files[] = {{trl("Export")}};
+    if (action_row("export", facet::Icon("file"), tr("Export maFiles"),
+                   tr("Encrypted files for SDA or another copy of this app"), export_files) == 0) {
         widgets::request_export_accounts({a.id}, widgets::ExportFormat::MaFiles);
     }
     facet::Separator();
-    static const RowButton kShow[] = {{"Show"}};
-    if (action_row("secrets", facet::Icon("lock"), "Secrets", "Shared and identity secret, device ID, serial",
-                   kShow) == 0) {
+    const RowButton show[] = {{trl("Show")}};
+    if (action_row("secrets", facet::Icon("lock"), tr("Secrets"), tr("Shared and identity secret, device ID, serial number"),
+                   show) == 0) {
         auth::request_secrets(a.id);
     }
     facet::Separator();
-    static const RowButton kCheck[] = {{"Check"}};
-    if (action_row("verify", facet::Icon("refresh"), "Check with Steam",
-                   "Confirms Steam has this authenticator on record", kCheck) == 0) {
+    const RowButton check[] = {{trl("Check")}};
+    if (action_row("verify", facet::Icon("refresh"), tr("Check with Steam"),
+                   tr("Confirms Steam has this authenticator on record"), check) == 0) {
         auth::request_verify(state, a.id);
     }
     facet::Separator({.opaque = true});
-    static const RowButton kRemove[] = {{"Remove", facet::Icon("trash"), true}};
-    if (action_row("remove", facet::Icon("trash"), "Remove authenticator",
-                   "Email codes or no Steam Guard; trades held for 15 days", kRemove, false, true) == 0) {
+    const RowButton remove[] = {{trl("Remove"), facet::Icon("trash"), true}};
+    if (action_row("remove", facet::Icon("trash"), tr("Remove authenticator"),
+                   tr("Email codes or no Steam Guard; trades held for 15 days"), remove, false, true) == 0) {
         auth::request_remove(a.id);
     }
     facet::EndCard();
@@ -492,21 +493,21 @@ void draw_unlinked(app::AppState& state, const core::Account& a) {
     facet::BeginCard("##unlinked");
     card_header(state, a);
     gap(t.spacing.xl);
-    (void)facet::EmptyState("No authenticator on this account",
-                            {.message = "Linking makes this app the account's Steam Guard: it generates the sign-in "
-                                        "codes and approves trades and market listings.",
+    (void)facet::EmptyState(trl("No authenticator on this account"),
+                            {.message = tr("Linking makes this app the account's Steam Guard: it generates the sign-in "
+                                           "codes and approves trades and market listings."),
                              .icon = icons::authenticator});
     gap(t.spacing.md);
     const bool has_session = !a.access_token.empty();
     begin_centered_row("##unlinked-actions");
     ImGui::BeginDisabled(!has_session);
-    if (facet::Button("Link authenticator", {.variant = facet::ButtonVariant::Primary})) auth::request_link(state, a.id);
+    if (facet::Button(trl("Link authenticator"), {.variant = facet::ButtonVariant::Primary})) auth::request_link(state, a.id);
     ImGui::EndDisabled();
-    if (facet::Button("Import maFile")) open_mafile_import(state);
+    if (facet::Button(trl("Import maFile"))) open_mafile_import(state);
     end_centered_row();
     if (!has_session) {
         gap(t.spacing.sm);
-        facet::StyledText("Linking needs a signed-in session. Sign in with the full login on Add account first.",
+        facet::StyledText(tr("Linking needs a signed-in session. Sign in with the password on Add account first."),
                           {.style = facet::TextStyle::Footnote,
                            .secondary = true,
                            .wrap = true,
@@ -520,18 +521,18 @@ void draw_unlinked(app::AppState& state, const core::Account& a) {
 void draw_no_selection(app::AppState& state, int linked) {
     gap(facet::T().spacing.xxxl);
     if (linked == 0) {
-        if (kit::empty_state("No account has an authenticator yet",
-                             {.message = "Choose an account on the left to link one, or import an maFile you "
-                                         "already have.",
+        if (kit::empty_state(trl("No account has an authenticator"),
+                             {.message = tr("Choose an account on the left to link one, or import a maFile you "
+                                            "already have."),
                               .icon = icons::authenticator,
-                              .action_label = "Import maFile"})) {
+                              .action_label = trl("Import maFile")})) {
             open_mafile_import(state);
         }
         return;
     }
-    (void)kit::empty_state("Choose an account",
-                           {.message = "Its current Steam Guard code shows here. Type to filter the list; Enter "
-                                       "copies the code of the chosen account.",
+    (void)kit::empty_state(trl("Choose an account"),
+                           {.message = tr("Its current Steam Guard code shows here. Type to filter the list; Enter "
+                                          "copies the code of the chosen account."),
                             .icon = icons::authenticator});
 }
 
@@ -614,23 +615,19 @@ void draw_sda(app::AppState& state) {
     int linked = 0;
     for (const auto& a : state.vault.accounts) linked += a.sda.has_value() ? 1 : 0;
     const int total = static_cast<int>(state.vault.accounts.size());
-    char context[96];
-    if (total == 0) {
-        std::snprintf(context, sizeof(context), "Steam Guard codes and authenticators");
-    } else {
-        std::snprintf(context, sizeof(context), total == 1 ? "%d of %d account has an authenticator"
-                                                           : "%d of %d accounts have an authenticator",
-                      linked, total);
-    }
-    { kit::PageHeaderScope header("Authenticator", {.context = context}); }
+    const std::string context =
+        total == 0 ? std::string(tr("Steam Guard codes and authenticators"))
+                   : trn("{linked} of {n} account has an authenticator", "{linked} of {n} accounts have an authenticator",
+                         total, kit::format_count(linked));
+    { kit::PageHeaderScope header(tr("Authenticator"), {.context = context.c_str()}); }
 
     if (total == 0) {
         gap(facet::T().spacing.xxxl);
-        if (kit::empty_state("No accounts in this vault",
-                             {.message = "Add an account first. Its authenticator is managed here once it is linked "
-                                         "or imported.",
+        if (kit::empty_state(trl("No accounts in this vault"),
+                             {.message = tr("Add an account first. Its authenticator is managed here once it is linked "
+                                            "or imported."),
                               .icon = icons::authenticator,
-                              .action_label = "Add account",
+                              .action_label = trl("Add account"),
                               .action_icon = facet::Icon("plus")})) {
             kit::go_to(state, app::Screen::AddAccount);
         }

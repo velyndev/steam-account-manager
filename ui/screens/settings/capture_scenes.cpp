@@ -10,8 +10,6 @@
 #include "app/ui_capture.hpp"
 #include "core/cleaner/plan.hpp"
 #include "core/crypto/secure_string.hpp"
-#include <facet/core/theme.h>
-
 #include "ui/screens/settings/capture_hooks.hpp"
 #include "ui/screens/settings/page.hpp"
 #include "ui/screens/settings_screen.hpp"
@@ -33,19 +31,7 @@ void open_category(AppState& state, SettingsCategory category) {
     SAM_UI_CAPTURE_SCENE(settings_##ident, id, &setup_##ident, 30)
 
 SAM_SETTINGS_SCENE(general, "settings-general", SettingsCategory::General)
-// The theme control shows the theme the capture renders (the harness picks light or dark), so
-// the picture never shows "Dark" selected on a light page.
-void match_rendered_theme(AppState& state) {
-    const auto mode = facet::GetThemeMode() == facet::ThemeMode::Light ? sam::app::ThemeMode::Light
-                                                                        : sam::app::ThemeMode::Dark;
-    state.settings.theme_mode = mode;
-    sam::ui::screens::settings::saved().theme_mode = mode;
-}
-void setup_appearance(AppState& state) {
-    open_category(state, SettingsCategory::Appearance);
-    capture::after_baseline(&match_rendered_theme);
-}
-SAM_UI_CAPTURE_SCENE(settings_appearance, "settings-appearance", &setup_appearance, 30)
+SAM_SETTINGS_SCENE(appearance, "settings-appearance", SettingsCategory::Appearance)
 SAM_SETTINGS_SCENE(accounts, "settings-accounts", SettingsCategory::AccountsRefresh)
 SAM_SETTINGS_SCENE(steam_guard, "settings-steam-guard", SettingsCategory::SteamGuard)
 SAM_SETTINGS_SCENE(sign_in, "settings-sign-in", SettingsCategory::SignInLaunch)
@@ -134,8 +120,8 @@ void setup_cleaner_preview(AppState& state) {
     sam::cleaner::CleanResult last;
     last.succeeded = 41;
     last.failed = 2;
-    last.failure_messages = {L"C:\\Demo\\Steam\\logs\\content_log.txt: the file is in use by another process",
-                             L"C:\\Demo\\Steam\\dumps\\crash_demo.dmp: access is denied"};
+    last.failure_messages = {L"The file could not be deleted: C:\\Demo\\Steam\\logs\\content_log.txt",
+                             L"The file could not be deleted: C:\\Demo\\Steam\\dumps\\crash_demo.dmp"};
     state.cleaner_last = last;
     capture::scroll_to_end();
 }

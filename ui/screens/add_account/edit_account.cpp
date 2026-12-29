@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,6 +24,7 @@
 
 #include "core/account_store/store.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/steam_local/loginusers.hpp"
 #include "core/steam_login/session.hpp"
 #include "platform/clipboard.hpp"
@@ -48,6 +48,7 @@ namespace sam::ui::screens {
 
 namespace {
 
+using add_account_detail::expiry_text;
 using add_account_detail::gap;
 using add_account_detail::hint;
 
@@ -65,19 +66,6 @@ std::string full_login_token(const core::Account& a, const std::string& jwt) {
     return jwt;
 }
 
-std::string expiry_text(std::int64_t exp, std::int64_t now) {
-    if (exp <= 0) return "Unknown";
-    const std::int64_t remaining = exp - now;
-    if (remaining <= 0) return "Expired";
-    char buf[48];
-    if (remaining < 86400) {
-        std::snprintf(buf, sizeof(buf), "In %lld hours", static_cast<long long>(remaining / 3600));
-    } else {
-        std::snprintf(buf, sizeof(buf), "In %lld days", static_cast<long long>(remaining / 86400));
-    }
-    return buf;
-}
-
 // One labelled row: the label in the row's label column, a one-line description under it, the
 // control beside it (stacked under the label when the drawer is narrow, the same for every row).
 class Row {
@@ -90,10 +78,10 @@ public:
 
 // The token for copying: masked, and copied through the app's clipboard that clears itself.
 void token_row(const app::AppState& state, const std::string& full) {
-    char help[96];
-    std::snprintf(help, sizeof(help), "Copy gives the login and the token as one line; it is cleared after %d s.",
-                  state.settings.clipboard_clear_seconds);
-    Row row("Token", help);
+    const std::string help = tr("Copy gives the login and the token as one line.") + std::string(" ") +
+                             trn("The clipboard clears after {n} second.", "The clipboard clears after {n} seconds.",
+                                 state.settings.clipboard_clear_seconds);
+    Row row(trl("Token"), help.c_str());
     if (facet::CopyField("##value", full.c_str(), {.masked = true})) {
         platform::clipboard::set_text_with_auto_clear(full, std::chrono::seconds(state.settings.clipboard_clear_seconds));
     }
@@ -131,7 +119,7 @@ struct AccountEdit {
     std::string replace_text;
     std::string replace_checked;
     add_account_detail::JwtCheck replace_check;
-    std::string replace_error;
+    std::string replace_error;  // in English; empty for none
     bool convert_confirm = false;
 
     void clear_secrets() {
@@ -149,7 +137,7 @@ AccountEdit& account_edit() {
 
 struct MintState {
     std::string account_id;  // the account a token is being created for; empty when none
-    std::string error;
+    std::string error;       // the technical text, in English
     std::string error_account_id;
 };
 
@@ -262,8 +250,8 @@ void identity_card(app::AppState& state, AccountEdit& e, const core::Account& ac
     (void)kit::account_kind_badge(acc);
     gap(facet::T().spacing.md);
     {
-        Row row("Notes");
-        facet::TextArea("##value", &e.notes, {.placeholder = "Anything to remember about this account",
+        Row row(trl("Notes"));
+        facet::TextArea("##value", &e.notes, {.placeholder = tr("Anything to remember about this account"),
                                               .minLines = 2,
                                               .maxLines = 6});
     }
@@ -271,11 +259,11 @@ void identity_card(app::AppState& state, AccountEdit& e, const core::Account& ac
 }
 
 void organisation_card(app::AppState& state, AccountEdit& e) {
-    facet::BeginCard("Organisation");
+    facet::BeginCard(trl("Organisation"));
     {
-        Row row("Group");
+        Row row(trl("Group"));
         std::vector<facet::ChoiceItem> groups;
-        groups.push_back({.label = "No group"});
+        groups.push_back({.label = trl("No group")});
         for (const auto& g : state.vault.groups) groups.push_back({.label = g.name.c_str()});
         (void)facet::Dropdown("##value", &e.group, groups);
     }
@@ -284,32 +272,32 @@ void organisation_card(app::AppState& state, AccountEdit& e) {
         // field. The field's own label takes the same label column, so the rows still line up.
         std::vector<const char*> names;
         for (const auto& t : state.vault.tags) names.push_back(t.name.c_str());
-        (void)facet::TagInput("Tags", &e.tags,
-                              {.placeholder = state.vault.tags.empty() ? "No tags in this vault" : "Add a tag",
+        (void)facet::TagInput(trl("Tags"), &e.tags,
+                              {.placeholder = state.vault.tags.empty() ? tr("No tags in this vault") : tr("Add a tag"),
                                .suggestions = names,
                                .allowCreate = false});
     }
     {
-        Row row("Trust", "Your own rating of this account.");
+        Row row(trl("Trust"), tr("Your own rating of this account."));
         (void)kit::trust_dropdown("##value", &e.trust);
     }
     facet::EndCard();
 }
 
 void sign_in_card(AccountEdit& e) {
-    facet::BeginCard("Sign-in");
+    facet::BeginCard(trl("Sign-in"));
     {
-        Row row("Login", "Renaming here changes only the vault.");
-        facet::TextField("##value", &e.login, {.error = e.login.empty() ? "The login cannot be empty." : nullptr});
+        Row row(trl("Login"), tr("Renaming here changes only the vault."));
+        facet::TextField("##value", &e.login, {.error = e.login.empty() ? tr("The login cannot be empty.") : nullptr});
     }
-    if (facet::BeginDisclosure("Password and Steam Guard secret", &e.secrets_open,
-                               {.summary = e.shared_secret.empty() ? "No secret stored" : nullptr})) {
+    if (facet::BeginDisclosure(trl("Password and Steam Guard secret"), &e.secrets_open,
+                               {.summary = e.shared_secret.empty() ? tr("No secret stored") : nullptr})) {
         {
-            Row row("Password", "Stored encrypted; sign-in types it into Steam.");
+            Row row(trl("Password"), tr("Stored encrypted; sign-in types it into Steam."));
             facet::SecureField("##value", &e.password, {});
         }
         {
-            Row row("Shared secret", "From the maFile; the app makes codes with it.");
+            Row row(trl("Shared secret"), tr("From the maFile; the app makes codes with it."));
             facet::SecureField("##value", &e.shared_secret, {});
         }
         facet::EndDisclosure();
@@ -317,26 +305,26 @@ void sign_in_card(AccountEdit& e) {
     facet::EndCard();
 }
 
-std::string friendly_mint_error(const std::string& raw) {
-    if (raw.find("password") != std::string::npos || raw.find("Password") != std::string::npos) {
-        return "Steam did not accept the stored password. Check it under Sign-in, then try again.";
+const char* friendly_mint_error(const std::string& raw) {
+    if (raw.find("password") != std::string::npos || raw.find("Password") != std::string::npos) {  // i18n: not shown
+        return tr("Steam did not accept the stored password. Check it under Sign-in, then try again.");
     }
-    return "The app could not sign in to Steam to create the token. Try again in a few minutes.";
+    return tr("The app could not sign in to Steam to create the token. Try again in a few minutes.");
 }
 
 void password_token_card(app::AppState& state, const core::Account& acc) {
-    facet::BeginCard("Sign-in token");
+    facet::BeginCard(trl("Sign-in token"));
     const std::string jwt = app::cs2_client_token(acc);
     const std::int64_t now = now_seconds();
     MintState& m = mint();
     if (jwt.empty()) {
-        hint("Lets the app sign this account in without typing the password, and lets CS2 features connect. The "
-             "app creates one the first time the account signs in, or now from the stored password.");
+        hint(tr("Lets the app sign this account in without typing the password, and lets CS2 features connect. The "
+                "app creates one the first time the account signs in, or now from the stored password."));
         gap(facet::T().spacing.sm);
         const bool creating = m.account_id == acc.id;
         const bool can_create = !acc.password.empty();
         ImGui::BeginDisabled(!can_create && !creating);
-        if (facet::Button("Create token", {.icon = icons::token, .loading = creating})) {
+        if (facet::Button(trl("Create token"), {.icon = icons::token, .loading = creating})) {
             m.account_id = acc.id;
             m.error.clear();
             m.error_account_id.clear();
@@ -351,10 +339,10 @@ void password_token_card(app::AppState& state, const core::Account& acc) {
             });
         }
         ImGui::EndDisabled();
-        if (!can_create) facet::ItemTooltip("Creating a token needs the stored password; this account has none.");
+        if (!can_create) facet::ItemTooltip("%s", tr("Creating a token needs the stored password; this account has none."));
         if (!m.error.empty() && m.error_account_id == acc.id) {
             gap(facet::T().spacing.sm);
-            (void)add_account_detail::flow_error("mint-error", "No token was created", friendly_mint_error(m.error).c_str(),
+            (void)add_account_detail::flow_error("mint-error", tr("No token was created"), friendly_mint_error(m.error),
                                                  m.error);
         }
         facet::EndCard();
@@ -364,32 +352,32 @@ void password_token_card(app::AppState& state, const core::Account& acc) {
     {
         const std::int64_t exp = steam_login::jwt_expiry(crypto::make_secure(jwt));
         facet::BeginKeyValueList("##token-facts");
-        facet::KeyValue("Expires", expiry_text(exp, now).c_str(),
+        facet::KeyValue(trl("Expires"), expiry_text(exp).c_str(),
                         {.tone = exp > 0 && exp <= now ? facet::Tone::Destructive : facet::Tone::Neutral});
         facet::EndKeyValueList();
     }
     if (acc.cm_status == core::NfaTokenStatus::Revoked) {
         gap(facet::T().spacing.sm);
-        facet::InlineAlert("Steam refused this token##revoked", nullptr,
-                           "It failed at the last sign-in. The app creates a new one at the next launch.",
+        facet::InlineAlert(trl("Steam refused this token##revoked"), nullptr,
+                           tr("It failed at the last sign-in. The app creates a new one at the next launch."),
                            {.tone = facet::Tone::Destructive});
     }
     facet::EndCard();
 }
 
 void nfa_token_card(app::AppState& state, AccountEdit& e, const core::Account& acc) {
-    facet::BeginCard(e.kind == Kind::Cached ? "Saved session from this PC" : "NFA token");
-    hint("This account has no password; the token is how it signs in.");
+    facet::BeginCard(e.kind == Kind::Cached ? trl("Saved session from this PC") : trl("NFA token"));
+    hint(tr("This account has no password; the token is how it signs in."));
     gap(facet::T().spacing.sm);
     facet::BeginKeyValueList("##nfa-facts");
-    facet::KeyValue("Login", acc.login.empty() ? "Unknown" : kit::login_text(state, acc).c_str());
-    facet::KeyValue("Steam ID", acc.steam_id_64 != 0 ? std::to_string(acc.steam_id_64).c_str() : "Unknown");
+    facet::KeyValue(trl("Login"), acc.login.empty() ? tr("Unknown") : kit::login_text(state, acc).c_str());
+    facet::KeyValue(trl("Steam ID"), acc.steam_id_64 != 0 ? std::to_string(acc.steam_id_64).c_str() : tr("Unknown"));
     if (!acc.refresh_token.empty()) {
-        facet::KeyValue("Expires", expiry_text(acc.refresh_token_expires, now_seconds()).c_str());
+        facet::KeyValue(trl("Expires"), expiry_text(acc.refresh_token_expires).c_str());
     }
     facet::EndKeyValueList();
     if (acc.refresh_token.empty()) {
-        hint("No token stored. Paste one under Replace the token.");
+        hint(tr("No token stored. Paste one under Replace the token."));
     } else {
         std::string plain(acc.refresh_token.begin(), acc.refresh_token.end());
         token_row(state, full_login_token(acc, plain));
@@ -403,8 +391,8 @@ void nfa_token_card(app::AppState& state, AccountEdit& e, const core::Account& a
 bool risky_card(app::AppState& state, AccountEdit& e, core::Account& acc) {
     const facet::Theme& t = facet::T();
     bool reloaded = false;
-    facet::BeginCard("Change how it signs in");
-    if (facet::BeginDisclosure("Replace the token", &e.replace_open)) {
+    facet::BeginCard(trl("Change how it signs in"));
+    if (facet::BeginDisclosure(trl("Replace the token"), &e.replace_open)) {
         if (e.replace_text != e.replace_checked) {
             wipe(e.replace_checked);
             e.replace_checked = e.replace_text;
@@ -412,20 +400,20 @@ bool risky_card(app::AppState& state, AccountEdit& e, core::Account& acc) {
             e.replace_error.clear();
         }
         const bool has_text = !add_account_detail::trim_path(e.replace_text).empty();
-        const char* field_error = !e.replace_error.empty()           ? e.replace_error.c_str()
-                                  : has_text && !e.replace_check.ok ? e.replace_check.error.c_str()
-                                                                     : nullptr;
+        const std::string field_error = !e.replace_error.empty()          ? tr_msg(e.replace_error)
+                                        : has_text && !e.replace_check.ok ? tr_msg(e.replace_check.error)
+                                                                          : std::string();
         facet::TextArea("##replace", &e.replace_text,
-                        {.placeholder = "Paste the new login----token line",
+                        {.placeholder = tr("Paste the new login----token line"),
                          .minLines = 3,
                          .maxLines = 5,
-                         .error = field_error,
+                         .error = field_error.empty() ? nullptr : field_error.c_str(),
                          .helpText = has_text && e.replace_check.ok
-                                         ? (e.replace_check.expired ? "This token has already expired."
-                                                                    : "A valid token. The old one is overwritten.")
+                                         ? (e.replace_check.expired ? tr("This token has already expired.")
+                                                                    : tr("A valid token. The old one is overwritten."))
                                          : nullptr});
         ImGui::BeginDisabled(!(has_text && e.replace_check.ok));
-        if (kit::quiet_destructive_button("Replace token", icons::token)) {
+        if (kit::quiet_destructive_button(trl("Replace token"), icons::token)) {
             const auto r = add_account_detail::import_jwt_token(state, e.replace_text, e.kind != Kind::Cached);
             if (!r.ok) {
                 e.replace_error = r.error;
@@ -436,7 +424,7 @@ bool risky_card(app::AppState& state, AccountEdit& e, core::Account& acc) {
                 state.pull_all_for_account(r.account_id);
                 state.selected_account_id = r.account_id;
                 if (const core::Account* fresh = state.find_account(r.account_id)) load(state, e, *fresh);
-                kit::show_toast(state, "Token replaced", {.tone = widgets::ToastTone::Success});
+                kit::show_toast(state, tr("Token replaced"), {.tone = widgets::ToastTone::Success});
                 reloaded = true;
             }
         }
@@ -445,14 +433,14 @@ bool risky_card(app::AppState& state, AccountEdit& e, core::Account& acc) {
     }
     if (!reloaded && e.kind == Kind::Cached) {
         gap(t.spacing.md);
-        hint("Taken from this PC. Convert it to a full account to add a password and use it like any account you "
-             "added.");
+        hint(tr("Taken from this PC. Convert it to a full account to add a password and use it like any account you "
+                "added."));
         gap(t.spacing.xs);
-        if (facet::Button("Convert to full account")) e.convert_confirm = true;
-        if (kit::confirm_dialog("Convert to a full account?", &e.convert_confirm,
-                                "It leaves the Cached group and loses the Cached tag. Add its password under "
-                                "Sign-in afterwards.",
-                                "Convert account") == facet::DialogResult::Confirmed) {
+        if (facet::Button(trl("Convert to full account"))) e.convert_confirm = true;
+        if (kit::confirm_dialog(trl("Convert to a full account?"), &e.convert_confirm,
+                                tr("It leaves the Cached group and loses the Cached tag. Add its password under "
+                                   "Sign-in afterwards."),
+                                trl("Convert account")) == facet::DialogResult::Confirmed) {
             acc.is_nfa = false;
             auto& tids = acc.tag_ids;
             tids.erase(std::remove(tids.begin(), tids.end(), std::string(core::store::kCachedTagId)), tids.end());
@@ -480,25 +468,25 @@ void draw_edit_notes_modal(app::AppState& state) {
         s.open = true;
     }
     if (s.open && state.selected_account_id != s.account_id) close_notes();
-    if (!facet::BeginModal("Edit notes###edit-notes", &s.open)) return;
+    if (!facet::BeginModal(trl("Edit notes###edit-notes"), &s.open)) return;
     const facet::Theme& t = facet::T();
     core::Account* acc = state.find_account(s.account_id);
     bool close = false;
     if (acc == nullptr) {
-        facet::EmptyState("This account no longer exists", {.message = "It was removed while the dialog was open."});
+        facet::EmptyState(trl("This account no longer exists"), {.message = tr("It was removed in the meantime.")});
         gap(t.spacing.lg);
-        if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) close = true;
+        if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) close = true;
     } else {
         kit::account_row(state, *acc);
         gap(t.spacing.md);
         facet::TextArea("##notes", &s.notes,
-                        {.placeholder = "Anything to remember about this account", .minLines = 5, .maxLines = 12});
+                        {.placeholder = tr("Anything to remember about this account"), .minLines = 5, .maxLines = 12});
         gap(t.spacing.lg);
         facet::BeginStack("##notes-footer", {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
         facet::StackSpacer();
         facet::BeginStack("##notes-actions", {.orientation = facet::Orientation::Horizontal});
-        if (facet::Button("Cancel")) close = true;
-        if (facet::Button("Save notes", {.variant = facet::ButtonVariant::Primary})) {
+        if (facet::Button(trl("Cancel"))) close = true;
+        if (facet::Button(trl("Save notes"), {.variant = facet::ButtonVariant::Primary})) {
             acc->notes = to_wide(s.notes);
             state.vault_dirty = true;
             state.save_vault_if_dirty();
@@ -530,7 +518,7 @@ void draw_edit_account_modal(app::AppState& state) {
     // At most 45 percent of the window, so the list stays visible on a 900 wide window or at 1.5x.
     const float window_units = ImGui::GetMainViewport()->Size.x / facet::Px(1.0F);
     const float extent = std::clamp(window_units * 0.45F, 340.0F, kDrawerWidth);
-    if (!facet::BeginDrawer("Edit account###edit-account", &e.open, {.extent = extent})) {
+    if (!facet::BeginDrawer(trl("Edit account###edit-account"), &e.open, {.extent = extent})) {
         if (!e.password.empty() || !e.shared_secret.empty() || !e.replace_text.empty()) e.clear_secrets();
         return;
     }
@@ -538,9 +526,9 @@ void draw_edit_account_modal(app::AppState& state) {
     core::Account* acc = state.find_account(e.account_id);
     bool close = false;
     if (acc == nullptr) {
-        facet::EmptyState("This account no longer exists", {.message = "It was removed while the editor was open."});
+        facet::EmptyState(trl("This account no longer exists"), {.message = tr("It was removed in the meantime.")});
         gap(t.spacing.lg);
-        if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) close = true;
+        if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) close = true;
         facet::EndDrawer();
         if (close) close_account_edit();
         return;
@@ -571,9 +559,9 @@ void draw_edit_account_modal(app::AppState& state) {
     facet::BeginStack("##edit-footer", {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
     facet::StackSpacer();
     facet::BeginStack("##edit-actions", {.orientation = facet::Orientation::Horizontal});
-    if (facet::Button("Cancel")) close = true;
+    if (facet::Button(trl("Cancel"))) close = true;
     ImGui::BeginDisabled(e.kind == Kind::Password && e.login.empty());
-    if (facet::Button("Save changes", {.variant = facet::ButtonVariant::Primary})) {
+    if (facet::Button(trl("Save changes"), {.variant = facet::ButtonVariant::Primary})) {
         if (core::Account* target = state.find_account(e.account_id)) save(state, e, *target);
         close = true;
     }
@@ -609,7 +597,7 @@ void setup_edit_notes(app::AppState& state) {
     state.current_screen = app::Screen::Accounts;
     state.selected_account_id = app::ui_capture::demo_account_id(3);
     if (core::Account* a = state.find_account(state.selected_account_id)) {
-        a->notes = L"Main account for the weekend league. Trade lock ends after the next reset.";
+        a->notes = L"Main account for the weekend league. Trade lock ends after the next reset.";  // i18n: not shown
     }
     state.notes_edit_requested = true;
 }
@@ -632,7 +620,7 @@ void setup_bundle_export(app::AppState& state) {
     std::vector<std::string> ids;
     for (int i = 0; i < 8; ++i) ids.push_back(app::ui_capture::demo_account_id(i));
     widgets::request_export_accounts(std::move(ids));
-    widgets::export_capture::set_passphrase("placeholder pass", "placeholder");
+    widgets::export_capture::set_passphrase("placeholder pass", "placeholder");  // i18n: not shown
 }
 
 }  // namespace

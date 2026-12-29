@@ -6,6 +6,7 @@
 #include <string>
 #include <system_error>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_local/loginusers.hpp"
 #include "core/steam_local/vdf_file.hpp"
@@ -21,12 +22,12 @@ using steam_local::VdfNode;
 
 std::optional<fs::path> subscriptions_path(std::uint64_t steam_id_64, DeployResult& out) {
     if (steam_id_64 == 0) {
-        out.message = "account has no resolved SteamID";
+        out.message = en("This account has no Steam ID yet. Refresh it first.");
         return std::nullopt;
     }
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return std::nullopt;
     }
 
@@ -128,7 +129,7 @@ DeployResult clear_all_workshop_blocks() {
 
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return out;
     }
     const fs::path userdata = *steam / L"userdata";

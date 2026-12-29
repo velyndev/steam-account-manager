@@ -7,6 +7,8 @@
 
 #include <imgui.h>
 
+#include <facet/core/theme.h>
+
 #include "app/settings.hpp"
 
 namespace sam::ui::theme {
@@ -21,6 +23,10 @@ namespace sam::ui::theme {
 // `animate` is false. Turns on facet::SyncImGuiStyle so every later theme or scale change,
 // including a System-mode switch that follows Windows, reaches the stock style.
 void apply_appearance(const app::Settings& settings, bool animate = true);
+
+// Facet's theme mode for the setting, and back.
+facet::ThemeMode to_facet(app::ThemeMode mode);
+app::ThemeMode from_facet(facet::ThemeMode mode);
 
 // "#RRGGBB" (or "RRGGBB") to an opaque color; nullopt for an empty or malformed string.
 std::optional<ImVec4> parse_accent(std::string_view hex);

@@ -29,6 +29,7 @@
 #include "core/account_store/store.hpp"
 #include "core/crypto/rng.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/sda/totp.hpp"
 #include "core/steam_login/mobile_auth.hpp"
@@ -72,6 +73,7 @@ struct LoginWizard {
     bool email_confirmation_mode = false;
 
     core::Account account;
+    // The messages are kept in English and translated where they are drawn.
     std::string error;       // a flow error, shown on the step it happened in
     std::string guard_note;  // a rejected code, shown under the code field
     std::string guard_raw;   // Steam's own words for it, in the field's tooltip
@@ -88,7 +90,7 @@ struct LoginWizard {
     int generation = 0;
 
     bool relogin = false;
-    std::string relogin_login;
+    std::string relogin_login;  // the login whose saved session ended
 
     bool merged = false;
     std::string account_id;
@@ -233,7 +235,7 @@ void launch_poll_worker(LoginWizard* w, app::AppState& state) {
             if (poll_aborted(w, gen)) return;
             w->poll_running = false;
             w->busy = false;
-            w->error = "Steam did not confirm the sign-in within 2 minutes.";
+            w->error = N_("Steam did not confirm the sign-in within 2 minutes.");
         });
     });
 }
@@ -316,6 +318,9 @@ void start_sign_in(LoginWizard& wiz, app::AppState& state) {
 // Where a submitted code came from, for the note when Steam refuses it.
 enum class CodeSource { Typed, SharedSecret, Mailbox };
 
+constexpr const char* kAppCodeRefused =
+    N_("Steam did not accept this code. Codes change every 30 seconds: type the one the app shows now.");
+
 void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam_login::GuardKind kind,
                  CodeSource source) {
     wiz.busy = true;
@@ -335,19 +340,18 @@ void submit_code(LoginWizard& wiz, app::AppState& state, std::string code, steam
             if (!ok) {
                 switch (source) {
                     case CodeSource::SharedSecret:
-                        w->guard_note = "Steam did not accept the code made from the shared secret. Check the "
-                                        "secret, or type the code the app shows.";
+                        w->guard_note = N_("Steam did not accept the code made from the shared secret. Check the "
+                                           "secret, or type the code the app shows.");
                         break;
                     case CodeSource::Mailbox:
-                        w->guard_note = "Steam did not accept the code from the mailbox. Type the code from the "
-                                        "newest Steam email.";
+                        w->guard_note = N_("Steam did not accept the code from the mailbox. Type the code from the "
+                                           "newest Steam email.");
                         break;
                     case CodeSource::Typed:
                         w->guard_note = kind == steam_login::GuardKind::EmailCode
-                                            ? "Steam did not accept this code. Type the code from the newest Steam "
-                                              "email."
-                                            : "Steam did not accept this code. Codes change every 30 seconds: type "
-                                              "the one the app shows now.";
+                                            ? N_("Steam did not accept this code. Type the code from the newest Steam "
+                                                 "email.")
+                                            : kAppCodeRefused;
                         break;
                 }
                 w->guard_raw = err;
@@ -409,28 +413,35 @@ void cancel(LoginWizard& wiz) {
 using add_account_detail::begin_commit_bar;
 using add_account_detail::begin_flow;
 using add_account_detail::begin_step_card;
+using add_account_detail::centered_text;
 using add_account_detail::done_header;
 using add_account_detail::end_flow;
 using add_account_detail::end_step_card;
 using add_account_detail::flow_error;
 using add_account_detail::gap;
 
-constexpr const char* kSteps[] = {"Credentials", "Steam Guard", "Session", "Done"};
+constexpr const char* kSteps[] = {N_("Credentials"), N_("Steam Guard"), N_("Session"), N_("Done")};
 
-// Steam's answers in plain words (rule 5); the raw text stays behind "Details".
-std::string friendly_login_error(const std::string& raw) {
+// Steam's answers in plain words (rule 5); the raw text, matched in English, stays behind "Details".
+const char* friendly_login_error(const std::string& raw) {
     auto has = [&](const char* s) { return raw.find(s) != std::string::npos; };
-    if (has("RateLimit") || has("rate limit") || has("429")) {
-        return "Steam blocked sign-ins from this network for a while after too many attempts. Wait a few minutes, "
-               "then try again.";
+    if (has("RateLimit") || has("rate limit") || has("429")) {  // i18n: not shown
+        return tr("Steam blocked sign-ins from this network for a while after too many attempts. Wait a few minutes, "
+                  "then try again.");
     }
-    if (has("InvalidPassword") || has("password")) return "The login or the password is wrong. Check both, then try again.";
-    if (has("2 minutes")) return "Steam did not confirm the sign-in within 2 minutes. Sign in again and approve it sooner.";
-    if (has("Expired") || has("expired")) return "The sign-in request expired before it was confirmed. Sign in again.";
-    if (has("timed out") || has("Timeout") || has("network") || has("HTTP") || has("curl")) {
-        return "Steam could not be reached. Check the internet connection, then try again.";
+    if (has("InvalidPassword") || has("password")) {  // i18n: not shown
+        return tr("The login or the password is wrong. Check both, then try again.");
     }
-    return "Steam did not let this sign-in through. Check the login and password, then try again.";
+    if (has("2 minutes")) {  // i18n: not shown
+        return tr("Steam did not confirm the sign-in within 2 minutes. Sign in again and approve it sooner.");
+    }
+    if (has("Expired") || has("expired")) {  // i18n: not shown
+        return tr("The sign-in request expired before it was confirmed. Sign in again.");
+    }
+    if (has("timed out") || has("Timeout") || has("network") || has("HTTP") || has("curl")) {  // i18n: not shown
+        return tr("Steam could not be reached. Check the internet connection, then try again.");
+    }
+    return tr("Steam did not let this sign-in through. Check the login and password, then try again.");
 }
 
 // A centered spinner over what is being waited for: the one moving thing of a waiting step.
@@ -440,43 +451,45 @@ void waiting(const char* text) {
     facet::Spinner("##spin", {.size = facet::ControlSize::Large});
     facet::EndStack();
     gap(facet::T().spacing.sm);
-    facet::BeginStack("##waiting-text", centered);
-    facet::StyledText(text);
-    facet::EndStack();
+    centered_text(text);
 }
 
 void draw_credentials(LoginWizard& wiz, app::AppState& state) {
     const facet::Theme& t = facet::T();
-    begin_step_card("##credentials", wiz.relogin ? "Sign in once more" : "Sign in to Steam",
-                    wiz.relogin ? nullptr : "The login and password of the account. Steam may ask for a code next.");
+    begin_step_card("##credentials", tr("Sign in to Steam"),
+                    wiz.relogin ? nullptr : tr("The login and password of the account. Steam may ask for a code next."));
     if (wiz.relogin) {
-        const std::string message = "Steam ended the saved session of " + wiz.relogin_login +
-                                    ". Sign in once more so the app can keep using this account.";
-        facet::StyledText(message.c_str(), {.wrap = true});
+        const core::Account* acc = core::store::find_existing_account(state.vault, 0, wiz.relogin_login);
+        const std::string login = acc != nullptr ? kit::login_text(state, *acc) : wiz.relogin_login;
+        facet::StyledText(trf("Steam ended the saved session of {account}. Sign in again so the app can keep using it.",
+                              login).c_str(),
+                          {.wrap = true});
         gap(t.spacing.lg);
     }
     ImGui::BeginDisabled(wiz.busy);
-    facet::TextField("Login", &wiz.username, {.placeholder = "The name you sign in with, not the profile name"});
-    facet::SecureField("Password", &wiz.password, {});
+    facet::TextField(trl("Login"), &wiz.username, {.placeholder = tr("The name you sign in with, not the profile name")});
+    facet::SecureField(trl("Password"), &wiz.password, {});
     gap(t.spacing.xs);
-    if (facet::BeginDisclosure("Steam Guard secret", &wiz.secret_open,
-                               {.summary = wiz.shared_secret.empty() ? "Optional" : "Set"})) {
-        facet::SecureField("Shared secret", &wiz.shared_secret,
-                           {.helpText = "From the account's maFile. With it the app types the Steam Guard codes."});
+    if (facet::BeginDisclosure(trl("Steam Guard secret"), &wiz.secret_open,
+                               {.summary = wiz.shared_secret.empty() ? tr("Optional") : tr("Set")})) {
+        facet::SecureField(trl("Shared secret"), &wiz.shared_secret,
+                           {.helpText = tr("From the account's maFile. With it the app types the Steam Guard codes.")});
         facet::EndDisclosure();
     }
     ImGui::EndDisabled();
     if (!wiz.error.empty()) {
         gap(t.spacing.md);
         // The commit button retries, so the alert carries no second retry action.
-        (void)flow_error("login-error", "Steam refused the sign-in", friendly_login_error(wiz.error).c_str(), wiz.error);
+        (void)flow_error("login-error", tr("Steam refused the sign-in"), friendly_login_error(wiz.error), wiz.error);
     }
     end_step_card();
 
     const bool ready = !wiz.username.empty() && !wiz.password.empty();
-    begin_commit_bar(wiz.busy ? "Asking Steam to start a sign-in" : ready ? nullptr : "Enter the login and password");
+    begin_commit_bar(wiz.busy ? tr("Asking Steam to start a sign-in")
+                     : ready  ? nullptr
+                              : tr("Enter the login and password"));
     ImGui::BeginDisabled(!ready && !wiz.busy);
-    if (facet::Button(wiz.relogin ? "Sign in again" : "Sign in to Steam",
+    if (facet::Button(wiz.relogin ? trl("Sign in again") : trl("Sign in to Steam"),
                       {.variant = facet::ButtonVariant::Primary, .loading = wiz.busy})) {
         start_sign_in(wiz, state);
     }
@@ -506,41 +519,40 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
     }
 
     const bool show_code_field = wiz.has_device_code || wiz.has_email_code;
-    const char* title = wiz.confirmation_mode        ? "Approve the sign-in"
-                        : wiz.email_confirmation_mode ? "Approve the sign-in by email"
-                        : wiz.chosen_guard == steam_login::GuardKind::EmailCode ? "Enter the code from the email"
-                                                                                 : "Enter the code from the app";
+    const char* title = wiz.confirmation_mode         ? tr("Approve the sign-in")
+                        : wiz.email_confirmation_mode ? tr("Approve the sign-in by email")
+                        : email_code                  ? tr("Enter the code from the email")
+                                                      : tr("Enter the code from the app");
     begin_step_card("##guard", title);
     if (wiz.confirmation_mode) {
-        waiting("Tap Approve in the Steam Mobile app.");
+        waiting(tr("Tap Approve in the Steam Mobile app."));
     } else if (wiz.email_confirmation_mode) {
-        waiting("Open the email Steam sent and confirm the sign-in.");
+        waiting(tr("Open the email Steam sent and confirm the sign-in."));
     } else if (wiz.auto_guard_submitted && wiz.busy) {
-        waiting("Sending a code made from the shared secret.");
+        waiting(tr("Sending a code made from the shared secret."));
     }
 
     bool edited = false;
     if (show_code_field) {
         if (conf_active || (wiz.auto_guard_submitted && wiz.busy)) gap(t.spacing.xl);
-        const char* instruction = conf_active ? "Or type a Steam Guard code instead"
-                                  : wiz.chosen_guard == steam_login::GuardKind::EmailCode
-                                      ? "Steam sent a five-character code to the account's email address"
-                                      : "The Steam Mobile app shows a five-character code for this account";
-        // One centered stack per line: a stack centers a run as a whole, so the shorter code
-        // cells would sit at the run's leading edge under the wider instruction.
-        const facet::StackOptions centered{.align = facet::LayoutAlign::Center, .width = facet::AvailableWidthUnits()};
-        facet::BeginStack("##code-text", centered);
-        facet::StyledText(instruction, {.secondary = true});
-        facet::EndStack();
+        const char* instruction = conf_active ? tr("Or type a Steam Guard code instead")
+                                  : email_code
+                                      ? tr("Steam sent a five-character code to the account's email address")
+                                      : tr("The Steam Mobile app shows a five-character code for this account");
+        centered_text(instruction, {.secondary = true});
         gap(t.spacing.md);
+        const facet::StackOptions centered{.align = facet::LayoutAlign::Center, .width = facet::AvailableWidthUnits()};
         facet::BeginStack("##code-cells", centered);
         ImGui::BeginDisabled(wiz.busy);
+        const std::string note = tr_msg(wiz.guard_note);
         edited = facet::PinCodeInput("##guard-code", &wiz.guard_code,
                                      {.length = 5,
                                       .numericOnly = false,
                                       .size = facet::ControlSize::Large,
-                                      .error = wiz.guard_note.empty() ? nullptr : wiz.guard_note.c_str()});
-        if (!wiz.guard_raw.empty() && !wiz.guard_note.empty()) facet::ItemTooltip("Steam said: %s", wiz.guard_raw.c_str());
+                                      .error = note.empty() ? nullptr : note.c_str()});
+        if (!wiz.guard_raw.empty() && !note.empty()) {
+            facet::ItemTooltip("%s", trf("Steam said: {answer}", tr_msg(wiz.guard_raw)).c_str());
+        }
         ImGui::EndDisabled();
         facet::EndStack();
         std::transform(wiz.guard_code.begin(), wiz.guard_code.end(), wiz.guard_code.begin(),
@@ -550,36 +562,34 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
 
         if (email_code && (wiz.mail_waiting || !wiz.mail_note.empty() || !mail_ready)) {
             gap(t.spacing.md);
-            facet::BeginStack("##mail-status", centered);
             if (wiz.mail_waiting) {
-                const std::string text = "Looking for the code in " + mailbox.username + "###mail-wait";
+                facet::BeginStack("##mail-status", centered);
+                const std::string text = trf("Looking for the code in {mailbox}", mailbox.username) + "###mail-wait";
                 facet::StatusPill(text.c_str(), {.liveDot = true, .size = facet::ControlSize::Small});
-            } else if (!wiz.mail_note.empty()) {
-                const std::string text = wiz.mail_note + " Type the code from the email.";
-                facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true,
-                                                 .width = 420.0F});
+                facet::EndStack();
             } else {
-                facet::StyledText("Settings, Steam Guard can read these codes from a mailbox for you.",
-                                  {.style = facet::TextStyle::Footnote, .secondary = true});
+                const std::string text = wiz.mail_note.empty()
+                                             ? tr("Settings, Steam Guard can read these codes from a mailbox for you.")
+                                             : tr_msg(wiz.mail_note) + " " + tr("Type the code from the email.");
+                centered_text(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
             }
-            facet::EndStack();
         }
     }
     if (!wiz.error.empty()) {
         gap(t.spacing.lg);
-        if (flow_error("guard-error", "The sign-in stopped", friendly_login_error(wiz.error).c_str(), wiz.error,
-                       "Sign in again")) {
+        if (flow_error("guard-error", tr("The sign-in stopped"), friendly_login_error(wiz.error), wiz.error,
+                       trl("Sign in again"))) {
             start_sign_in(wiz, state);
         }
     }
     end_step_card();
 
-    begin_commit_bar(wiz.busy ? "Waiting for Steam" : nullptr);
-    if (facet::Button("Cancel sign-in")) cancel(wiz);
+    begin_commit_bar(wiz.busy ? tr("Waiting for Steam") : nullptr);
+    if (facet::Button(trl("Cancel sign-in"))) cancel(wiz);
     if (show_code_field) {
         const bool complete = wiz.guard_code.size() == 5;
         ImGui::BeginDisabled(!complete && !wiz.busy);
-        const bool pressed = facet::Button("Submit code", {.variant = facet::ButtonVariant::Primary, .loading = wiz.busy});
+        const bool pressed = facet::Button(trl("Submit code"), {.variant = facet::ButtonVariant::Primary, .loading = wiz.busy});
         ImGui::EndDisabled();
         if ((pressed || (edited && complete && !wiz.busy)) && complete) {
             wiz.stop_mail();
@@ -589,27 +599,30 @@ void draw_guard(LoginWizard& wiz, app::AppState& state) {
 }
 
 void draw_polling(LoginWizard& wiz, app::AppState& state) {
-    begin_step_card("##session", "Waiting for Steam");
+    begin_step_card("##session", tr("Waiting for Steam"));
     if (wiz.error.empty()) {
         launch_poll_worker(&wiz, state);
-        waiting("Steam is confirming the session. This takes a few seconds.");
-    } else if (flow_error("poll-error", "The sign-in stopped", friendly_login_error(wiz.error).c_str(), wiz.error,
-                          "Sign in again")) {
+        waiting(tr("Steam is confirming the session. This takes a few seconds."));
+    } else if (flow_error("poll-error", tr("The sign-in stopped"), friendly_login_error(wiz.error), wiz.error,
+                          trl("Sign in again"))) {
         start_sign_in(wiz, state);
     }
     end_step_card();
     begin_commit_bar();
-    if (facet::Button("Cancel sign-in")) cancel(wiz);
+    if (facet::Button(trl("Cancel sign-in"))) cancel(wiz);
 }
 
 void draw_done(LoginWizard& wiz, app::AppState& state) {
     const facet::Theme& t = facet::T();
     const core::Account* acc = state.find_account(wiz.account_id);
-    const std::string who = acc != nullptr ? kit::display_name(state, *acc) : std::string("the account");
-    const std::string title = (wiz.merged ? "Signed in again as " : "Added ") + who;
+    std::string title = wiz.merged ? tr("Signed in again") : tr("Account added");
+    if (acc != nullptr) {
+        const std::string name = kit::display_name(state, *acc);
+        title = wiz.merged ? trf("Signed in again as {account}", name) : trf("Added {account}", name);
+    }
     facet::BeginCard("##done");
-    done_header(title.c_str(), wiz.merged ? "The account has a fresh session. Its data refreshes in the background."
-                                          : "The account is in the vault. Its data loads in the background.");
+    done_header(title.c_str(), wiz.merged ? tr("The account has a fresh session. Its data refreshes in the background.")
+                                          : tr("The account is in the vault. Its data loads in the background."));
     if (acc != nullptr) {
         const facet::StackOptions centered{.align = facet::LayoutAlign::Center, .width = facet::AvailableWidthUnits()};
         facet::BeginStack("##who", centered);
@@ -619,11 +632,11 @@ void draw_done(LoginWizard& wiz, app::AppState& state) {
     bool import_mafile = false;
     if (!wiz.has_authenticator) {
         gap(t.spacing.lg);
-        import_mafile = facet::InlineAlert("No authenticator in the vault##no-sda", nullptr,
-                                           "Without its Steam Guard secret the app cannot make codes or approve trades "
-                                           "for this account. If you have its maFile, import it and it joins this "
-                                           "account.",
-                                           {.actionLabel = "Import its maFile"}) == facet::InlineAlertAction::Action;
+        import_mafile = facet::InlineAlert(trl("No authenticator in the vault##no-sda"), nullptr,
+                                           tr("Without its Steam Guard secret the app cannot make codes or approve trades "
+                                              "for this account. If you have its maFile, import it and it joins this "
+                                              "account."),
+                                           {.actionLabel = trl("Import its maFile")}) == facet::InlineAlertAction::Action;
     }
     facet::EndCard();
     if (!wiz.merged) {
@@ -633,7 +646,7 @@ void draw_done(LoginWizard& wiz, app::AppState& state) {
 
     begin_commit_bar();
     const std::string id = wiz.account_id;
-    if (facet::Button("Add another account")) {
+    if (facet::Button(trl("Add another account"))) {
         wiz.reset();
         add_account_detail::open_chooser();
     } else {
@@ -660,10 +673,8 @@ bool begin_relogin(app::AppState& state, const std::string& login) {
     wiz.username = login;
     wiz.relogin = true;
     wiz.relogin_login = login;
-    if (core::Account* acc = core::store::find_existing_account(state.vault, 0, login)) {
-        wiz.relogin_login = kit::login_text(state, *acc);
-        if (!acc->password.empty()) wiz.password.assign(acc->password.begin(), acc->password.end());
-    }
+    const core::Account* acc = core::store::find_existing_account(state.vault, 0, login);
+    if (acc != nullptr && !acc->password.empty()) wiz.password.assign(acc->password.begin(), acc->password.end());
     return true;
 }
 
@@ -718,8 +729,8 @@ void setup_login_guard_error(AppState& state) {
     setup_login_guard(state);
     LoginWizard& w = wizard();
     w.guard_code.clear();
-    w.guard_note = "Steam did not accept this code. Codes change every 30 seconds: type the one the app shows now.";
-    w.guard_raw = "InvalidLoginAuthCode";
+    w.guard_note = kAppCodeRefused;
+    w.guard_raw = "InvalidLoginAuthCode";  // i18n: not shown
 }
 
 // An account with email codes. The mailbox scenes set the mailbox and the state its wait would
@@ -754,7 +765,7 @@ void setup_login_email_missed(AppState& state) {
     set_demo_mailbox(state);
     LoginWizard& w = wizard();
     w.mail_started = true;
-    w.mail_note = "No email with a Steam Guard code for demo-new-account arrived within 120 seconds.";
+    w.mail_note = "No email with a Steam Guard code for demo-new-account arrived within 120 seconds.";  // i18n: not shown
 }
 
 void setup_login_error(AppState& state) {
@@ -762,7 +773,7 @@ void setup_login_error(AppState& state) {
     LoginWizard& w = wizard();
     w.username = "demo-new-account";
     w.password = "placeholder";
-    w.error = "RateLimitExceeded";
+    w.error = "RateLimitExceeded";  // i18n: not shown
 }
 
 void setup_login_relogin(AppState& state) {

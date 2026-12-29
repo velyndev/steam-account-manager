@@ -40,6 +40,20 @@ IDI_APP_ICON ICON "assets/icon.ico"
 317 RCDATA "assets/ranks/wingman/17.png"
 318 RCDATA "assets/ranks/wingman/18.png"
 
+// Translations (IDR_TRANSLATION_BASE + index in i18n::languages()).
+401 RCDATA "translations/de.po"
+402 RCDATA "translations/es.po"
+403 RCDATA "translations/fr.po"
+404 RCDATA "translations/it.po"
+405 RCDATA "translations/pl.po"
+406 RCDATA "translations/pt-BR.po"
+407 RCDATA "translations/tr.po"
+408 RCDATA "translations/ru.po"
+409 RCDATA "translations/uk.po"
+410 RCDATA "translations/zh-CN.po"
+411 RCDATA "translations/ja.po"
+412 RCDATA "translations/ko.po"
+
 1 VERSIONINFO
     FILEVERSION    SAM_VERSION_BIN
     PRODUCTVERSION SAM_VERSION_BIN

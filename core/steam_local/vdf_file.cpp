@@ -10,6 +10,7 @@
 #include <sstream>
 #include <system_error>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/fs.hpp"
 
 namespace sam::steam_local {
@@ -105,20 +106,20 @@ bool backup_and_write(const fs::path& path, const std::string& text, bool restri
         bak += L".bak." + timestamp_suffix();
         fs::copy_file(path, bak, fs::copy_options::overwrite_existing, ec);
         if (ec) {
-            error = "backup of " + path.filename().string() + " failed: " + ec.message();
+            error = en("The backup of {file} failed: {error}", path.filename().string(), ec.message());
             return false;
         }
     } else {
         fs::create_directories(path.parent_path(), ec);
         if (ec) {
-            error = "could not create " + path.parent_path().string() + ": " + ec.message();
+            error = en("The folder could not be created: {error}", ec.message());
             return false;
         }
     }
     try {
         platform::atomic_write_file(path, as_bytes(text), restrict_acl);
     } catch (const std::exception& ex) {
-        error = std::string("write failed: ") + ex.what();
+        error = ex.what();
         return false;
     }
     if (lock_read_only && existed) platform::set_file_read_only(path, true);

@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/http/client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/sda/confirmation.hpp"
 #include "core/steam_login/web_session.hpp"
@@ -25,11 +26,11 @@ OfferActionResult post_action(core::Account& a, const std::string& url,
     OfferActionResult out;
 
     if (a.is_nfa) {
-        out.error = "trades need an account with an authenticator";
+        out.error = en("Trades need an account with an authenticator.");
         return out;
     }
     if (!steam_login::ensure_web_session(a)) {
-        out.error = "session expired - refresh or re-login this account";
+        out.error = en("The session expired. Refresh or sign in to this account again.");
         out.needs_relogin = true;
         return out;
     }
@@ -52,18 +53,18 @@ OfferActionResult post_action(core::Account& a, const std::string& url,
     out.http_status = static_cast<int>(resp.status);
 
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status == 429) {
-        out.error = "rate limited by Steam (429)";
+        out.error = en("Steam is limiting requests from this PC (HTTP 429).");
         return out;
     }
     if (resp.status != 200) {
         std::string msg;
         try { msg = json::parse(resp.body).value("strError", ""); } catch (...) {}
-        out.error = msg.empty() ? ("http " + std::to_string(resp.status)) : msg;
+        out.error = msg.empty() ? en("Steam answered with HTTP {status}.", resp.status) : msg;
         return out;
     }
 
@@ -76,7 +77,7 @@ OfferActionResult post_action(core::Account& a, const std::string& url,
         out.needs_confirmation = j.value("needs_mobile_confirmation", false);
         out.ok = true;
     } catch (const std::exception& ex) {
-        out.error = "unexpected response from Steam";
+        out.error = en("Steam sent an unexpected response.");
         SAM_LOG_WARN("trade action: parse error {} body='{}'", ex.what(), resp.body);
     }
     return out;
@@ -115,19 +116,19 @@ SendOfferResult send_trade_offer(core::Account& a, const TradeUrl& trade_url,
     SendOfferResult out;
 
     if (a.is_nfa) {
-        out.error = "trades need an account with an authenticator";
+        out.error = en("Trades need an account with an authenticator.");
         return out;
     }
     if (!trade_url.ok) {
-        out.error = "invalid trade URL";
+        out.error = en("The offer has an invalid trade URL.");
         return out;
     }
     if (give.empty()) {
-        out.error = "no items selected";
+        out.error = en("No items are selected.");
         return out;
     }
     if (!steam_login::ensure_web_session(a)) {
-        out.error = "session expired - refresh or re-login this account";
+        out.error = en("The session expired. Refresh or sign in to this account again.");
         out.needs_relogin = true;
         return out;
     }
@@ -178,12 +179,12 @@ SendOfferResult send_trade_offer(core::Account& a, const TradeUrl& trade_url,
     const auto resp = http::request(req);
     out.http_status = static_cast<int>(resp.status);
     if (resp.status == 401 || resp.status == 403) {
-        out.error = "http " + std::to_string(resp.status);
+        out.error = en("Steam answered with HTTP {status}.", resp.status);
         out.needs_relogin = true;
         return out;
     }
     if (resp.status == 429) {
-        out.error = "rate limited by Steam (429)";
+        out.error = en("Steam is limiting requests from this PC (HTTP 429).");
         return out;
     }
 
@@ -201,10 +202,10 @@ SendOfferResult send_trade_offer(core::Account& a, const TradeUrl& trade_url,
             out.ok = true;
             return out;
         }
-        out.error = "no tradeofferid in response";
+        out.error = en("Steam sent an unexpected response.");
     } catch (const std::exception& ex) {
-        out.error = resp.status == 200 ? "unexpected response from Steam"
-                                       : ("http " + std::to_string(resp.status));
+        out.error = resp.status == 200 ? en("Steam sent an unexpected response.")
+                                       : en("Steam answered with HTTP {status}.", resp.status);
         SAM_LOG_WARN("send_trade_offer: parse error {} body='{}'", ex.what(), resp.body);
     }
     return out;
@@ -213,13 +214,13 @@ SendOfferResult send_trade_offer(core::Account& a, const TradeUrl& trade_url,
 ConfirmResult confirm_sent_offer(core::Account& a, const std::string& offer_id) {
     ConfirmResult out;
     if (!a.sda.has_value() || a.sda->identity_secret.empty() || a.sda->device_id.empty()) {
-        out.error = "no authenticator data for auto-confirm";
+        out.error = en("This account has no authenticator to confirm the offer with.");
         return out;
     }
 
     const auto fetched = sda::fetch_confirmations(a);
     if (!fetched.ok) {
-        out.error = fetched.error.empty() ? "fetch confirmations failed" : fetched.error;
+        out.error = fetched.error.empty() ? en("The confirmations could not be read.") : fetched.error;
         return out;
     }
 
@@ -240,7 +241,7 @@ ConfirmResult confirm_sent_offer(core::Account& a, const std::string& offer_id) 
         out.ok = true;
         return out;
     }
-    out.error = err.empty() ? "confirm failed" : err;
+    out.error = err.empty() ? en("Steam did not accept the confirmation.") : err;
     return out;
 }
 

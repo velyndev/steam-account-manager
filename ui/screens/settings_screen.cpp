@@ -1,6 +1,7 @@
 #include "ui/screens/settings_screen.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 #include <facet/widgets/navigation.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/feedback.hpp"
@@ -41,36 +43,36 @@ struct CategoryDef {
     SettingsCategory category;
     void (*draw)(settings::Page& p);
     facet::Icon icon;
-    const char* description;  // one line under the category title
+    const char* description;  // one line under the category title, in English
 };
 
 // In SettingsCategory order, so a category value indexes it.
 const CategoryDef kDefs[] = {
     {SettingsCategory::General, &settings::draw_general, facet::Icon("settings"),
-     "Windows logon, administrator rights, the clipboard and auto-lock."},
+     N_("Windows logon, administrator rights, the clipboard and auto-lock.")},
     {SettingsCategory::Appearance, &settings::draw_appearance, facet::Icon("palette"),
-     "Theme, accent and size, and what the account views show."},
+     N_("Theme, accent and size, and what the account views show.")},
     {SettingsCategory::AccountsRefresh, &settings::draw_accounts_refresh, facet::Icon("refresh"),
-     "When account data is fetched, where it comes from, and what the games cost."},
+     N_("When account data is fetched, where it comes from, and what the games cost.")},
     {SettingsCategory::SteamGuard, &settings::draw_steam_guard, icons::authenticator,
-     "Codes, the copy shortcut, codes from email, confirmations and auto-approve."},
+     N_("Codes, the copy shortcut, codes from email, confirmations and auto-approve.")},
     {SettingsCategory::SignInLaunch, &settings::draw_sign_in_launch, facet::Icon("play"),
-     "How accounts sign in and what each launch changes on them."},
-    {SettingsCategory::Cs2, &settings::draw_cs2, icons::crosshair, "The Game Coordinator connection and the CS2 screen."},
-    {SettingsCategory::Trading, &settings::draw_trading, icons::trade, "Sent offers, rate limits and saved trade links."},
+     N_("How accounts sign in and what each launch changes on them.")},
+    {SettingsCategory::Cs2, &settings::draw_cs2, icons::crosshair, N_("The Game Coordinator connection and the CS2 screen.")},
+    {SettingsCategory::Trading, &settings::draw_trading, icons::trade, N_("Sent offers, rate limits and saved trade links.")},
     {SettingsCategory::Notifications, &settings::draw_notifications, facet::Icon("bell"),
-     "Ban and cooldown notices, where they appear and how long they stay."},
-    {SettingsCategory::Network, &settings::draw_network, facet::Icon("link"), "Proxies for the app's own web traffic."},
+     N_("Ban and cooldown notices, where they appear and how long they stay.")},
+    {SettingsCategory::Network, &settings::draw_network, facet::Icon("link"), N_("Proxies for the app's own web traffic.")},
     {SettingsCategory::PrivacySecurity, &settings::draw_privacy_security, facet::Icon("eye-off"),
-     "What is hidden on screen, unlocking without the password, and safe mode."},
+     N_("What is hidden on screen, unlocking without the password, and safe mode.")},
     {SettingsCategory::VaultsStorage, &settings::draw_vaults_storage, icons::vault,
-     "Your vaults and where the app keeps its data."},
-    {SettingsCategory::About, &settings::draw_about, facet::Icon("info"), "Version, updates and license."},
-    {SettingsCategory::Cleaner, &settings::draw_cleaner, facet::Icon("trash"), "Deletes what Steam leaves on this PC."},
+     N_("Your vaults and where the app keeps its data.")},
+    {SettingsCategory::About, &settings::draw_about, facet::Icon("info"), N_("Version, updates and license.")},
+    {SettingsCategory::Cleaner, &settings::draw_cleaner, facet::Icon("trash"), N_("Deletes what Steam leaves on this PC.")},
     {SettingsCategory::HwidSpoofer, &settings::draw_hwid_spoofer, facet::Icon("monitor"),
-     "Replaces hardware identifiers when an account launches."},
+     N_("Replaces hardware identifiers when an account launches.")},
     {SettingsCategory::Loaders, &settings::draw_loaders, facet::Icon("file"),
-     "Third-party programs run when CS2 starts."},
+     N_("Third-party programs run when CS2 starts.")},
 };
 static_assert(std::size(kDefs) == static_cast<std::size_t>(kSettingsCategoryCount));
 
@@ -87,9 +89,15 @@ ScreenState& screen_state() {
     return s;
 }
 
+// Facet copies the texts of a shortcut, so a language change registers it again under its id.
 facet::ShortcutId save_shortcut() {
-    static const facet::ShortcutId id =
-        facet::RegisterShortcut("settings.save", ImGuiMod_Ctrl | ImGuiKey_S, {.label = "Save settings", .group = "Settings"});
+    static facet::ShortcutId id;
+    static std::uint32_t generation = 0;
+    if (!id.IsValid() || generation != i18n::generation()) {
+        generation = i18n::generation();
+        id = facet::RegisterShortcut("settings.save", ImGuiMod_Ctrl | ImGuiKey_S,
+                                     {.label = tr("Save settings"), .group = tr("Settings")});
+    }
     return id;
 }
 
@@ -123,6 +131,17 @@ void select(ScreenState& st, int category) {
     st.detail_open = true;
 }
 
+// The width in units a category's row needs: its icon, its title and the hit count of a search.
+float widest_category(const app::AppState& state) {
+    float widest = 0.0F;
+    for (const kit::SettingsCategoryInfo& info : kit::settings_categories()) {
+        if (kit::settings_category_hidden(state, info.category)) continue;
+        const char* title = kit::settings_category_title(info.category);
+        widest = std::max(widest, facet::MeasureText(facet::TextStyle::Body, title).x / facet::Px(1.0F));
+    }
+    return widest + 84.0F;
+}
+
 // One run of category rows as a Facet list without a surface: rows straight on the page with
 // the selection pill, so the list reads as secondary to the app sidebar. `ids` are category
 // values. Returns the category picked by click, Enter or double click, or -1.
@@ -144,7 +163,8 @@ int category_rows(const char* id, const std::vector<int>& ids, ScreenState& st, 
     if (facet::BeginVirtualList(id, static_cast<int>(ids.size()), &selection,
                                 {.rowHeight = kRowHeight,
                                  .height = kRowHeight * static_cast<float>(ids.size()) + 2.0F + extra})) {
-        if (ImGui::GetScrollMaxY() > 0.0F) extra += ImGui::GetScrollMaxY() / facet::Px(1.0F) + 1.0F;        facet::RowRange range;
+        if (ImGui::GetScrollMaxY() > 0.0F) extra += ImGui::GetScrollMaxY() / facet::Px(1.0F) + 1.0F;
+        facet::RowRange range;
         while (facet::NextVisibleRows(&range)) {
             for (int r = range.first; r < range.last; ++r) {
                 const int index = ids[static_cast<std::size_t>(r)];
@@ -173,7 +193,7 @@ int category_rows(const char* id, const std::vector<int>& ids, ScreenState& st, 
 // counts show on the rows; the list has no surface of its own, so the app sidebar stays the
 // one navigation column with a card behind it.
 void draw_navigation(app::AppState& state, ScreenState& st) {
-    if (facet::SearchField("##settings-search", &st.query, {.placeholder = "Search settings"}) && searching(st)) {
+    if (facet::SearchField("##settings-search", &st.query, {.placeholder = tr("Search settings")}) && searching(st)) {
         st.detail_open = true;
     }
     ImGui::Spacing();
@@ -187,7 +207,7 @@ void draw_navigation(app::AppState& state, ScreenState& st) {
     int picked = category_rows("##categories", normal, st, search);
     if (!risky.empty()) {
         ImGui::Spacing();
-        facet::StyledText("Ban risk", {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::StyledText(tr("Ban risk"), {.style = facet::TextStyle::Footnote, .secondary = true});
         const int risky_pick = category_rows("##risky-categories", risky, st, search);
         if (risky_pick >= 0) picked = risky_pick;
     }
@@ -203,15 +223,20 @@ void draw_navigation_bar(app::AppState& state, ScreenState& st) {
         if (kit::settings_category_hidden(state, info.category)) continue;
         const int index = static_cast<int>(info.category);
         ids.push_back(index);
-        items.push_back({.label = info.title, .icon = kDefs[index].icon, .group = info.unsafe ? "Ban risk" : nullptr});
+        items.push_back({.label = trl(info.title),
+                         .icon = kDefs[index].icon,
+                         .group = info.unsafe ? tr("Ban risk") : nullptr});
     }
     int current = -1;
     for (std::size_t i = 0; i < ids.size(); ++i) {
         if (ids[i] == st.active) current = static_cast<int>(i);
     }
     facet::BeginStack("##settings-nav-bar", {.orientation = facet::Orientation::Horizontal});
-    facet::Dropdown("##category", &current, items, {.maxVisibleRows = 16, .width = 240.0F});
-    facet::SearchField("##settings-search", &st.query, {.placeholder = "Search settings", .width = 240.0F});
+    // Wider than its usual width only where the search field beside it leaves room.
+    const float room = facet::AvailableWidthUnits() - 240.0F - facet::T().spacing.md;
+    const float width = std::max(240.0F, std::min(widest_category(state), room));
+    facet::Dropdown("##category", &current, items, {.maxVisibleRows = 16, .width = width});
+    facet::SearchField("##settings-search", &st.query, {.placeholder = tr("Search settings"), .width = 240.0F});
     facet::EndStack();
     if (current >= 0 && ids[static_cast<std::size_t>(current)] != st.active) {
         select(st, ids[static_cast<std::size_t>(current)]);
@@ -221,10 +246,10 @@ void draw_navigation_bar(app::AppState& state, ScreenState& st) {
 
 void draw_unsaved_bar(app::AppState& state) {
     switch (facet::UnsavedChangesBar("##settings-unsaved", settings::pending_count(state),
-                                     {.applyLabel = "Save", .revertLabel = "Discard", .applyShortcut = save_shortcut()})) {
+                                     {.applyLabel = trl("Save"), .revertLabel = trl("Discard"), .applyShortcut = save_shortcut()})) {
         case facet::UnsavedChangesAction::Apply:
             settings::save_pending(state);
-            kit::show_toast(state, "Settings saved", {.tone = widgets::ToastTone::Success, .id = "settings-saved"});
+            kit::show_toast(state, tr("Settings saved"), {.tone = widgets::ToastTone::Success, .id = "settings-saved"});
             break;
         case facet::UnsavedChangesAction::Revert: settings::discard_pending(state); break;
         case facet::UnsavedChangesAction::None: break;
@@ -256,10 +281,10 @@ void draw_content(app::AppState& state, ScreenState& st) {
         int total = 0;
         for (const int h : p.hits) total += h;
         if (total == 0) {
-            const std::string title = "No settings match \"" + st.query + "\"";
-            if (facet::EmptyState(title.c_str(), {.message = "Try another word, for example proxy, cache, theme or hotkey.",
+            const std::string title = trf("No settings match \"{query}\"", st.query) + "###no-settings";
+            if (facet::EmptyState(title.c_str(), {.message = tr("Try another word, for example proxy, cache, theme or hotkey."),
                                                   .icon = facet::Icon("search"),
-                                                  .actionLabel = "Clear the search"})) {
+                                                  .actionLabel = trl("Clear the search")})) {
                 st.query.clear();
             }
         }
@@ -267,7 +292,7 @@ void draw_content(app::AppState& state, ScreenState& st) {
         // The category name is on the selected list row (or in the dropdown), so the pane starts
         // with its one-line summary: page title, section headings and this read as three levels.
         const CategoryDef& def = kDefs[st.active];
-        facet::StyledText(def.description, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+        facet::StyledText(tr(def.description), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
         settings::begin_category(p, def.category);
         def.draw(p);
@@ -285,8 +310,8 @@ void draw_content(app::AppState& state, ScreenState& st) {
 
 std::string page_context(const app::AppState& state) {
     const app::VaultInfo* v = state.vault_registry.find(platform::active_vault_id());
-    if (v == nullptr || v->name.empty()) return "Most options belong to the open vault.";
-    return "Most options belong to the vault " + v->name + ".";
+    if (v == nullptr || v->name.empty()) return tr("Most options belong to the open vault.");
+    return trf("Most options belong to the vault {vault}.", v->name);
 }
 
 }  // namespace
@@ -346,7 +371,7 @@ void draw_settings(app::AppState& state) {
     kit::PageScope page("settings", {.scroll = false});
     {
         const std::string context = page_context(state);
-        kit::PageHeaderScope header("Settings", {.context = context.c_str()});
+        kit::PageHeaderScope header(tr("Settings"), {.context = context.c_str()});
     }
 
     if (st.query != st.last_query) {
@@ -364,7 +389,8 @@ void draw_settings(app::AppState& state) {
             facet::EndScrollArea();
         }
     } else {
-        facet::BeginListDetail("##settings-layout", &st.detail_open, {.listWidth = 236.0F});
+        facet::BeginListDetail("##settings-layout", &st.detail_open,
+                               {.listWidth = std::clamp(widest_category(state), 236.0F, 320.0F)});
         if (facet::BeginListPane()) {
             draw_navigation(state, st);
             facet::EndListPane();

@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstdio>
 
+#include "core/i18n/i18n.hpp"
+
 namespace sam::core {
 
 namespace {
@@ -37,16 +39,16 @@ BanEvent make_event(const std::string& account_id, BanEventKind kind,
 
 const char* ban_event_kind_label(BanEventKind k) {
     switch (k) {
-        case BanEventKind::NewVacBan:       return "VAC ban";
-        case BanEventKind::NewGameBan:      return "Game ban";
-        case BanEventKind::NewCommunityBan: return "Community ban";
-        case BanEventKind::NewTradeBan:     return "Trade ban";
-        case BanEventKind::NewVacLive:      return "VAC-Live";
-        case BanEventKind::BanRemoved:      return "Ban removed";
-        case BanEventKind::CooldownStarted: return "Cooldown started";
-        case BanEventKind::CooldownEnded:   return "Cooldown ended";
+        case BanEventKind::NewVacBan:       return N_("VAC ban");
+        case BanEventKind::NewGameBan:      return N_("Game ban");
+        case BanEventKind::NewCommunityBan: return N_("Community ban");
+        case BanEventKind::NewTradeBan:     return N_("Trade ban");
+        case BanEventKind::NewVacLive:      return N_("VAC live");
+        case BanEventKind::BanRemoved:      return N_("Ban removed");
+        case BanEventKind::CooldownStarted: return N_("Cooldown started");
+        case BanEventKind::CooldownEnded:   return N_("Cooldown ended");
     }
-    return "Change";
+    return N_("Status change");
 }
 
 PreviousSnapshot snapshot_from(const BanStatus& bans, const CS2Status& cs2) {

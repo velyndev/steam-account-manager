@@ -190,9 +190,12 @@
     <ClCompile Include="app\item_catalog.cpp" />
     <ClCompile Include="app\item_prices.cpp" />
     <ClCompile Include="app\app_state_items.cpp" />
+    <ClCompile Include="app\translations.cpp" />
     <ClCompile Include="core\time_aligner.cpp" />
     <ClCompile Include="core\log.cpp" />
     <ClCompile Include="core\update_check.cpp" />
+    <ClCompile Include="core\i18n\i18n.cpp" />
+    <ClCompile Include="core\i18n\po.cpp" />
     <ClCompile Include="core\sda\totp.cpp" />
     <ClCompile Include="core\sda\confirmation.cpp" />
     <ClCompile Include="core\sda\mafile.cpp" />
@@ -293,6 +296,7 @@
     <ClCompile Include="ui\main_window.cpp" />
     <ClCompile Include="ui\stb_impl.cpp" />
     <ClCompile Include="ui\theme.cpp" />
+    <ClCompile Include="ui\language.cpp" />
     <ClCompile Include="ui\util.cpp" />
     <ClCompile Include="ui\kit\account.cpp" />
     <ClCompile Include="ui\kit\actions.cpp" />
@@ -304,6 +308,7 @@
     <ClCompile Include="ui\kit\row_line.cpp" />
     <ClCompile Include="ui\kit\secrets.cpp" />
     <ClCompile Include="ui\kit\standing.cpp" />
+    <ClCompile Include="ui\kit\table.cpp" />
     <ClCompile Include="ui\kit\transient.cpp" />
     <ClCompile Include="ui\shell\activity.cpp" />
     <ClCompile Include="ui\shell\capture_kit.cpp" />
@@ -382,6 +387,8 @@
     <ClCompile Include="ui\widgets\avatar_cache.cpp" />
     <ClCompile Include="ui\widgets\bundle_dialogs.cpp" />
     <ClCompile Include="ui\widgets\rank_image.cpp" />
+    <ClCompile Include="ui\widgets\flags.cpp" />
+    <ClCompile Include="ui\widgets\translations.cpp" />
     <ClCompile Include="ui\widgets\toast_stack.cpp" />
     <ClCompile Include="ui\widgets\export_accounts.cpp" />
     <ClCompile Include="core\sda\mafile_export.cpp" />
@@ -544,6 +551,7 @@
     <ClInclude Include="ui\kit\row_line.hpp" />
     <ClInclude Include="ui\kit\secrets.hpp" />
     <ClInclude Include="ui\kit\standing.hpp" />
+    <ClInclude Include="ui\kit\table.hpp" />
     <ClInclude Include="ui\kit\transient.hpp" />
     <ClInclude Include="ui\shell\shell.hpp" />
     <ClInclude Include="ui\screens\accounts_screen.hpp" />

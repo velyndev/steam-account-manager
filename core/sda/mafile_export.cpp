@@ -12,6 +12,7 @@
 #include "core/crypto/base64.hpp"
 #include "core/crypto/kdf.hpp"
 #include "core/crypto/rng.hpp"
+#include "core/i18n/i18n.hpp"
 
 namespace sam::sda {
 
@@ -66,10 +67,10 @@ bool encrypt_and_write_mafile(const std::filesystem::path& path,
                               const core::Account& account,
                               const crypto::SecureString& passphrase,
                               std::string* err) {
-    auto fail = [&](const char* msg) { if (err) *err = msg; return false; };
+    auto fail = [&](std::string msg) { if (err) *err = std::move(msg); return false; };
 
-    if (!account.sda.has_value())        return fail("account has no Steam Guard data");
-    if (passphrase.empty())              return fail("passphrase must not be empty");
+    if (!account.sda.has_value())        return fail(en("This account has no authenticator."));
+    if (passphrase.empty())              return fail(en("The passphrase cannot be empty."));
 
     const auto inner = build_inner_json(account);
     const std::string inner_text = inner.dump();
@@ -103,9 +104,9 @@ bool encrypt_and_write_mafile(const std::filesystem::path& path,
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) return fail("could not open output file for write");
+    if (!f) return fail(en("The file could not be written."));
     f << out.dump();
-    if (!f) return fail("write to output file failed");
+    if (!f) return fail(en("The file could not be written."));
     return true;
 }
 

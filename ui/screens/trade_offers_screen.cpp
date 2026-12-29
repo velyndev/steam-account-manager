@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -26,6 +25,7 @@
 #include <facet/widgets/overlays.h>
 
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/trade/actions.hpp"
 #include "core/trade/inventory.hpp"
 #include "core/trade/offers.hpp"
@@ -35,9 +35,11 @@
 #include "ui/kit/actions.hpp"
 #include "ui/kit/feedback.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/screens/confirmations_screen.hpp"
 #include "ui/screens/trade_offers/trade_offers_ui.hpp"
@@ -50,6 +52,10 @@ namespace trade_offers_detail {
 
 namespace {
 namespace trade = core::trade;
+
+std::string login_limited_text(std::int64_t seconds) {
+    return en_n("login rate-limited, try again in {n} s", "login rate-limited, try again in {n} s", seconds);
+}
 }  // namespace
 
 std::int64_t now_unix() {
@@ -58,9 +64,9 @@ std::int64_t now_unix() {
 }
 
 const char* cannot_trade_reason(const core::Account& a) {
-    if (a.is_nfa) return "Token-only (NFA) account: trades need a full sign-in with password";
-    if (a.steam_id_64 == 0) return "Steam ID not known yet: sign in once to resolve it";
-    if (a.refresh_token.empty()) return "No saved sign-in: sign in to Steam once from this app";
+    if (a.is_nfa) return tr("Token-only (NFA) account: trades need a full sign-in with password");
+    if (a.steam_id_64 == 0) return tr("Steam ID not known yet: sign in once to resolve it");
+    if (a.refresh_token.empty()) return tr("No saved sign-in: sign in to Steam once from this app");
     return nullptr;
 }
 
@@ -158,16 +164,14 @@ void submit_account_refresh(app::AppState& state, const core::Account& seed) {
         if (!result.ok && result.needs_relogin) {
             const auto cd = state.relogin_cooldown_seconds(creds.id);
             if (cd > 0) {
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), "login rate-limited, try again in %lld s", static_cast<long long>(cd));
-                result.error = buf;
+                result.error = login_limited_text(cd);
             } else {
                 std::string relogin_err;
                 if (state.auto_relogin(creds.id, creds, &relogin_err)) {
                     apply_refreshed_tokens(state, creds);
                     result = trade::get_trade_offers(creds, true);
                 } else {
-                    result.error = "auto-relogin failed: " + relogin_err;
+                    result.error = en("auto-relogin failed: {error}", relogin_err);
                 }
             }
         }
@@ -215,7 +219,7 @@ void submit_inventory_load(app::AppState& state, const core::Account& seed) {
                     apply_refreshed_tokens(state, creds);
                     res = trade::fetch_inventory(creds, creds.steam_id_64, 730, 2, 2000, 0);
                 } else {
-                    res.error = "auto-relogin failed: " + e;
+                    res.error = en("auto-relogin failed: {error}", e);
                 }
             }
         }
@@ -261,16 +265,14 @@ void submit_action(app::AppState& state, const core::Account& acc, const trade::
         if (!result.ok && result.needs_relogin) {
             const auto cd = state.relogin_cooldown_seconds(aid);
             if (cd > 0) {
-                char buf[96];
-                std::snprintf(buf, sizeof(buf), "login rate-limited, try again in %lld s", static_cast<long long>(cd));
-                result.error = buf;
+                result.error = login_limited_text(cd);
             } else {
                 std::string relogin_err;
                 if (state.auto_relogin(aid, cap_acc, &relogin_err)) {
                     apply_refreshed_tokens(state, cap_acc);
                     result = run(cap_acc);
                 } else {
-                    result.error = "auto-relogin failed: " + relogin_err;
+                    result.error = en("auto-relogin failed: {error}", relogin_err);
                 }
             }
         }
@@ -286,21 +288,25 @@ void submit_action(app::AppState& state, const core::Account& acc, const trade::
         const bool needs_conf = result.needs_confirmation;
         const std::string err = result.error;
         state.post_ui_callback([&state, aid, oid, kind, from_received, ok, needs_conf, err] {
-            const char* verb = kind == 'a' ? "accepted" : (kind == 'd' ? "declined" : "canceled");
             if (ok) {
                 erase_offer(state, aid, oid, from_received);
                 if (kind == 'a' && needs_conf) {
-                    kit::show_toast(state, "Trade accepted: confirm it in Confirmations",
+                    kit::show_toast(state, tr("Offer accepted: confirm it in Confirmations"),
                                     {.tone = widgets::ToastTone::Warning, .id = "trade-" + oid, .account_id = aid});
                     confirmations_trigger_refresh_all(state);
                 } else {
-                    kit::show_toast(state, std::string("Trade ") + verb,
+                    kit::show_toast(state,
+                                    kind == 'a'   ? tr("Offer accepted")
+                                    : kind == 'd' ? tr("Offer declined")
+                                                  : tr("Offer canceled"),
                                     {.tone = widgets::ToastTone::Success, .id = "trade-" + oid, .account_id = aid});
                 }
             } else {
                 g_offer_errors[oid] = err;
-                const char* what = kind == 'a' ? "Accept" : (kind == 'd' ? "Decline" : "Cancel");
-                kit::show_toast(state, std::string(what) + " failed. " + trade_offers_ui::human_error(err),
+                const char* what = kind == 'a'   ? tr("Could not accept the offer.")
+                                   : kind == 'd' ? tr("Could not decline the offer.")
+                                                 : tr("Could not cancel the offer.");
+                kit::show_toast(state, std::string(what) + " " + trade_offers_ui::human_error(err),
                                 {.tone = widgets::ToastTone::Destructive, .id = "trade-" + oid, .account_id = aid});
             }
         });
@@ -339,14 +345,6 @@ using namespace trade_offers_detail;
 
 void note(const char* text) {
     facet::StyledText(text, {.style = facet::TextStyle::Footnote, .secondary = true});
-}
-
-std::string seconds_text(std::int64_t s) {
-    return kit::format_count(s) + " s";
-}
-
-std::string plural(int n, const char* one, const char* many) {
-    return kit::format_count(n) + " " + (n == 1 ? one : many);
 }
 
 bool in_scope(const core::Account& a) {
@@ -471,21 +469,23 @@ void offer_actions(app::AppState& state, const OfferRow& r, kit::RowCell* cell) 
     };
     ImGui::BeginDisabled(r.busy);
     if (!o.is_our_offer && o.state == trade::TradeOfferState::Active) {
-        if (facet::Button("Accept", {.icon = facet::Icon("check"), .size = size, .loading = r.busy})) accept(state, r);
+        if (facet::Button(trl("Accept"), {.icon = facet::Icon("check"), .size = size, .loading = r.busy})) {
+            accept(state, r);
+        }
         next();
-        if (facet::Button("Decline", {.variant = facet::ButtonVariant::Plain, .size = size})) {
+        if (facet::Button(trl("Decline"), {.variant = facet::ButtonVariant::Plain, .size = size})) {
             submit_action(state, *r.account, o, 'd');
         }
     } else if (o.is_our_offer && (o.state == trade::TradeOfferState::Active ||
                                   o.state == trade::TradeOfferState::CreatedNeedsConfirmation)) {
         if (o.state == trade::TradeOfferState::CreatedNeedsConfirmation && r.account->sda.has_value()) {
-            if (facet::Button("Confirm", {.icon = icons::confirmations, .size = size, .loading = r.busy})) {
+            if (facet::Button(trl("Confirm"), {.icon = icons::confirmations, .size = size, .loading = r.busy})) {
                 submit_confirm_sent(state, *r.account, o.offer_id);
             }
-            facet::ItemTooltip("Approve the mobile confirmation with this account's authenticator");
+            facet::ItemTooltip("%s", tr("Approve the mobile confirmation with this account's authenticator"));
             next();
         }
-        if (kit::quiet_destructive_button("Cancel offer", facet::Icon("close"), size)) {
+        if (kit::quiet_destructive_button(trl("Cancel offer"), facet::Icon("close"), size)) {
             g_ui.confirm_cancel_id = o.offer_id;
             g_ui.confirm_account_id = r.account->id;
             g_ui.confirm_cancel_open = true;
@@ -497,40 +497,42 @@ void offer_actions(app::AppState& state, const OfferRow& r, kit::RowCell* cell) 
 void offer_status(const OfferRow& r) {
     const trade::TradeOffer& o = r.offer;
     if (r.busy) {
-        facet::Spinner("Working", {.size = facet::ControlSize::Small});
+        facet::Spinner(trl("Working"), {.size = facet::ControlSize::Small});
         return;
     }
     if (auto it = g_offer_errors.find(o.offer_id); it != g_offer_errors.end()) {
-        facet::StatusPill("Action failed###status", {.tone = facet::Tone::Destructive, .icon = facet::Icon("error")});
+        facet::StatusPill(trl("Action failed###status"),
+                          {.tone = facet::Tone::Destructive, .icon = facet::Icon("error")});
         facet::ItemTooltip("%s", human_error(it->second).c_str());
         return;
     }
     switch (o.state) {
         case trade::TradeOfferState::Active:
             if (o.is_our_offer) {
-                facet::StatusPill("Waiting for partner###status", {.tone = facet::Tone::Neutral});
+                facet::StatusPill(trl("Waiting for partner###status"), {.tone = facet::Tone::Neutral});
             } else {
-                facet::StatusPill("Waiting for you###status", {.tone = facet::Tone::Accent});
+                facet::StatusPill(trl("Waiting for you###status"), {.tone = facet::Tone::Accent});
             }
             break;
         case trade::TradeOfferState::CreatedNeedsConfirmation:
-            facet::StatusPill("Needs mobile confirmation###status",
+            facet::StatusPill(trl("Needs mobile confirmation###status"),
                               {.tone = facet::Tone::Warning, .icon = icons::confirmations});
             break;
         case trade::TradeOfferState::InEscrow: {
-            const std::string text = "In escrow until " + format_day(o.escrow_end_unix) + "###status";
+            const std::string text = trf("In escrow until {date}", format_day(o.escrow_end_unix)) + "###status";
             facet::StatusPill(text.c_str(), {.tone = facet::Tone::Warning, .icon = facet::Icon("clock")});
             break;
         }
         default:
-            facet::StatusPill((std::string(trade::to_string(o.state)) + "###status").c_str());
+            facet::StatusPill((tr_msg(trade::to_string(o.state)) + "###status").c_str());
             break;
     }
 }
 
 std::string age_text(const trade::TradeOffer& o) {
     if (o.created_unix <= 0) return {};
-    return std::string(o.is_our_offer ? "Sent " : "Received ") + ui::format_relative(o.created_unix);
+    const std::string when = ui::format_relative(o.created_unix);
+    return o.is_our_offer ? trf("Sent {when}", when) : trf("Received {when}", when);
 }
 
 // --- Account status beside the tabs ----------------------------------------------------------
@@ -539,33 +541,34 @@ std::string age_text(const trade::TradeOffer& o) {
 // must not push the offers down, so the list stays where the eye left it.
 void draw_failures(app::AppState& state, const ScopeFacts& facts) {
     if (facts.failures.empty()) return;
-    const std::string label = plural(static_cast<int>(facts.failures.size()), "account", "accounts") +
-                              " could not be checked###failures";
+    const std::string label = trn("{n} account could not be checked", "{n} accounts could not be checked",
+                                  static_cast<std::int64_t>(facts.failures.size())) +
+                              "###failures";
     if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Plain, .icon = facet::Icon("error"),
                                       .size = facet::ControlSize::Small})) {
         g_ui.failures_open = !g_ui.failures_open;
     }
     if (!facet::BeginPopover("##failures-popover", &g_ui.failures_open, {.width = 380.0F})) return;
     const facet::Theme& t = facet::T();
-    facet::Text(facet::TextStyle::Headline, "Accounts that could not be checked");
+    facet::Text(facet::TextStyle::Headline, "%s", tr("Accounts that could not be checked"));
     for (const auto& f : facts.failures) {
         ImGui::PushID(f.account->id.c_str());
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
         kit::account_row(state, *f.account, {.layout = kit::AccountRowOptions::Layout::OneLine});
         facet::StyledText(human_error(f.error).c_str(),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
-        facet::ItemTooltip("%s", f.error.c_str());
+        facet::ItemTooltip("%s", tr_msg(f.error).c_str());
         if (error_needs_sign_in(f.error)) {
-            if (facet::Button("Show account", {.size = facet::ControlSize::Small})) {
+            if (facet::Button(trl("Show account"), {.size = facet::ControlSize::Small})) {
                 g_ui.failures_open = false;
                 kit::open_account(state, f.account->id);
             }
         } else {
             const auto cd = refresh_cooldown_remaining(state, f.account->id);
             if (cd > 0) {
-                const std::string wait = "You can try again in " + seconds_text(cd) + ".";
-                note(wait.c_str());
-            } else if (facet::Button("Try again", {.icon = facet::Icon("refresh"), .size = facet::ControlSize::Small})) {
+                note(trn("You can try again in {n} second.", "You can try again in {n} seconds.", cd).c_str());
+            } else if (facet::Button(trl("Try again"),
+                                     {.icon = facet::Icon("refresh"), .size = facet::ControlSize::Small})) {
                 submit_account_refresh(state, *f.account);
             }
         }
@@ -576,22 +579,23 @@ void draw_failures(app::AppState& state, const ScopeFacts& facts) {
 
 void draw_cannot_trade(app::AppState& state, const ScopeFacts& facts) {
     if (facts.cannot_trade.empty()) return;
-    const std::string label = plural(static_cast<int>(facts.cannot_trade.size()), "account", "accounts") +
-                              " can't trade###cant-trade";
+    const std::string label = trn("{n} account can't trade", "{n} accounts can't trade",
+                                  static_cast<std::int64_t>(facts.cannot_trade.size())) +
+                              "###cant-trade";
     if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Plain, .icon = facet::Icon("info"),
                                       .size = facet::ControlSize::Small})) {
         g_ui.cant_trade_open = !g_ui.cant_trade_open;
     }
     if (!facet::BeginPopover("##cant-trade-popover", &g_ui.cant_trade_open, {.width = 360.0F})) return;
-    facet::Text(facet::TextStyle::Headline, "Accounts that can't trade");
+    facet::Text(facet::TextStyle::Headline, "%s", tr("Accounts that can't trade"));
     const facet::Theme& t = facet::T();
     const int limit = 12;
     int n = 0;
     for (const core::Account* a : facts.cannot_trade) {
         if (n++ == limit) {
-            const std::string rest = "and " + plural(static_cast<int>(facts.cannot_trade.size()) - limit,
-                                                     "more account", "more accounts");
-            note(rest.c_str());
+            note(trn("and {n} more account", "and {n} more accounts",
+                     static_cast<std::int64_t>(facts.cannot_trade.size()) - limit)
+                     .c_str());
             break;
         }
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));
@@ -644,12 +648,22 @@ void draw_offer_table(app::AppState& state, std::vector<OfferRow>& rows, bool in
     const float row_h = offer_row_height();
 
     std::vector<facet::DataTableColumn> cols;
-    cols.push_back({.label = with_account ? "Offer" : "Partner", .width = 180.0F});
-    cols.push_back({.label = "You give"});
-    cols.push_back({.label = "You receive"});
+    cols.push_back({.label = with_account ? trl("Offer") : trl("Partner"), .width = 180.0F});
+    cols.push_back({.label = trl("You give")});
+    cols.push_back({.label = trl("You receive")});
     if (with_actions) {
-        cols.push_back({.label = "Status", .width = 176.0F});
-        cols.push_back({.label = "##actions", .width = incoming ? 168.0F : 196.0F});
+        // The fixed widths hold the English texts; a longer translation widens its column.
+        const auto button = [](const char* label, bool icon) {
+            return kit::fit_width(label, facet::ControlSize::Small, icon);
+        };
+        const float status = incoming ? button(tr("Waiting for you"), false)
+                                      : std::max(button(tr("Waiting for partner"), false),
+                                                 button(tr("Needs mobile confirmation"), true));
+        const float actions =
+            t.spacing.sm + (incoming ? button(trl("Accept"), true) + button(trl("Decline"), false)
+                                     : button(trl("Confirm"), true) + button(trl("Cancel offer"), true));
+        cols.push_back({.label = trl("Status"), .width = std::max(176.0F, status)});
+        cols.push_back({.label = "##actions", .width = std::max(incoming ? 168.0F : 196.0F, actions)});
     }
 
     const float needed = static_cast<float>(rows.size()) * row_h + t.list.rowHeight + t.spacing.md;
@@ -658,6 +672,7 @@ void draw_offer_table(app::AppState& state, std::vector<OfferRow>& rows, bool in
 
     g_ui.selection.UserData = &rows;
     g_ui.selection.AdapterIndexToStorageId = &row_storage_id;
+    kit::refit_columns("##offers", cols);
     if (!facet::BeginDataTable("##offers", cols, static_cast<int>(rows.size()), &g_ui.selection,
                                {.singleSelect = true, .rowHeight = row_h, .height = height})) {
         return;
@@ -674,7 +689,7 @@ void draw_offer_table(app::AppState& state, std::vector<OfferRow>& rows, bool in
                 kit::RowCell cell;
                 if (with_account) {
                     const std::string name = kit::display_name(state, *r.account);
-                    const std::string with = "with " + partner_name(state, r.offer);
+                    const std::string with = trf("with {partner}", partner_name(state, r.offer));
                     two_lines(name.c_str(), with.c_str());
                 } else {
                     const std::string name = partner_name(state, r.offer);
@@ -688,10 +703,11 @@ void draw_offer_table(app::AppState& state, std::vector<OfferRow>& rows, bool in
                 const auto& items = side == 0 ? r.offer.items_to_give : r.offer.items_to_receive;
                 const float width = ImGui::GetContentRegionAvail().x / facet::Scale();
                 if (side == 1 && gives_away(r.offer)) {
-                    facet::Badge("Nothing", {.tone = facet::Tone::Destructive, .icon = facet::Icon("warning")});
-                    facet::ItemTooltip("You give items and receive nothing. Check this offer before accepting.");
+                    facet::Badge(tr("Nothing"), {.tone = facet::Tone::Destructive, .icon = facet::Icon("warning")});
+                    facet::ItemTooltip("%s",
+                                       tr("You give items and receive nothing. Check this offer before accepting."));
                 } else if (items.empty()) {
-                    note("Nothing");
+                    note(tr("Nothing"));
                 } else if (item_strip(side == 0 ? "give" : "receive", items, width, kThumb)) {
                     select_offer(r);
                 }
@@ -737,7 +753,9 @@ void draw_offer_detail(app::AppState& state, const OfferRow& r) {
     const facet::Theme& t = facet::T();
     const trade::TradeOffer& o = r.offer;
 
-    const std::string title = (o.is_our_offer ? "Offer to " : "Offer from ") + partner_name(state, o);
+    const std::string partner = partner_name(state, o);
+    const std::string title =
+        o.is_our_offer ? trf("Offer to {partner}", partner) : trf("Offer from {partner}", partner);
     facet::StyledText(title.c_str(), {.style = facet::TextStyle::Title3, .wrap = true});
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.xs)));
     kit::account_row(state, *r.account, {.layout = kit::AccountRowOptions::Layout::OneLine, .key = "offer-account"});
@@ -751,37 +769,39 @@ void draw_offer_detail(app::AppState& state, const OfferRow& r) {
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.md)));
 
     if (gives_away(o)) {
-        facet::InlineAlert("You give items and receive nothing", nullptr,
-                           "Accepting moves these items to the partner for good. Accept only if you expect this "
-                           "trade.",
+        facet::InlineAlert(trl("You give items and receive nothing"), nullptr,
+                           tr("Accepting moves these items to the partner for good. Accept only if you expect this "
+                           "trade."),
                            {.tone = facet::Tone::Destructive});
     }
     if (o.escrow_end_unix > now_unix()) {
-        const std::string msg = "Steam holds the items until " + format_day(o.escrow_end_unix) +
-                                ". They move when the hold ends, unless the trade is canceled.";
-        facet::InlineAlert("Trade hold", nullptr, msg.c_str(), {.tone = facet::Tone::Warning});
+        const std::string msg = trf("Steam holds the items until {date}. They move when the hold ends, unless the "
+                                    "trade is canceled.",
+                                    format_day(o.escrow_end_unix));
+        facet::InlineAlert(trl("Trade hold"), nullptr, msg.c_str(), {.tone = facet::Tone::Warning});
     }
     if (auto it = g_offer_errors.find(o.offer_id); it != g_offer_errors.end()) {
-        facet::InlineAlert("The last action failed", nullptr, human_error(it->second).c_str(),
+        facet::InlineAlert(trl("The last action failed"), nullptr, human_error(it->second).c_str(),
                            {.tone = facet::Tone::Destructive});
-        facet::ItemTooltip("%s", it->second.c_str());
+        facet::ItemTooltip("%s", tr_msg(it->second).c_str());
     }
 
     offer_actions(state, r, nullptr);
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
 
     if (!o.message.empty()) {
-        facet::SectionHeader("Message");
+        facet::SectionHeader(trl("Message"));
         facet::StyledText(o.message.c_str(), {.wrap = true});
     }
 
     for (int side = 0; side < 2; ++side) {
         const auto& items = side == 0 ? o.items_to_give : o.items_to_receive;
-        const std::string head = std::string(side == 0 ? "You give" : "You receive") + " (" +
-                                 kit::format_count(static_cast<std::int64_t>(items.size())) + ")";
+        const std::string head = std::string(side == 0 ? tr("You give") : tr("You receive")) + " (" +
+                                 kit::format_count(static_cast<std::int64_t>(items.size())) + ")" +
+                                 (side == 0 ? "###give" : "###receive");
         facet::SectionHeader(head.c_str());
         if (items.empty()) {
-            note("Nothing");
+            note(tr("Nothing"));
             continue;
         }
         ImGui::PushID(side);
@@ -793,16 +813,16 @@ void draw_offer_detail(app::AppState& state, const OfferRow& r) {
         ImGui::PopID();
     }
 
-    facet::SectionHeader("Details");
+    facet::SectionHeader(trl("Details"));
     facet::BeginKeyValueList("##details", {.copyable = true});
-    facet::KeyValue("Offer ID", o.offer_id.c_str());
+    facet::KeyValue(trl("Offer ID"), o.offer_id.c_str());
     const std::string partner_id = std::to_string(o.partner_steam_id_64);
-    facet::KeyValue("Partner Steam ID", partner_id.c_str());
-    if (o.created_unix > 0) facet::KeyValue("Created", ui::format_date(o.created_unix).c_str());
-    if (o.expiration_unix > 0) facet::KeyValue("Expires", ui::format_date(o.expiration_unix).c_str());
+    facet::KeyValue(trl("Partner Steam ID"), partner_id.c_str());
+    if (o.created_unix > 0) facet::KeyValue(trl("Created"), ui::format_date(o.created_unix).c_str());
+    if (o.expiration_unix > 0) facet::KeyValue(trl("Expires"), ui::format_date(o.expiration_unix).c_str());
     facet::EndKeyValueList();
     const std::string profile = "https://steamcommunity.com/profiles/" + partner_id;
-    facet::Link("Open the partner's Steam profile", {.url = profile.c_str()});
+    facet::Link(trl("Open the partner's Steam profile"), {.url = profile.c_str()});
 }
 
 }  // namespace
@@ -844,9 +864,8 @@ void draw_offers_tab(app::AppState& state, bool incoming) {
         }
         facet::StackSpacer();
         if (incoming && facts.waiting > 0) {
-            const std::string label =
-                facts.waiting == 1 ? std::string("Accept 1 offer") : "Accept all " + kit::format_count(facts.waiting);
-            if (facet::Button((label + "###accept-all").c_str(),
+            const std::string label = trn("Accept {n} offer", "Accept {n} offers", facts.waiting) + "###accept-all";
+            if (facet::Button(label.c_str(),
                               {.icon = facet::Icon("check"), .size = facet::ControlSize::Small})) {
                 g_bulk_accept_count = facts.waiting;
                 g_bulk_accept_gifts = facts.waiting_gifts;
@@ -858,17 +877,17 @@ void draw_offers_tab(app::AppState& state, bool incoming) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
     }
 
-    facet::BeginInspectorPane("Offer details###offer-detail", &g_ui.detail_open,
+    facet::BeginInspectorPane(trl("Offer details###offer-detail"), &g_ui.detail_open,
                               {.paneWidth = 340.0F, .minPaneWidth = 280.0F});
 
     if (!rows.empty()) {
         draw_offer_table(state, rows, incoming);
     } else if (facts.tradable == 0) {
-        if (kit::empty_state("No account here can trade",
-                             {.message = "Trades need an account with a full sign-in (login and password) and a "
-                                         "known Steam ID. Token-only accounts can't trade.",
+        if (kit::empty_state(trl("No account here can trade"),
+                             {.message = tr("Trades need an account with a full sign-in (login and password) and a "
+                                         "known Steam ID. Token-only accounts can't trade."),
                               .icon = icons::trade,
-                              .action_label = "Add account",
+                              .action_label = trl("Add account"),
                               .action_icon = facet::Icon("plus"),
                               .height = 260.0F})) {
             kit::go_to(state, app::Screen::AddAccount);
@@ -879,16 +898,16 @@ void draw_offers_tab(app::AppState& state, bool incoming) {
                 facet::EndDataStateView();
             }
         } else {
-            kit::empty_state("Offers have not been checked yet",
-                             {.message = "Steam limits how often trade offers can be read, so this app checks them "
-                                         "only when you choose Refresh all accounts.",
+            kit::empty_state(trl("Offers have not been checked yet"),
+                             {.message = tr("Steam limits how often trade offers can be read, so this app checks them "
+                                         "only when you choose Refresh all accounts."),
                               .icon = icons::trade,
                               .height = 260.0F});
         }
     } else {
-        kit::empty_state(incoming ? "No incoming offers" : "No sent offers waiting",
-                         {.message = incoming ? "Nothing is waiting for your decision."
-                                              : "Offers you send stay here until the partner answers.",
+        kit::empty_state(incoming ? trl("No incoming offers") : trl("No sent offers waiting"),
+                         {.message = incoming ? tr("Offers you receive show up here after a refresh.")
+                                              : tr("Offers you send stay here until the partner answers."),
                           .icon = icons::trade,
                           .height = 260.0F});
     }
@@ -946,10 +965,6 @@ HeaderFacts header_facts(const app::AppState& state) {
     return f;
 }
 
-std::string count_text(int n, const char* one, const char* many) {
-    return kit::format_count(n) + " " + (n == 1 ? one : many);
-}
-
 // Accept all, the guarded single accept and the cancel of a sent offer, drawn at page level so
 // they stack over everything.
 void draw_confirms(app::AppState& state) {
@@ -957,15 +972,23 @@ void draw_confirms(app::AppState& state) {
         const int n = g_bulk_accept_count;
         std::string msg;
         if (g_bulk_accept_giveaways > 0) {
-            msg = count_text(g_bulk_accept_gifts, "only gives you items", "only give you items") + ". " +
-                  count_text(g_bulk_accept_giveaways, "gives items of yours away", "give items of yours away") +
-                  ": check those first, accepting cannot be undone.";
+            if (g_bulk_accept_gifts > 0) {
+                msg = trn("{n} offer only gives you items.", "{n} offers only give you items.",
+                          g_bulk_accept_gifts) +
+                      " ";
+            }
+            msg += trn("{n} offer gives items of yours away.", "{n} offers give items of yours away.",
+                       g_bulk_accept_giveaways) +
+                   " " + tr("Check before you accept: it cannot be undone.");
         } else {
-            msg = n == 1 ? std::string("It only gives you items.") : "All " + kit::format_count(n) + " only give you items.";
+            msg = n == 1 ? tr("The offer only gives you items.") : tr("All of them only give you items.");
         }
-        msg += " Accepts run one after another to respect Steam's limits.";
-        const std::string title = "Accept " + count_text(n, "incoming offer", "incoming offers") + "?";
-        const std::string confirm = "Accept " + count_text(n, "offer", "offers");
+        if (n > 1) {
+            msg += std::string(" ") + tr("The offers are accepted one after another to respect Steam's limits.");
+        }
+        const std::string title =
+            trn("Accept {n} incoming offer?", "Accept {n} incoming offers?", n) + "###accept-all-dialog";
+        const std::string confirm = trn("Accept {n} offer", "Accept {n} offers", n) + "###accept-all-confirm";
         const facet::DialogResult r =
             g_bulk_accept_giveaways > 0
                 ? kit::destructive_dialog(title.c_str(), &g_confirm_accept_open, msg.c_str(), confirm.c_str())
@@ -988,9 +1011,9 @@ void draw_confirms(app::AppState& state) {
         return false;
     };
 
-    if (kit::destructive_dialog("Accept an offer that gives items away?", &g_ui.confirm_offer_open,
-                                "You give items and receive nothing in return. The items leave this account for good.",
-                                "Accept and give items") == facet::DialogResult::Confirmed) {
+    if (kit::destructive_dialog(trl("Accept an offer that gives items away?"), &g_ui.confirm_offer_open,
+                                tr("You give items and receive nothing. The items leave this account for good."),
+                                trl("Accept and give items")) == facet::DialogResult::Confirmed) {
         core::trade::TradeOffer offer;
         const core::Account* acc = state.find_account(g_ui.confirm_account_id);
         if (acc != nullptr && find_offer(g_ui.confirm_account_id, g_ui.confirm_offer_id, true, &offer)) {
@@ -999,9 +1022,11 @@ void draw_confirms(app::AppState& state) {
     }
     // Facet's dialog directly, because its own Cancel would sit next to "Cancel offer": the
     // dismiss button says "Keep offer" instead.
-    if (facet::ConfirmDialog("Cancel this offer?", &g_ui.confirm_cancel_open,
-                             "The partner can no longer accept it. The items stay in this account.",
-                             {.confirmLabel = "Cancel offer", .cancelLabel = "Keep offer", .destructive = true}) ==
+    if (facet::ConfirmDialog(trl("Cancel this offer?"), &g_ui.confirm_cancel_open,
+                             tr("The partner can no longer accept it. The items stay in this account."),
+                             {.confirmLabel = trl("Cancel offer"),
+                              .cancelLabel = trl("Keep offer"),
+                              .destructive = true}) ==
         facet::DialogResult::Confirmed) {
         core::trade::TradeOffer offer;
         const core::Account* acc = state.find_account(g_ui.confirm_account_id);
@@ -1044,36 +1069,37 @@ void draw_trade_offers(app::AppState& state) {
 
     std::string context;
     if (hf.tradable == 0) {
-        context = "No account can trade yet";
+        context = tr("No account can trade yet");
     } else if (hf.last_checked == 0) {
-        context = hf.refreshing > 0 ? "Checking offers for the first time" : "Not checked yet";
+        context = hf.refreshing > 0 ? tr("Checking offers for the first time") : tr("Not checked yet");
     } else {
-        context = hf.waiting > 0 ? count_text(hf.waiting, "offer waits for your decision", "offers wait for your decision")
-                                 : std::string("Nothing waits for your decision");
-        context += ", checked " + ui::format_relative(hf.last_checked);
+        context = hf.waiting > 0
+                      ? trn("{n} offer waits for your decision", "{n} offers wait for your decision", hf.waiting)
+                      : std::string(tr("Nothing waits for your decision"));
+        context += " \xC2\xB7 " + trf("Checked {when}", ui::format_relative(hf.last_checked));
     }
     if (hf.refreshing > 0 && hf.last_checked != 0) {
-        context += ", checking " + count_text(hf.refreshing, "account", "accounts");
+        context += " \xC2\xB7 " + trn("Checking {n} account", "Checking {n} accounts", hf.refreshing);
     }
 
     {
-        kit::PageHeaderScope header("Trade offers", {.context = context.c_str()});
+        kit::PageHeaderScope header(tr("Trade offers"), {.context = context.c_str()});
         if (kit::account_picker("##scope", state, &g_ui.scope,
-                                {.filter = &kit::has_steam_id, .placeholder = "All accounts", .width = 200.0F})) {
+                                {.filter = &kit::has_steam_id, .placeholder = tr("All accounts"), .width = 200.0F})) {
             g_ui.detail_open = false;
         }
         if (!g_ui.scope.empty()) {
-            if (facet::IconButton("Show all accounts", facet::Icon("close"))) {
+            if (facet::IconButton(trl("Show all accounts"), facet::Icon("close"))) {
                 g_ui.scope.clear();
                 g_ui.detail_open = false;
             }
         }
 
         std::string refresh_label =
-            std::string(g_ui.scope.empty() ? "Refresh all accounts" : "Refresh this account") + "###refresh";
+            g_ui.scope.empty() ? trl("Refresh all accounts###refresh") : trl("Refresh this account###refresh");
         bool refresh_off = hf.tradable == 0;
         if (hf.refreshing == 0 && hf.eligible == 0 && hf.min_cooldown > 0) {
-            refresh_label = "Refresh in " + kit::format_count(hf.min_cooldown) + " s###refresh";
+            refresh_label = trn("Refresh in {n} s", "Refresh in {n} s", hf.min_cooldown) + "###refresh";
             refresh_off = true;
         }
         ImGui::BeginDisabled(refresh_off);
@@ -1082,13 +1108,16 @@ void draw_trade_offers(app::AppState& state) {
         }
         ImGui::EndDisabled();
         if (hf.min_cooldown > 0 || hf.refreshing > 0) {
-            facet::ItemTooltip("Steam limits how often offers can be read: each account can be checked again %d s "
-                               "after its last check.",
-                               state.settings.trade.per_account_cooldown_seconds);
+            facet::ItemTooltip("%s", trn("Steam limits how often offers can be read. Each account can be checked again "
+                                         "{n} second after its last check.",
+                                         "Steam limits how often offers can be read. Each account can be checked again "
+                                         "{n} seconds after its last check.",
+                                         state.settings.trade.per_account_cooldown_seconds)
+                                         .c_str());
         }
 
         ImGui::BeginDisabled(hf.tradable == 0);
-        if (facet::Button("Send items", {.variant = facet::ButtonVariant::Primary})) {
+        if (facet::Button(trl("Send items"), {.variant = facet::ButtonVariant::Primary})) {
             open_send_flow(state, g_ui.scope);
         }
         ImGui::EndDisabled();
@@ -1096,9 +1125,9 @@ void draw_trade_offers(app::AppState& state) {
 
     const std::string waiting_badge = hf.waiting > 0 ? kit::format_count(hf.waiting) : std::string();
     const facet::ChoiceItem tabs[] = {
-        {.label = "Incoming", .detail = waiting_badge.empty() ? nullptr : waiting_badge.c_str()},
-        {.label = "Sent"},
-        {.label = "History"},
+        {.label = trl("Incoming"), .detail = waiting_badge.empty() ? nullptr : waiting_badge.c_str()},
+        {.label = trl("Sent")},
+        {.label = trl("History")},
     };
     if (facet::TabBar("##tabs", &g_ui.tab, tabs)) {
         g_ui.detail_open = false;

@@ -25,6 +25,7 @@
 #include <facet/widgets/lists.h>
 #include <facet/widgets/media.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/row_line.hpp"
 #include "ui/widgets/avatar_cache.hpp"
@@ -36,7 +37,7 @@ bool login_hidden(const app::AppState& state, const core::Account& account) {
 }
 
 std::string login_text(const app::AppState& state, const core::Account& account) {
-    return login_hidden(state, account) ? std::string(kHiddenLogin) : account.login;
+    return login_hidden(state, account) ? std::string(tr(kHiddenLogin)) : account.login;
 }
 
 std::string display_name(const app::AppState& state, const core::Account& account) {
@@ -52,18 +53,18 @@ bool login(app::AppState& state, const core::Account& account, const LoginOption
     if (!state.settings.privacy_mode) {
         facet::StyledText(account.login.c_str(), {.style = options.style, .secondary = options.secondary});
     } else if (login_hidden(state, account)) {
-        if (facet::Button(kHiddenLogin, {.variant = facet::ButtonVariant::Plain,
-                                         .icon = facet::Icon("eye"),
-                                         .size = size})) {
+        if (facet::Button(trl(kHiddenLogin), {.variant = facet::ButtonVariant::Plain,
+                                              .icon = facet::Icon("eye"),
+                                              .size = size})) {
             state.revealed_logins.insert(account.id);
             changed = true;
         }
-        facet::ItemTooltip("Show this login until the vault locks");
+        facet::ItemTooltip("%s", tr("Show this login until the vault locks"));
     } else {
         ImGui::BeginGroup();
         facet::StyledText(account.login.c_str(), {.style = options.style, .secondary = options.secondary});
         ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.xs));
-        if (facet::IconButton("Hide this login again", facet::Icon("eye-off"), {.size = size})) {
+        if (facet::IconButton(trl("Hide this login again"), facet::Icon("eye-off"), {.size = size})) {
             state.revealed_logins.erase(account.id);
             changed = true;
         }
@@ -111,8 +112,8 @@ void account_row(const app::AppState& state, const core::Account& account, const
         second += options.detail;
     }
 
-    const float line_body = facet::MeasureText(facet::TextStyle::Body, "Ag").y;
-    const float line_foot = facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;
+    const float line_body = facet::MeasureText(facet::TextStyle::Body, "Ag").y;  // i18n: not shown
+    const float line_foot = facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;  // i18n: not shown
     const float text_h = two_lines && !second.empty() ? line_body + line_foot : line_body;
     const float diameter_px = two_lines ? line_body + line_foot : line_body;
 
@@ -270,15 +271,16 @@ bool account_picker(const char* label, app::AppState& state, std::string* accoun
             }
         }
         for (const core::Account& a : state.vault.accounts) {
-            if (a.group_id.empty() || !known(a.group_id)) add(a, "Ungrouped");
+            if (a.group_id.empty() || !known(a.group_id)) add(a, tr("Ungrouped"));
         }
     }
 
     // Why a combo with its own rows and not Facet's searchable Dropdown: that filter matches the
     // shown name only, and people look an account up by its login or its group as well.
     const facet::Theme& t = facet::T();
-    const char* preview =
-        current >= 0 ? data.labels[static_cast<std::size_t>(current)].c_str() : options.placeholder;
+    const char* preview = current >= 0                     ? data.labels[static_cast<std::size_t>(current)].c_str()
+                          : options.placeholder != nullptr ? options.placeholder
+                                                           : tr("Choose an account");
     int chosen = -1;
     if (facet::BeginCombo(label, preview, {.maxVisibleRows = 10, .width = options.width})) {
         // Facet sizes the list from its ComboItem rows, so the search field and the group headers
@@ -304,7 +306,7 @@ bool account_picker(const char* label, app::AppState& state, std::string* accoun
         const float field_h = facet::Px(t.metrics.controlHeightSmall);
         ImGui::SetCursorScreenPos(ImVec2(search_min.x, search_min.y + (search_max.y - search_min.y - field_h) * 0.5F));
         (void)facet::SearchField("##picker-search", &query,
-                                 {.placeholder = "Name, login or group",
+                                 {.placeholder = tr("Name, login or group"),
                                   .size = facet::ControlSize::Small,
                                   .width = (search_max.x - search_min.x) / facet::Px(1.0F)});
         const bool enter = ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
@@ -344,8 +346,8 @@ bool account_picker(const char* label, app::AppState& state, std::string* accoun
         }
         if (shown.empty()) {
             const char* empty = data.accounts.empty()
-                                    ? (options.empty_text != nullptr ? options.empty_text : "No accounts")
-                                    : "No account matches";
+                                    ? (options.empty_text != nullptr ? options.empty_text : tr("No accounts"))
+                                    : tr("No account matches the filter");
             ImGui::BeginDisabled();
             (void)facet::ComboItem(empty, false);
             ImGui::EndDisabled();

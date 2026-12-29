@@ -3,14 +3,18 @@
 // Dev-only screenshot harness. Compiled when SAM_UI_CAPTURE is defined (the Debug
 // configuration):
 //
-//   steam-account-manager.exe --ui-capture <outdir> [--scene <id>] [--theme light|dark|both]
-//                             [--size 1280x800] [--scale 1.0] [--gpu] [--probe <kind>]
+//   steam-account-manager.exe --ui-capture <outdir> [--scene <id>[,<id>...]] [--theme light|dark|both]
+//                             [--size 1280x800] [--scale 1.0] [--lang en] [--gpu] [--cuts] [--probe <kind>]
 //
 // renders the real UI offscreen and writes <outdir>/<scene>-<theme>.png for every scene (or
 // only --scene), then exits with 0; any failure prints a message to stderr and to
 // <outdir>/capture-data/logs and exits non-zero. --theme defaults to both, --size to
 // 1280x800, --scale (the DPI scale) to 1.0. The WARP software rasterizer draws unless --gpu
 // is given, so the pixels do not depend on the graphics driver.
+//
+// --cuts prints what a longer language has no room for, with the scene and its place: "cut" for a text
+// cut with an ellipsis, "clip" for a control that reaches past the side of its window and "over" for
+// a control that covers a part of a text.
 //
 // --probe makes one change after the scene has settled and also writes the four frames that
 // follow as <scene>-<theme>-f0.png .. -f3.png, to see what the UI draws before its layout has

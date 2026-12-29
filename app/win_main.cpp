@@ -37,11 +37,13 @@
 #include "app/job_pump.hpp"
 #include "app/mail_codes.hpp"
 #include "app/resource.h"
+#include "app/translations.hpp"
 #include "app/ui_capture.hpp"
 #include "core/account_store/store.hpp"
 #include "core/cs2_gc/cs2_gc_client.hpp"
 #include "core/http/client.hpp"
 #include "core/hwid/hwid_reader.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/launch/cs2_autostart.hpp"
 #include "core/log.hpp"
 #include "core/time_aligner.hpp"
@@ -58,6 +60,7 @@
 #include "platform/window_affinity.hpp"
 #include "ui/fonts.hpp"
 #include "ui/icons.hpp"
+#include "ui/language.hpp"
 #include "ui/main_window.hpp"
 #include "ui/screens/settings_screen.hpp"
 #include "ui/theme.hpp"
@@ -472,7 +475,7 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (!a || !a->sda.has_value()) {
                         sam::ui::widgets::ToastItem t;
                         t.id = "hotkey-nosel";
-                        t.message = "No authenticator selected.";
+                        t.message = sam::en("No authenticator selected.");
                         t.is_warning = true;
                         const auto now = std::chrono::duration_cast<std::chrono::seconds>(
                             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -561,6 +564,7 @@ int run_startup_refresh(HINSTANCE inst, HWND hwnd) {
     sam::app::AppState state;
     state.headless = true;
     state.load_settings();
+    sam::app::translations::show(sam::app::translations::resolve(state.settings.language));
 
     const sam::app::VaultResolution vault_res = sam::app::init_vaults(state, false);
     state.main_hwnd = hwnd;
@@ -778,6 +782,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
         SAM_LOG_ERROR("facet::Init failed; the UI draws with Dear ImGui defaults");
     }
     sam::ui::fonts::attach_fallbacks();
+    sam::ui::language::apply(state.settings);
 
     // The window is still hidden: read the ini file now (Dear ImGui would only read it in the
     // first NewFrame), put the window where it was, then show it.
@@ -804,6 +809,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
 
     sam::time_aligner::start();
     sam::app::job_pump::start_workers(4);
+    sam::app::translations::fetch(state, sam::i18n::current_language());
 
     const sam::app::VaultResolution vault_res = sam::app::init_vaults(state, true);
 
@@ -811,9 +817,9 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
         SAM_LOG_WARN("elevation: UAC declined; running unelevated");
         sam::ui::widgets::ToastItem t;
         t.id = "uac-declined";
-        t.message = "Running without administrator. The Windows-logon task is unavailable, "
-                    "and launching an account may fail if Steam's folder isn't writable. "
-                    "Click here to change this in Settings.";
+        t.message = sam::en("Running without administrator rights. The Windows logon task is unavailable, and "
+                            "launching an account may fail if Steam's folder is not writable. Click here to change "
+                            "this in Settings.");
         t.is_warning = true;
         t.on_click_action = sam::ui::widgets::ToastClickAction::Settings;
         t.settings_category = static_cast<int>(sam::ui::screens::SettingsCategory::General);
@@ -906,6 +912,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
         }
 
         if (facet::DpiScale() != g_dpi_scale) facet::SetDpiScale(g_dpi_scale);
+        sam::ui::language::before_frame(state);
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();

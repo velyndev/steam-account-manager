@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
-#include <cstdarg>
-#include <cstdio>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +20,7 @@
 #include <facet/widgets/lists.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/strings.hpp"
 #include "ui/screens/cs2/cs2_internal.hpp"
 #include "ui/util.hpp"
@@ -30,9 +30,14 @@ namespace sam::ui::screens::cs2 {
 
 namespace {
 
-constexpr std::string_view kStatTrak = "StatTrak\xE2\x84\xA2 ";
-constexpr std::string_view kSouvenir = "Souvenir ";
-constexpr const char* kWears[] = {"Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"};
+// The game's own words, English in every language: they are read from the English item names.
+constexpr std::string_view kStatTrak = "StatTrak\xE2\x84\xA2 ";  // i18n: not shown
+constexpr std::string_view kSouvenir = "Souvenir ";  // i18n: not shown
+constexpr const char* kWears[] = {
+    "Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"};  // i18n: not shown
+// Indexed by Rarity; the game has no name for Unknown.
+constexpr const char* kRarities[kRarityCount] = {
+    nullptr, "Consumer", "Industrial", "Mil-Spec", "Restricted", "Classified", "Covert", "Contraband"};  // i18n: not shown
 
 struct RarityColor {
     std::uint32_t rgb;
@@ -50,6 +55,14 @@ ImGuiID key_from_index(ImGuiSelectionBasicStorage* self, int index) {
     const auto* items = static_cast<const std::span<const cs2_gc::DisplayItem* const>*>(self->UserData);
     if (items == nullptr || index < 0 || index >= static_cast<int>(items->size())) return 0;
     return item_key((*items)[static_cast<std::size_t>(index)]->id);
+}
+
+// The width in units of a filter dropdown: wide enough for its longest choice, at least `least`.
+float choices_width(std::span<const char* const> choices, float least) {
+    float text = 0.0F;
+    for (const char* c : choices) text = std::max(text, facet::MeasureText(facet::TextStyle::Body, c).x);
+    constexpr float kFieldUnits = 44.0F;  // the padding and the arrow around the text
+    return std::max(least, std::ceil(text / facet::Px(1.0F)) + kFieldUnits);
 }
 
 ImU32 data_rgb(std::uint32_t rgb) {
@@ -139,36 +152,26 @@ Rarity rarity_of(std::uint32_t rgb) {
 }
 
 const char* rarity_name(Rarity rarity) {
-    switch (rarity) {
-        case Rarity::Consumer: return "Consumer";
-        case Rarity::Industrial: return "Industrial";
-        case Rarity::MilSpec: return "Mil-Spec";
-        case Rarity::Restricted: return "Restricted";
-        case Rarity::Classified: return "Classified";
-        case Rarity::Covert: return "Covert";
-        case Rarity::Contraband: return "Contraband";
-        case Rarity::Unknown: break;
-    }
-    return "Unknown rarity";
+    return rarity == Rarity::Unknown ? tr("Unknown rarity") : kRarities[static_cast<int>(rarity)];
 }
 
 const char* kind_name(cs2_gc::ItemKind kind) {
     switch (kind) {
-        case cs2_gc::ItemKind::Weapon: return "Weapon skins";
-        case cs2_gc::ItemKind::Knife: return "Knives";
-        case cs2_gc::ItemKind::Gloves: return "Gloves";
-        case cs2_gc::ItemKind::Container: return "Cases and capsules";
-        case cs2_gc::ItemKind::Sticker: return "Stickers";
-        case cs2_gc::ItemKind::Graffiti: return "Graffiti";
-        case cs2_gc::ItemKind::Patch: return "Patches";
-        case cs2_gc::ItemKind::Agent: return "Agents";
-        case cs2_gc::ItemKind::MusicKit: return "Music kits";
-        case cs2_gc::ItemKind::Charm: return "Charms";
-        case cs2_gc::ItemKind::Collectible: return "Pins and coins";
-        case cs2_gc::ItemKind::Tool: return "Tools and tags";
+        case cs2_gc::ItemKind::Weapon: return tr("Weapon skins");
+        case cs2_gc::ItemKind::Knife: return tr("Knives");
+        case cs2_gc::ItemKind::Gloves: return tr("Gloves");
+        case cs2_gc::ItemKind::Container: return tr("Cases and capsules");
+        case cs2_gc::ItemKind::Sticker: return tr("Stickers");
+        case cs2_gc::ItemKind::Graffiti: return tr("Graffiti");
+        case cs2_gc::ItemKind::Patch: return tr("Patches");
+        case cs2_gc::ItemKind::Agent: return tr("Agents");
+        case cs2_gc::ItemKind::MusicKit: return tr("Music kits");
+        case cs2_gc::ItemKind::Charm: return tr("Charms");
+        case cs2_gc::ItemKind::Collectible: return tr("Pins and coins");
+        case cs2_gc::ItemKind::Tool: return tr("Tools and tags");
         case cs2_gc::ItemKind::Unknown: break;
     }
-    return "Other";
+    return tr("Other");
 }
 
 ItemFacts item_facts(const cs2_gc::DisplayItem& item) {
@@ -201,7 +204,7 @@ ItemFacts item_facts(const cs2_gc::DisplayItem& item) {
     } else {
         f.weapon = name;
     }
-    if (f.weapon.empty()) f.weapon = "Unnamed item";
+    if (f.weapon.empty()) f.weapon = tr("Unnamed item");
     return f;
 }
 
@@ -239,9 +242,9 @@ int item_tiles(const char* id, std::span<const cs2_gc::DisplayItem* const> items
                 const bool selected = sel != nullptr && sel->Contains(item_key(item.id));
                 if (ImGui::IsItemHovered()) {
                     if (mark == TileMark::Failed && error != nullptr)
-                        facet::ItemTooltip("%s\nNot moved. %s", item.name.c_str(), sentence(*error).c_str());
+                        facet::ItemTooltip("%s\n%s\n%s", item.name.c_str(), tr("Not moved"), sentence(*error).c_str());
                     else if (mark == TileMark::Queued)
-                        facet::ItemTooltip("%s\nWaiting to move", item.name.c_str());
+                        facet::ItemTooltip("%s\n%s", item.name.c_str(), tr("Waiting to move"));
                     else
                         facet::ItemTooltip("%s", item.name.c_str());
                 }
@@ -311,7 +314,7 @@ void filter_bar(const char* id, const ItemFilterFields& fields, int result_count
     bool present[cs2_gc::kItemKindCount] = {};
     for (const cs2_gc::DisplayItem& it : items) present[static_cast<int>(it.kind)] = true;
     std::vector<int> kind_values{0};
-    std::vector<const char*> kind_labels{"All types"};
+    std::vector<const char*> kind_labels{tr("All types")};
     for (int k = 1; k < cs2_gc::kItemKindCount; ++k) {
         if (!present[k]) continue;
         kind_values.push_back(k);
@@ -321,18 +324,18 @@ void filter_bar(const char* id, const ItemFilterFields& fields, int result_count
     // two known kinds there is nothing to choose between.
     const bool show_kinds = kind_values.size() > 2;
     if (!show_kinds) *fields.kind = 0;
-    static const char* const kRarities[] = {"All rarities", "Consumer", "Industrial", "Mil-Spec", "Restricted",
-                                            "Classified",   "Covert",   "Contraband"};
-    static const char* const kWearChoices[] = {"Any wear",  "Factory New",    "Minimal Wear",
-                                               "Field-Tested", "Well-Worn", "Battle-Scarred"};
-    static const char* const kSorts[] = {"Sort by name", "Rarity, highest first", "Rarity, lowest first"};
-    // kRarities index 0 is "all"; Rarity::Unknown (0) is not offered as a filter of its own.
-    facet::FilterChip chips[] = {{.label = "StatTrak", .active = *fields.stattrak_only},
-                                 {.label = "Souvenir", .active = *fields.souvenir_only}};
+    // Index 0 is "all"; Rarity::Unknown (0) is not offered as a filter of its own.
+    std::vector<const char*> rarities(std::begin(kRarities), std::end(kRarities));
+    rarities[0] = tr("All rarities");
+    std::vector<const char*> wears{tr("Any wear")};
+    wears.insert(wears.end(), std::begin(kWears), std::end(kWears));
+    const char* const sorts[] = {tr("Sort by name"), tr("Rarity, highest first"), tr("Rarity, lowest first")};
+    facet::FilterChip chips[] = {{.label = "StatTrak", .active = *fields.stattrak_only},   // i18n: not shown
+                                 {.label = "Souvenir", .active = *fields.souvenir_only}};  // i18n: not shown
     facet::BeginFlow("##filters", {.gap = facet::Gap::Item});
     if (facet::FlowNext()) {
         (void)facet::SearchFilterBar("##search", fields.query, chips,
-                                     {.placeholder = "Search items", .resultCount = result_count, .width = 320.0F});
+                                     {.placeholder = tr("Search items"), .resultCount = result_count, .width = 320.0F});
         *fields.stattrak_only = chips[0].active;
         *fields.souvenir_only = chips[1].active;
     }
@@ -341,46 +344,43 @@ void filter_bar(const char* id, const ItemFilterFields& fields, int result_count
         for (std::size_t i = 0; i < kind_values.size(); ++i) {
             if (kind_values[i] == *fields.kind) index = static_cast<int>(i);
         }
-        if (facet::Dropdown("##kind", &index, std::span<const char* const>(kind_labels), {.width = 170.0F})) {
+        if (facet::Dropdown("##kind", &index, std::span<const char* const>(kind_labels),
+                            {.width = choices_width(kind_labels, 170.0F)})) {
             *fields.kind = kind_values[static_cast<std::size_t>(index)];
         }
     }
-    if (facet::FlowNext()) (void)facet::Dropdown("##rarity", fields.rarity, kRarities, {.width = 150.0F});
-    if (facet::FlowNext()) (void)facet::Dropdown("##wear", fields.wear, kWearChoices, {.width = 150.0F});
-    if (facet::FlowNext()) (void)facet::Dropdown("##sort", fields.sort, kSorts, {.width = 180.0F});
+    if (facet::FlowNext())
+        (void)facet::Dropdown("##rarity", fields.rarity, std::span<const char* const>(rarities),
+                              {.width = choices_width(rarities, 150.0F)});
+    if (facet::FlowNext())
+        (void)facet::Dropdown("##wear", fields.wear, std::span<const char* const>(wears),
+                              {.width = choices_width(wears, 150.0F)});
+    if (facet::FlowNext())
+        (void)facet::Dropdown("##sort", fields.sort, sorts, {.width = choices_width(sorts, 180.0F)});
     facet::EndFlow();
     ImGui::PopID();
 }
 
-void note(const char* fmt, ...) {
-    char buf[512];
-    va_list args;
-    va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    facet::StyledText(buf, {.style = facet::TextStyle::Footnote, .secondary = true});
+void note(const std::string& text) {
+    facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
 }
 
-void note_wrapped(const char* fmt, ...) {
-    char buf[512];
-    va_list args;
-    va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    facet::StyledText(buf, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+void note_wrapped(const std::string& text) {
+    facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
 }
 
-std::string sentence(const std::string& text) {
-    std::string out = text;
-    if (!out.empty() && out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
-    if (!out.empty() && out.back() != '.' && out.back() != '!' && out.back() != '?') out += '.';
+std::string sentence(const std::string& english) {
+    std::string out = tr_msg(english);
+    if (out.empty()) return out;
+    if (out[0] >= 'a' && out[0] <= 'z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
+    // "\xE3\x80\x82" is the full stop of Chinese and Japanese.
+    const bool ended = out.back() == '.' || out.back() == '!' || out.back() == '?' || out.ends_with("\xE3\x80\x82");
+    if (!ended) out += '.';
     return out;
 }
 
 std::string item_count_text(int count) {
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), count == 1 ? "%d item" : "%d items", count);
-    return buf;
+    return trn("{n} item", "{n} items", count);
 }
 
 }  // namespace sam::ui::screens::cs2

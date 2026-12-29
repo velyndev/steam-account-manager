@@ -22,6 +22,7 @@
 #include <facet/widgets/inputs.h>
 #include <facet/widgets/layout.h>
 
+#include "core/i18n/i18n.hpp"
 #include "core/sda/totp.hpp"
 #include "core/time_aligner.hpp"
 #include "platform/clipboard.hpp"
@@ -143,7 +144,9 @@ void hero_code(const app::AppState& state, const core::Account& account, const A
     const ImVec2 code_min = ImGui::GetItemRectMin();
     if (ImGui::IsItemHovered()) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        facet::ItemTooltip(revealed ? "Click to copy the code" : "Click to show the code for 5 seconds");
+        if (!revealed) {
+            facet::ItemTooltip("%s", trn("Shows the code for {n} second", "Shows the code for {n} seconds", kRevealSeconds).c_str());
+        }
     }
     if (ImGui::IsItemClicked()) {
         if (!revealed) {
@@ -175,21 +178,22 @@ void hero_code(const app::AppState& state, const core::Account& account, const A
     facet::ProgressRing("##countdown", static_cast<float>(remaining) / static_cast<float>(kWindowSeconds),
                         {.tone = remaining <= 5 ? facet::Tone::Destructive : facet::Tone::Accent,
                          .diameter = ring_units});
-    facet::ItemTooltip("%d s left. Clock matched to Steam's, offset %+lld s.", remaining,
-                       static_cast<long long>(time_aligner::offset_seconds()));
+    const std::int64_t offset = time_aligner::offset_seconds();
+    facet::ItemTooltip("%s", trf("Clock matched to Steam's, offset {offset} s.",
+                                 (offset < 0 ? "" : "+") + std::to_string(offset)).c_str());
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + row_h + facet::Px(t.spacing.sm)));
-    char line[64];
+    std::string line;
     if (state.settings.sda.show_next_code) {
         const std::string next = sda::generate_code(account.sda->shared_secret, now + kWindowSeconds);
-        std::snprintf(line, sizeof(line), "Next code %s in %d s", revealed ? next.c_str() : kMasked, remaining);
+        line = trf("Next code {code} in {seconds} s", revealed ? next.c_str() : kMasked, remaining);
     } else {
-        std::snprintf(line, sizeof(line), "New code in %d s", remaining);
+        line = trf("New code in {seconds} s", remaining);
     }
-    facet::StyledText(line, {.style = facet::TextStyle::Callout,
-                             .secondary = true,
-                             .align = facet::Align::Center,
-                             .width = facet::AvailableWidthUnits()});
+    facet::StyledText(line.c_str(), {.style = facet::TextStyle::Callout,
+                                     .secondary = true,
+                                     .align = facet::Align::Center,
+                                     .width = facet::AvailableWidthUnits()});
 
     if (!options.copy_button) return;
     ImGui::Dummy(ImVec2(0.0F, facet::Px(t.spacing.sm)));
@@ -200,7 +204,7 @@ void hero_code(const app::AppState& state, const core::Account& account, const A
     char row_id[40];
     std::snprintf(row_id, sizeof(row_id), "##hero-actions-%d%d%d", just_copied ? 1 : 0, hide ? 1 : 0, revealed ? 1 : 0);
     begin_centered_row(row_id);
-    if (facet::Button(just_copied ? "Copied###copy-code" : "Copy code###copy-code",
+    if (facet::Button(just_copied ? trl("Copied###copy-code") : trl("Copy code###copy-code"),
                       {.variant = facet::ButtonVariant::Primary,
                        .icon = facet::Icon(just_copied ? "check" : "copy"),
                        .size = facet::ControlSize::Large}) &&
@@ -210,7 +214,7 @@ void hero_code(const app::AppState& state, const core::Account& account, const A
         result.copied = true;
     }
     if (hide) {
-        if (facet::Button(revealed ? "Hide code" : "Show code",
+        if (facet::Button(revealed ? trl("Hide code") : trl("Show code"),
                           {.variant = facet::ButtonVariant::Plain,
                            .icon = facet::Icon(revealed ? "eye-off" : "eye"),
                            .size = facet::ControlSize::Large})) {
@@ -237,10 +241,10 @@ AuthenticatorCodeResult authenticator_code(const app::AppState& state, const cor
     if (!time_aligner::synced()) {
         if (options.hero) {
             begin_centered_row("##hero-sync");
-            facet::Spinner("Waiting for the Steam time sync");
+            facet::Spinner(trl("Waiting for the Steam time sync"));
             end_centered_row();
         } else {
-            facet::Spinner("Waiting for the Steam time sync");
+            facet::Spinner(trl("Waiting for the Steam time sync"));
         }
         ImGui::PopID();
         ImGui::PopID();
@@ -265,9 +269,8 @@ AuthenticatorCodeResult authenticator_code(const app::AppState& state, const cor
     if (hide && ImGui::IsItemClicked()) reveal_until()[account.id] = revealed ? 0 : now + kRevealSeconds;
     if (state.settings.sda.show_next_code) {
         const std::string next = sda::generate_code(account.sda->shared_secret, now + kWindowSeconds);
-        char line[48];
-        std::snprintf(line, sizeof(line), "Next %s", revealed ? next.c_str() : kMasked);
-        facet::StyledText(line, {.style = facet::TextStyle::Footnote, .secondary = true});
+        facet::StyledText(trf("Next code {code}", revealed ? next.c_str() : kMasked).c_str(),
+                          {.style = facet::TextStyle::Footnote, .secondary = true});
     }
     ImGui::EndGroup();
     const float block_h = ImGui::GetItemRectSize().y;
@@ -280,16 +283,16 @@ AuthenticatorCodeResult authenticator_code(const app::AppState& state, const cor
                         {.tone = remaining <= 5 ? facet::Tone::Destructive : facet::Tone::Accent,
                          .centerText = seconds,
                          .diameter = ring_units});
-    facet::ItemTooltip(remaining == 1 ? "1 second left" : "%d seconds left", remaining);
+    facet::ItemTooltip("%s", trn("{n} second left", "{n} seconds left", remaining).c_str());
 
     if (options.copy_button) {
-        if (facet::Button("Copy code", {.icon = facet::Icon("copy")}) && !code.empty()) {
+        if (facet::Button(trl("Copy code"), {.icon = facet::Icon("copy")}) && !code.empty()) {
             copy_code(state, code);
             result.copied = true;
         }
         if (hide) {
             ImGui::SameLine();
-            if (facet::Button(revealed ? "Hide code" : "Show code", {.variant = facet::ButtonVariant::Plain,
+            if (facet::Button(revealed ? trl("Hide code") : trl("Show code"), {.variant = facet::ButtonVariant::Plain,
                                                                      .icon = facet::Icon(revealed ? "eye-off" : "eye")})) {
                 reveal_until()[account.id] = revealed ? 0 : now + kRevealSeconds;
             }

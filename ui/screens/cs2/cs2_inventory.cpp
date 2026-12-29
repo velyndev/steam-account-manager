@@ -2,7 +2,6 @@
 // detail card for the selection with the one action an item has here, storing it in a unit.
 
 #include <algorithm>
-#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -19,6 +18,7 @@
 #include <facet/widgets/lists.h>
 #include <facet/widgets/media.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/kit/actions.hpp"
 #include "ui/screens/cs2/cs2_internal.hpp"
 #include "ui/widgets/avatar_cache.hpp"
@@ -33,12 +33,20 @@ float avail_units() {
     return ImGui::GetContentRegionAvail().x / facet::Px(1.0F);
 }
 
+// The label column in units of the item card's lists: 96, or what the longest label needs.
+float facts_label_width() {
+    float text = 0.0F;
+    for (const char* label : {tr("Type"), tr("Rarity"), tr("Exterior"), tr("Name tag"), tr("Location"), tr("Asset ID")})
+        text = std::max(text, facet::MeasureText(facet::TextStyle::Body, label).x);
+    return std::max(96.0F, text / facet::Px(1.0F) + facet::T().spacing.lg);
+}
+
 // The "Store in" row: which unit, and the button that queues the moves. Shared by the single
 // item card and the multi-selection card.
 void store_controls(Cs2ScreenState& s, std::span<const cs2_gc::DisplayItem* const> items) {
     const auto& units = s.snapshot.units;
     if (units.empty()) {
-        note("This inventory has no storage unit to store items in.");
+        note_wrapped(tr("This inventory has no storage unit to store items in."));
         return;
     }
     std::vector<std::string> details;
@@ -49,25 +57,24 @@ void store_controls(Cs2ScreenState& s, std::span<const cs2_gc::DisplayItem* cons
     for (std::size_t i = 0; i < units.size(); ++i)
         choices.push_back({.label = units[i].name.c_str(), .detail = details[i].empty() ? nullptr : details[i].c_str()});
     if (s.store_target < 0 || s.store_target >= static_cast<int>(units.size())) s.store_target = 0;
-    (void)facet::Dropdown("Storage unit", &s.store_target, choices, {.width = facet::kFill});
+    (void)facet::Dropdown(trl("Storage unit"), &s.store_target, choices, {.width = facet::kFill});
 
     const cs2_gc::DisplayItem& target = units[static_cast<std::size_t>(s.store_target)];
     const int room = target.item_count >= 0 ? kUnitCapacity - target.item_count : kUnitCapacity;
     const int n = static_cast<int>(items.size());
-    char label[64];
-    std::snprintf(label, sizeof(label), n == 1 ? "Store in this unit###store" : "Store %d items###store", n);
+    const std::string label =
+        (n == 1 ? std::string(tr("Store in this unit")) : trn("Store {n} item", "Store {n} items", n)) + "###store";
     const bool running = batch_running(s);
     ImGui::BeginDisabled(running || n == 0 || n > room || s.phase != Cs2Phase::Connected);
-    if (facet::Button(label, {.variant = facet::ButtonVariant::Primary, .width = facet::kFill})) {
+    if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary, .width = facet::kFill})) {
         enqueue_moves(s, target.id, true, items);
         s.inv_selection.Clear();
     }
     ImGui::EndDisabled();
     if (n > room)
-        note("Only %d more item%s fit in %s.", room, room == 1 ? "" : "s",
-                    target.name.c_str());
+        note_wrapped(trn("Only {n} more item fits in this unit.", "Only {n} more items fit in this unit.", room));
     else if (running)
-        note("Wait for the current move to finish.");
+        note_wrapped(tr("Wait for the current move to finish."));
 }
 
 // The card of one item: picture, the rarity as its grade color, the facts read from the name,
@@ -93,22 +100,23 @@ void item_card(Cs2ScreenState& s, const cs2_gc::DisplayItem& item) {
                         bar * 0.5F);
     }
 
-    facet::BeginKeyValueList("##facts", {.labelWidth = 96.0F});
-    if (item.kind != cs2_gc::ItemKind::Unknown) (void)facet::KeyValue("Type", kind_name(item.kind));
-    (void)facet::KeyValue("Rarity", rarity_name(f.rarity));
-    if (!f.wear.empty()) (void)facet::KeyValue("Exterior", f.wear.c_str());
-    if (f.stattrak) (void)facet::KeyValue("StatTrak", "Yes, counts kills");
-    if (f.souvenir) (void)facet::KeyValue("Souvenir", "Yes");
-    if (!f.name_tag.empty()) (void)facet::KeyValue("Name tag", f.name_tag.c_str());
-    (void)facet::KeyValue("Location", "Inventory");
+    const float label_width = facts_label_width();
+    facet::BeginKeyValueList("##facts", {.labelWidth = label_width});
+    if (item.kind != cs2_gc::ItemKind::Unknown) (void)facet::KeyValue(trl("Type"), kind_name(item.kind));
+    (void)facet::KeyValue(trl("Rarity"), rarity_name(f.rarity));
+    if (!f.wear.empty()) (void)facet::KeyValue(trl("Exterior"), f.wear.c_str());
+    if (f.stattrak) (void)facet::KeyValue("StatTrak", tr("Yes, counts kills"));  // i18n: not shown
+    if (f.souvenir) (void)facet::KeyValue("Souvenir", tr("Yes"));  // i18n: not shown
+    if (!f.name_tag.empty()) (void)facet::KeyValue(trl("Name tag"), f.name_tag.c_str());
+    (void)facet::KeyValue(trl("Location"), tr("Inventory"));
     const std::string asset = std::to_string(item.id);
     facet::EndKeyValueList();
-    facet::BeginKeyValueList("##ids", {.labelWidth = 96.0F, .copyable = true});
-    (void)facet::KeyValue("Asset ID", asset.c_str());
+    facet::BeginKeyValueList("##ids", {.labelWidth = label_width, .copyable = true});
+    (void)facet::KeyValue(trl("Asset ID"), asset.c_str());
     facet::EndKeyValueList();
 
     if (const auto it = s.failed_items.find(item.id); it != s.failed_items.end())
-        (void)facet::InlineAlert("Not moved", nullptr, sentence(it->second).c_str(), {.tone = facet::Tone::Destructive});
+        (void)facet::InlineAlert(trl("Not moved"), nullptr, sentence(it->second).c_str(), {.tone = facet::Tone::Destructive});
 
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
     const cs2_gc::DisplayItem* one[] = {&item};
@@ -127,9 +135,9 @@ void detail_pane(Cs2ScreenState& s, std::span<const cs2_gc::DisplayItem* const> 
     const std::vector<const cs2_gc::DisplayItem*> picked = selected_items(visible, s.inv_selection);
     if (picked.empty()) {
         if (visible.empty()) return;  // the grid already says why there is nothing
-        facet::EmptyState("No item selected",
-                          {.message = "Click an item to see its details. Ctrl and Shift select several to store "
-                                      "them together.",
+        facet::EmptyState(trl("No item selected"),
+                          {.message = tr("Click an item to see its details. Ctrl and Shift select several to store "
+                                         "them together."),
                            .icon = facet::Icon("grid"),
                            .compact = false});
         return;
@@ -138,18 +146,17 @@ void detail_pane(Cs2ScreenState& s, std::span<const cs2_gc::DisplayItem* const> 
         item_card(s, *picked.front());
         return;
     }
-    char title[48];
-    std::snprintf(title, sizeof(title), "%zu items selected###multi-card", picked.size());
-    facet::BeginCard(title);
+    const auto n = static_cast<std::int64_t>(picked.size());
+    facet::BeginCard((trn("{n} item selected", "{n} items selected", n) + "###multi-card").c_str());
     int counts[kRarityCount] = {};
     for (const cs2_gc::DisplayItem* it : picked) ++counts[static_cast<int>(rarity_of(it->border_rgb))];
-    facet::BeginKeyValueList("##by-rarity", {.labelWidth = 96.0F});
+    facet::BeginKeyValueList("##by-rarity", {.labelWidth = facts_label_width()});
     for (int r = kRarityCount - 1; r >= 0; --r) {
         if (counts[r] == 0) continue;
         (void)facet::KeyValue(rarity_name(static_cast<Rarity>(r)), item_count_text(counts[r]).c_str());
     }
     facet::EndKeyValueList();
-    if (facet::Button("Clear selection", {.variant = facet::ButtonVariant::Plain})) s.inv_selection.Clear();
+    if (facet::Button(trl("Clear selection"), {.variant = facet::ButtonVariant::Plain})) s.inv_selection.Clear();
     ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.sm)));
     store_controls(s, picked);
     facet::EndCard();
@@ -186,11 +193,11 @@ void draw_inventory(app::AppState& state, core::Account& acct, Cs2ScreenState& s
     }
     if (s.snapshot.items.empty()) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xl)));
-        if (kit::empty_state("No items to show",
-                             {.message = "CS2 lists no items for this account that can be moved or stored. Default "
-                                         "weapons and items that can never be traded are not shown here.",
+        if (kit::empty_state(trl("No items to show"),
+                             {.message = tr("CS2 lists no items for this account that can be moved or stored. Default "
+                                            "weapons and items that can never be traded are not shown here."),
                               .icon = facet::Icon("grid"),
-                              .action_label = "Refresh",
+                              .action_label = trl("Refresh"),
                               .action_icon = facet::Icon("refresh")}))
             refresh(s);
         return;
@@ -219,10 +226,10 @@ void draw_inventory(app::AppState& state, core::Account& acct, Cs2ScreenState& s
     facet::BeginSplitView("##inv-split", &ratio, {.minFirst = 280.0F, .minSecond = 250.0F});
     if (items.empty()) {
         ImGui::Dummy(ImVec2(0.0F, facet::Px(facet::T().spacing.xl)));
-        if (kit::empty_state("No item matches",
-                             {.message = "Nothing in the inventory fits the search and filters.",
+        if (kit::empty_state(trl("No item matches"),
+                             {.message = tr("Nothing in the inventory fits the search and filters."),
                               .icon = facet::Icon("search"),
-                              .action_label = "Clear filters"})) {
+                              .action_label = trl("Clear filters")})) {
             s.inv_query.clear();
             s.inv_rarity = 0;
             s.inv_stattrak_only = false;

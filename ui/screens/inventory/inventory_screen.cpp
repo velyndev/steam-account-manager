@@ -8,9 +8,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <string>
@@ -41,13 +41,16 @@
 #include "app/item_prices.hpp"
 #include "app/library_prices.hpp"
 #include "core/http/url.hpp"
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/actions.hpp"
 #include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/kit/page.hpp"
 #include "ui/kit/row.hpp"
+#include "ui/kit/table.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/screens/cs2_screen.hpp"
 #include "ui/screens/cs2_screen_state.hpp"
@@ -75,14 +78,18 @@ std::string lower(std::string s) {
 
 void gap(float units) { ImGui::Dummy(ImVec2(0.0F, facet::Px(units))); }
 
-void note(const char* fmt, ...) IM_FMTARGS(1);
-void note(const char* fmt, ...) {
-    char buf[512];
-    va_list args;
-    va_start(args, fmt);
-    std::vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    facet::StyledText(buf, {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+void note(const std::string& text) {
+    facet::StyledText(text.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
+}
+
+// A column of at least `least` units that also holds each of `texts`, whose length depends on the
+// language.
+float column_width(float least, std::initializer_list<const char*> texts) {
+    float width = least;
+    for (const char* text : texts) {
+        width = std::max(width, facet::MeasureText(facet::TextStyle::Body, text).x / facet::Scale());
+    }
+    return width;
 }
 
 void center_next(float units) {
@@ -143,7 +150,7 @@ void account_scope(app::AppState& state, InventoryState& v) {
         v.scope = "*";
     }
     if (kit::account_picker("##inventory-account", state, &id,
-                            {.filter = &kit::has_steam_id, .placeholder = "All accounts", .width = 220.0F})) {
+                            {.filter = &kit::has_steam_id, .placeholder = tr("All accounts"), .width = 220.0F})) {
         v.scope = "a:" + id;
     }
 }
@@ -400,23 +407,23 @@ void price_cell(app::AppState& state, const Kind& k) {
     if (k.price >= 0) {
         trailing_cell(money(state, k.price).c_str());
         if (k.cached != nullptr && k.cached->lowest < 0) {
-            facet::ItemTooltip("No listing right now; the median sale of the day before.");
+            facet::ItemTooltip("%s", tr("No listing right now; the median sale of the day before."));
         } else {
-            facet::ItemTooltip("The cheapest listing on the Steam Community Market, before Steam's fee.");
+            facet::ItemTooltip("%s", tr("The cheapest listing on the Steam Community Market, before Steam's fee."));
         }
         return;
     }
     if (k.marketable == 0) {
-        trailing_cell("Not marketable", true);
-        facet::ItemTooltip("Steam does not let this item be sold on the market, so it has no market price.");
+        trailing_cell(tr("Not marketable"), true);
+        facet::ItemTooltip("%s", tr("This item cannot be sold on the market, so it has no market price."));
         return;
     }
     if (k.cached != nullptr && !k.cached->listed) {
-        trailing_cell("No listings", true);
-        facet::ItemTooltip("The market had no listing and no sale of this item when it was looked up.");
+        trailing_cell(tr("No listings"), true);
+        facet::ItemTooltip("%s", tr("The market had no listing and no sale of this item when it was looked up."));
         return;
     }
-    trailing_cell(state.item_pricing.running ? "Looking up" : "Not looked up", true);
+    trailing_cell(state.item_pricing.running ? tr("Looking up price") : tr("No price yet"), true);
 }
 
 // The Status cell of the accounts table: nothing for a good check (the Checked column says when),
@@ -425,27 +432,30 @@ void status_cell(const app::AppState& state, const AccountRow& r) {
     const app::AccountItems* entry = r.entry;
     if (state.item_check.running && state.item_check.current == r.account->id) {
         kit::RowCell cell;
-        facet::StatusPill("Checking now", {.tone = facet::Tone::Accent, .liveDot = true, .size = facet::ControlSize::Small});
+        facet::StatusPill(trl("Checking now"),
+                          {.tone = facet::Tone::Accent, .liveDot = true, .size = facet::ControlSize::Small});
         return;
     }
     if (entry == nullptr || entry->last == app::CheckResult::None || entry->last == app::CheckResult::Ok) {
         if (entry != nullptr && entry->last == app::CheckResult::Ok && !entry->missed_apps.empty()) {
             {
                 kit::RowCell cell;
-                facet::StatusPill("Some games not read", {.tone = facet::Tone::Warning, .size = facet::ControlSize::Small});
+                facet::StatusPill(trl("Some games not read"),
+                                  {.tone = facet::Tone::Warning, .size = facet::ControlSize::Small});
             }
             std::string games;
             for (std::uint32_t id : entry->missed_apps) {
                 if (!games.empty()) games += ", ";
-                games += state.item_catalog.app_name(id);
+                games += tr_msg(state.item_catalog.app_name(id));
             }
-            facet::ItemTooltip("Steam did not hand out the inventory of %s. Its items are the ones of the check "
-                               "before. Check again later.",
-                               games.c_str());
+            const std::string tip = trf("Steam did not hand out the inventory of {games}. The items shown are from the "
+                                        "check before. Check again later.",
+                                        games);
+            facet::ItemTooltip("%s", tip.c_str());
             return;
         }
-        const char* text = entry == nullptr || entry->last == app::CheckResult::None ? "Not checked yet"
-                           : entry->items.empty()                                     ? "Empty inventory"
+        const char* text = entry == nullptr || entry->last == app::CheckResult::None ? tr("Not checked yet")
+                           : entry->items.empty()                                     ? tr("Empty inventory")
                                                                                       : nullptr;
         if (text != nullptr) {
             kit::RowCell cell;
@@ -453,18 +463,20 @@ void status_cell(const app::AppState& state, const AccountRow& r) {
         }
         return;
     }
-    const char* label = "Could not be read";
-    std::string tip = "Steam did not hand out the inventory. Check again later.";
+    const char* label = trl("Could not be read");
+    std::string tip = tr("Steam did not hand out the inventory. Check again later.");
     if (entry->last == app::CheckResult::SignIn) {
-        label = "Sign in again";
-        tip = "The saved sign-in no longer opens Steam Community. Sign the account in again on the Accounts screen, "
-              "then check again.";
+        label = trl("Sign in again");
+        tip = tr("The saved sign-in no longer opens Steam Community. Sign the account in again on the Accounts screen, "
+                 "then check again.");
     } else if (entry->last == app::CheckResult::Limited) {
-        label = "Steam limited requests";
-        tip = "Steam answered that too many inventories were asked for. Check again in a few minutes.";
+        label = trl("Steam limited requests");
+        tip = tr("Steam answered that too many inventories were asked for. Check again in a few minutes.");
     }
-    if (entry->checked_unix > 0) tip += "\nThe list shown is from " + format_relative(entry->checked_unix) + ".";
-    if (!entry->error.empty()) tip += "\nSteam: " + entry->error;
+    if (entry->checked_unix > 0) {
+        tip += "\n" + trf("The list shown was read {when}.", format_relative(entry->checked_unix));
+    }
+    if (!entry->error.empty()) tip += "\n" + trf("Details: {error}", tr_msg(entry->error));
     {
         kit::RowCell cell;
         facet::StatusPill(label, {.tone = facet::Tone::Warning, .size = facet::ControlSize::Small});
@@ -494,20 +506,20 @@ void status_lines(app::AppState& state, const Model& m, const std::vector<std::s
     const auto& pricing = state.item_pricing;
     bool any = false;
     if (check.running) {
-        const std::string pill = "Checking inventories, " + std::to_string(check.done) + " of " +
-                                 std::to_string(check.total) + "###inventory-check";
+        const std::string pill =
+            trf("Checking inventories: {done} of {total}", check.done, check.total) + "###inventory-check";
         facet::StatusPill(pill.c_str(), {.tone = facet::Tone::Accent, .liveDot = true, .size = facet::ControlSize::Small});
         const core::Account* current = check.current.empty() ? nullptr : state.find_account(check.current);
         if (current != nullptr) {
-            note("Reading every game of %s. One request every few seconds, so Steam keeps answering.",
-                 kit::display_name(state, *current).c_str());
+            note(trf("Reading every game of {account}. One request every few seconds, so Steam keeps answering.",
+                     kit::display_name(state, *current)));
         } else {
-            note("Waiting for the other background work to finish.");
+            note(tr("Waiting for the other background work to finish."));
         }
         any = true;
     } else if (!check.stopped.empty()) {
-        if (facet::InlineAlert("Check stopped##inventory-stopped", nullptr, check.stopped.c_str(),
-                               {.tone = facet::Tone::Warning, .actionLabel = "Check again"}) ==
+        if (facet::InlineAlert(trl("Check stopped##inventory-stopped"), nullptr, tr_msg(check.stopped).c_str(),
+                               {.tone = facet::Tone::Warning, .actionLabel = trl("Check again")}) ==
             facet::InlineAlertAction::Action) {
             state.check_inventories(ids);
         }
@@ -515,15 +527,15 @@ void status_lines(app::AppState& state, const Model& m, const std::vector<std::s
     }
     if (pricing.running) {
         if (any) gap(facet::T().spacing.xs);
-        const std::string pill = "Looking up market prices, " + std::to_string(pricing.done) + " of " +
-                                 std::to_string(pricing.total) + "###inventory-pricing";
+        const std::string pill =
+            trf("Looking up prices: {done} of {total}", pricing.done, pricing.total) + "###inventory-pricing";
         facet::StatusPill(pill.c_str(), {.liveDot = true, .size = facet::ControlSize::Small});
-        note("One item every few seconds, the ones held most often first. The value grows as prices come in.");
+        note(tr("One item every few seconds, the ones held most often first. The value grows as prices come in."));
         any = true;
     } else if (!pricing.stopped.empty()) {
         if (any) gap(facet::T().spacing.xs);
-        if (facet::InlineAlert("Price lookup stopped##pricing-stopped", nullptr, pricing.stopped.c_str(),
-                               {.tone = facet::Tone::Warning, .actionLabel = "Try again"}) ==
+        if (facet::InlineAlert(trl("Price lookup stopped##pricing-stopped"), nullptr, tr_msg(pricing.stopped).c_str(),
+                               {.tone = facet::Tone::Warning, .actionLabel = trl("Try again")}) ==
             facet::InlineAlertAction::Action) {
             state.price_items(false);
         }
@@ -531,8 +543,8 @@ void status_lines(app::AppState& state, const Model& m, const std::vector<std::s
     }
     if (!check.running && m.accounts_known > 0) {
         if (any) gap(facet::T().spacing.xs);
-        note("%d of %d inventories known. The oldest was checked %s.", m.accounts_known, scoped,
-             format_relative(m.oldest_check).c_str());
+        note(trn("{known} of {n} inventory known.", "{known} of {n} inventories known.", scoped, m.accounts_known) +
+             " " + trf("The oldest was checked {when}.", format_relative(m.oldest_check)));
     }
 }
 
@@ -547,12 +559,12 @@ void tiles(app::AppState& state, const Model& m) {
     std::vector<Tile> list;
     const bool pricing = state.item_pricing.running;
     if (m.priced > 0 || pricing) {
-        list.push_back({"Market value###inventory-value", static_cast<double>(m.total_value) / 100.0, true,
+        list.push_back({trl("Market value###inventory-value"), static_cast<double>(m.total_value) / 100.0, true,
                         m.priced == 0 ? facet::DataState::Loading : facet::DataState::Ready});
     }
-    list.push_back({"Items###inventory-items", static_cast<double>(m.total_items), false});
-    list.push_back({"Kinds###inventory-kinds", static_cast<double>(m.kinds_in_game), false});
-    list.push_back({"Accounts with items###inventory-holders", static_cast<double>(m.accounts_with_items), false});
+    list.push_back({trl("Items###inventory-items"), static_cast<double>(m.total_items), false});
+    list.push_back({trl("Kinds###inventory-kinds"), static_cast<double>(m.kinds_in_game), false});
+    list.push_back({trl("Accounts with items###inventory-holders"), static_cast<double>(m.accounts_with_items), false});
 
     static std::string currency;
     currency = state.market_currency();
@@ -568,10 +580,13 @@ void tiles(app::AppState& state, const Model& m) {
                              },
                              .state = tile.data});
             if (m.priced > 0) {
-                facet::ItemTooltip("The cheapest listing on the Steam Community Market of each item, %s of %s kinds "
-                                   "priced. What a sale brings is less, after Steam's fee.",
-                                   kit::format_count(static_cast<long long>(m.priced)).c_str(),
-                                   kit::format_count(static_cast<long long>(m.kinds_in_game)).c_str());
+                const std::string tip =
+                    tr("The cheapest listing of each item on the Steam Community Market. A sale brings less, after "
+                       "Steam's fee.") +
+                    ("\n" + trn("{priced} of {n} kind has a price.", "{priced} of {n} kinds have a price.",
+                                static_cast<std::int64_t>(m.kinds_in_game),
+                                kit::format_count(static_cast<std::int64_t>(m.priced))));
+                facet::ItemTooltip("%s", tip.c_str());
             }
         } else {
             facet::StatTile(tile.label, tile.value,
@@ -594,7 +609,15 @@ ID3D11ShaderResourceView* game_icon(const app::ItemCatalog& catalog, std::uint32
 }
 
 std::string items_text(std::uint64_t count) {
-    return kit::format_count(static_cast<long long>(count)) + (count == 1 ? " item" : " items");
+    return trn("{n} item", "{n} items", static_cast<std::int64_t>(count));
+}
+
+std::string accounts_text(std::size_t count) {
+    return trn("{n} account", "{n} accounts", static_cast<std::int64_t>(count));
+}
+
+std::string tradable_text(std::uint64_t count) {
+    return trn("{n} tradable now", "{n} tradable now", static_cast<std::int64_t>(count));
 }
 
 // A picture of `size` at `min`: the texture when it is there, else `glyph` in labelTertiary.
@@ -670,13 +693,13 @@ void category_rail(app::AppState& state, InventoryState& v, const Model& m) {
         all += g.count;
         all_value += g.value;
     }
-    if (category_row("##all-games", nullptr, facet::Icon("layers"), "All games",
+    if (category_row("##all-games", nullptr, facet::Icon("layers"), tr("All games"),
                      category_detail(state, all, all_value), v.game == 0)) {
         v.game = 0;
     }
     for (const GameTotal& g : m.games) {
         ImGui::PushID(static_cast<int>(g.app_id));
-        const std::string name = state.item_catalog.app_name(g.app_id);
+        const std::string name = tr_msg(state.item_catalog.app_name(g.app_id));
         if (category_row("##game", game_icon(state.item_catalog, g.app_id), icons::inventory, name,
                          category_detail(state, g.count, g.value), v.game == g.app_id)) {
             v.game = g.app_id;
@@ -689,14 +712,14 @@ void category_rail(app::AppState& state, InventoryState& v, const Model& m) {
 // The categories as a dropdown, where the page has no room for the list beside the grid, and on
 // the Accounts view.
 void game_dropdown(app::AppState& state, InventoryState& v, const Model& m) {
-    std::vector<std::string> labels{"All games"};
+    std::vector<std::string> labels{trl("All games")};
     std::vector<std::string> counts;
     std::uint64_t all = 0;
     for (const GameTotal& g : m.games) all += g.count;
     counts.push_back(kit::format_count(static_cast<long long>(all)));
     int index = 0;
     for (std::size_t i = 0; i < m.games.size(); ++i) {
-        labels.push_back(state.item_catalog.app_name(m.games[i].app_id));
+        labels.push_back(tr_msg(state.item_catalog.app_name(m.games[i].app_id)));
         counts.push_back(kit::format_count(static_cast<long long>(m.games[i].count)));
         if (m.games[i].app_id == v.game) index = static_cast<int>(i) + 1;
     }
@@ -712,35 +735,39 @@ void game_dropdown(app::AppState& state, InventoryState& v, const Model& m) {
 // The order of the grid, which shares its sort with the table's columns.
 void sort_dropdown(InventoryState& v) {
     struct Order {
-        const char* label;
         int column;
         bool descending;
     };
-    static const Order kOrders[] = {
-        {"Highest value", 4, true}, {"Highest price", 3, true}, {"Most held", 2, true}, {"Name", 0, false}};
+    static constexpr Order kOrders[] = {{4, true}, {3, true}, {2, true}, {0, false}};
     int index = 0;
     for (int i = 0; i < 4; ++i) {
         if (kOrders[i].column == v.item_sort_column && kOrders[i].descending == v.item_sort_descending) index = i;
     }
-    static const char* const kLabels[] = {"Highest value", "Highest price", "Most held", "Name"};
-    if (facet::Dropdown("##inventory-sort", &index, kLabels, {.width = 160.0F})) {
+    const char* const labels[] = {trl("Highest value"), trl("Highest price"), trl("Most held"), trl("Name")};
+    float width = 160.0F;
+    for (const char* label : labels) width = std::max(width, kit::fit_width(label, facet::ControlSize::Inherit, true));
+    if (facet::Dropdown("##inventory-sort", &index, labels, {.width = width})) {
         v.item_sort_column = kOrders[index].column;
         v.item_sort_descending = kOrders[index].descending;
     }
-    facet::ItemTooltip("Sort the items");
 }
 
 // The search's summary over the grid or the table: how many kinds and items matched, on how many
 // accounts, worth how much.
 void search_summary(app::AppState& state, const InventoryState& v, const Model& m) {
     if (v.query.empty() || m.shown.empty()) return;
-    std::string line = kit::format_count(static_cast<long long>(m.shown.size())) +
-                       (m.shown.size() == 1 ? " kind, " : " kinds, ") +
-                       kit::format_count(static_cast<long long>(m.shown_items)) + " in all, on " +
-                       std::to_string(m.shown_holders) + (m.shown_holders == 1 ? " account" : " accounts");
-    if (m.shown_value > 0) line += ", worth " + money(state, m.shown_value);
+    std::string line = trn("{n} kind", "{n} kinds", static_cast<std::int64_t>(m.shown.size())) + " \xC2\xB7 " +
+                       items_text(m.shown_items) + " \xC2\xB7 " + accounts_text(m.shown_holders);
+    if (m.shown_value > 0) line += " \xC2\xB7 " + money(state, m.shown_value);
     facet::Text(facet::TextStyle::Headline, "%s", line.c_str());
     gap(facet::T().spacing.sm);
+}
+
+// Why the grid or the table has no item.
+const char* no_items_text(const InventoryState& v) {
+    return v.query.empty() ? tr("No items in the checked inventories of this choice.")
+                           : tr("No checked inventory holds an item with this name. Inventories not checked yet are "
+                                "not searched.");
 }
 
 // --- The grid ---------------------------------------------------------------------------------
@@ -763,9 +790,9 @@ ImU32 name_color(const std::string& hex) {
 std::string tile_price(app::AppState& state, const Kind& k, bool* secondary) {
     *secondary = k.price < 0;
     if (k.price >= 0) return money(state, k.price);
-    if (k.marketable == 0) return "Not marketable";
-    if (k.cached != nullptr && !k.cached->listed) return "No listings";
-    return state.item_pricing.running ? "Looking up price" : "No price yet";
+    if (k.marketable == 0) return tr("Not marketable");
+    if (k.cached != nullptr && !k.cached->listed) return tr("No listings");
+    return state.item_pricing.running ? tr("Looking up price") : tr("No price yet");
 }
 
 // One item tile: the picture, how many are held, the quality bar in Steam's name color, the name
@@ -842,13 +869,13 @@ bool item_tile(app::AppState& state, const Kind& k, ImVec2 size) {
     facet::PopTextStyle();
 
     if (hovered) {
-        std::string tip = k.item->market_hash_name + "\n" + state.item_catalog.app_name(k.app_id);
+        std::string tip = k.item->market_hash_name + "\n" + tr_msg(state.item_catalog.app_name(k.app_id));
         if (!k.item->type.empty()) tip += " \xC2\xB7 " + k.item->type;
-        tip += "\n" + kit::format_count(static_cast<long long>(k.count)) + " held on " + std::to_string(k.holders) +
-               (k.holders == 1 ? " account" : " accounts");
-        if (k.tradable < k.count) tip += ", " + kit::format_count(static_cast<long long>(k.tradable)) + " tradable now";
-        if (k.value >= 0) tip += "\nWorth " + money(state, k.value) + " at " + money(state, k.price) + " each";
-        tip += "\nClick to see which accounts hold it.";
+        tip += "\n" + items_text(k.count) + " \xC2\xB7 " + accounts_text(static_cast<std::size_t>(k.holders));
+        if (k.tradable < k.count) tip += " \xC2\xB7 " + tradable_text(k.tradable);
+        if (k.value >= 0) {
+            tip += "\n" + trf("Worth {value}, {price} each", money(state, k.value), money(state, k.price));
+        }
         facet::ItemTooltip("%s", tip.c_str());
     }
     return pressed;
@@ -869,7 +896,7 @@ void section_header(app::AppState& state, std::uint32_t app_id, std::uint64_t co
     facet::PushTextStyle(facet::TextStyle::Headline);
     const float th = ImGui::GetTextLineHeight();
     dl->AddText(ImVec2(min.x + icon_side + facet::Px(t.spacing.sm), std::round((min.y + max.y - th) * 0.5F)),
-                facet::ToU32(t.colors.label), state.item_catalog.app_name(app_id).c_str());
+                facet::ToU32(t.colors.label), tr_msg(state.item_catalog.app_name(app_id)).c_str());
     facet::PopTextStyle();
     const std::string detail = category_detail(state, count, value);
     facet::PushTextStyle(facet::TextStyle::Footnote);
@@ -888,9 +915,7 @@ void item_grid(app::AppState& state, InventoryState& v, const Model& m) {
     const facet::Theme& t = facet::T();
     search_summary(state, v, m);
     if (m.shown.empty()) {
-        note("%s", v.query.empty() ? "No items in the checked inventories of this choice."
-                                   : "No checked inventory holds an item with this name. Inventories not checked "
-                                     "yet are not searched.");
+        note(no_items_text(v));
         return;
     }
     struct Section {
@@ -978,21 +1003,23 @@ void item_grid(app::AppState& state, InventoryState& v, const Model& m) {
 void items_table(app::AppState& state, InventoryState& v, const Model& m) {
     const facet::Theme& t = facet::T();
     search_summary(state, v, m);
-    static const facet::DataTableColumn kColumns[] = {
-        {.label = "Item", .width = 0.0F},
-        {.label = "Accounts", .width = 72.0F, .align = facet::Align::End},
-        {.label = "Quantity", .width = 72.0F, .align = facet::Align::End},
-        {.label = "Price", .width = 96.0F, .align = facet::Align::End},
-        {.label = "Value", .width = 104.0F, .align = facet::Align::End,
+    const float price_w = column_width(
+        96.0F, {tr("Not marketable"), tr("No listings"), tr("Looking up price"), tr("No price yet")});
+    facet::DataTableColumn columns[] = {
+        {.label = trl("Item"), .width = 0.0F},
+        {.label = trl("Accounts"), .width = column_width(72.0F, {tr("Accounts")}), .align = facet::Align::End},
+        {.label = trl("Quantity"), .width = column_width(72.0F, {tr("Quantity")}), .align = facet::Align::End},
+        {.label = trl("Price"), .width = price_w, .align = facet::Align::End},
+        {.label = trl("Value"), .width = 104.0F, .align = facet::Align::End,
          .flags = ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortDescending},
-        {.label = "", .width = 64.0F, .flags = ImGuiTableColumnFlags_NoSort},
+        {.label = "", .width = std::max(64.0F, kit::fit_width(trl("Details"), facet::ControlSize::Small)),
+         .flags = ImGuiTableColumnFlags_NoSort},
     };
-    const char* empty = v.query.empty() ? "No items in the checked inventories of this scope."
-                                        : "No checked inventory holds an item with this name. Inventories not "
-                                          "checked yet are not searched.";
-    if (!facet::BeginDataTable("##inventory-items", kColumns, static_cast<int>(m.shown.size()), nullptr,
+    kit::keep_main_column(columns, 180.0F);
+    kit::refit_columns("##inventory-items", columns);
+    if (!facet::BeginDataTable("##inventory-items", columns, static_cast<int>(m.shown.size()), nullptr,
                                {.sortable = true, .rowHeight = t.list.rowHeightLarge + t.spacing.sm,
-                                .emptyText = empty})) {
+                                .emptyText = no_items_text(v)})) {
         return;
     }
     if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsDirty) {
@@ -1013,7 +1040,7 @@ void items_table(app::AppState& state, InventoryState& v, const Model& m) {
                 kit::RowCell cell;
                 item_picture(*k.item, kIconUnits);
                 cell.next();
-                std::string second = state.item_catalog.app_name(k.app_id);
+                std::string second = tr_msg(state.item_catalog.app_name(k.app_id));
                 if (!k.item->type.empty()) second += " \xC2\xB7 " + k.item->type;
                 facet::BeginStack("##what", {.gap = facet::Gap::None});
                 facet::TruncatedText(k.item->market_hash_name.c_str());
@@ -1023,10 +1050,7 @@ void items_table(app::AppState& state, InventoryState& v, const Model& m) {
             if (ImGui::TableNextColumn()) trailing_cell(std::to_string(k.holders).c_str());
             if (ImGui::TableNextColumn()) {
                 trailing_cell(kit::format_count(static_cast<long long>(k.count)).c_str());
-                if (k.tradable < k.count) {
-                    facet::ItemTooltip("%s of them can be traded now",
-                                       kit::format_count(static_cast<long long>(k.tradable)).c_str());
-                }
+                if (k.tradable < k.count) facet::ItemTooltip("%s", tradable_text(k.tradable).c_str());
             }
             if (ImGui::TableNextColumn()) price_cell(state, k);
             if (ImGui::TableNextColumn()) {
@@ -1038,7 +1062,8 @@ void items_table(app::AppState& state, InventoryState& v, const Model& m) {
             }
             if (ImGui::TableNextColumn()) {
                 kit::RowCell cell;
-                if (facet::Button("Details", {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
+                if (facet::Button(trl("Details"),
+                                  {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
                     open = &k;
                 }
             }
@@ -1054,17 +1079,25 @@ void items_table(app::AppState& state, InventoryState& v, const Model& m) {
 }
 
 void accounts_table(app::AppState& state, InventoryState& v, const Model& m) {
-    static const facet::DataTableColumn kColumns[] = {
-        {.label = "Account", .width = 0.0F},
-        {.label = "Games", .width = 70.0F, .align = facet::Align::End},
-        {.label = "Items", .width = 80.0F, .align = facet::Align::End},
-        {.label = "Value", .width = 120.0F, .align = facet::Align::End},
-        {.label = "Checked", .width = 110.0F, .align = facet::Align::End},
-        {.label = "Status", .width = 190.0F, .flags = ImGuiTableColumnFlags_NoSort},
-        {.label = "", .width = 100.0F, .flags = ImGuiTableColumnFlags_NoSort},
+    float status = 190.0F;
+    for (const char* text : {tr("Could not be read"), tr("Sign in again"), tr("Steam limited requests"),
+                             tr("Some games not read"), tr("Checking now")}) {
+        status = std::max(status, kit::fit_width(text, facet::ControlSize::Small));
+    }
+    facet::DataTableColumn columns[] = {
+        {.label = trl("Account"), .width = 0.0F},
+        {.label = trl("Games"), .width = 70.0F, .align = facet::Align::End},
+        {.label = trl("Items"), .width = column_width(80.0F, {tr("Items")}), .align = facet::Align::End},
+        {.label = trl("Value"), .width = 120.0F, .align = facet::Align::End},
+        {.label = trl("Checked"), .width = column_width(110.0F, {tr("Checked")}), .align = facet::Align::End},
+        {.label = trl("Status"), .width = status, .flags = ImGuiTableColumnFlags_NoSort},
+        {.label = "", .width = std::max(100.0F, kit::fit_width(trl("Show items"), facet::ControlSize::Small)),
+         .flags = ImGuiTableColumnFlags_NoSort},
     };
-    if (!facet::BeginDataTable("##inventory-accounts", kColumns, static_cast<int>(m.accounts.size()), nullptr,
-                               {.sortable = true, .emptyText = "No account in this scope."})) {
+    kit::keep_main_column(columns, 150.0F);
+    kit::refit_columns("##inventory-accounts", columns);
+    if (!facet::BeginDataTable("##inventory-accounts", columns, static_cast<int>(m.accounts.size()), nullptr,
+                               {.sortable = true, .emptyText = tr("No account to check here")})) {
         return;
     }
     if (ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs(); specs != nullptr && specs->SpecsDirty) {
@@ -1095,15 +1128,12 @@ void accounts_table(app::AppState& state, InventoryState& v, const Model& m) {
                 }
             }
             if (ImGui::TableNextColumn()) {
-                const std::string when = r.entry != nullptr && r.entry->checked_unix > 0
-                                             ? format_relative(r.entry->checked_unix)
-                                             : std::string("Never");
-                trailing_cell(when.c_str());
+                trailing_cell(format_relative(r.entry != nullptr ? r.entry->checked_unix : 0).c_str());
             }
             if (ImGui::TableNextColumn()) status_cell(state, r);
             if (ImGui::TableNextColumn() && r.items > 0) {
                 kit::RowCell cell;
-                if (facet::Button("Show items",
+                if (facet::Button(trl("Show items"),
                                   {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
                     show_id = r.account->id;
                 }
@@ -1155,14 +1185,14 @@ void holders_drawer(app::AppState& state, InventoryState& v, const std::vector<c
     // A stack centers runs, not items, so the facts move down by half of what the picture is
     // taller than they are (a fixed offset; a spacer would follow the last frame's sizes).
     const bool long_name = !sample->name.empty() && sample->name != sample->market_hash_name;
-    float facts = facet::MeasureText(facet::TextStyle::Headline, "Ag").y;
-    if (!sample->type.empty()) facts += facet::MeasureText(facet::TextStyle::Body, "Ag").y;
-    if (long_name) facts += facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;
+    float facts = facet::MeasureText(facet::TextStyle::Headline, "Ag").y;  // i18n: not shown
+    if (!sample->type.empty()) facts += facet::MeasureText(facet::TextStyle::Body, "Ag").y;  // i18n: not shown
+    if (long_name) facts += facet::MeasureText(facet::TextStyle::Footnote, "Ag").y;  // i18n: not shown
     facet::BeginStack("##item-head", {.orientation = facet::Orientation::Horizontal, .gap = facet::Gap::Section});
     item_picture(*sample, 96.0F);
     facet::BeginStack("##item-facts", {.gap = facet::Gap::None});
     ImGui::Dummy(ImVec2(0.0F, std::max(0.0F, (facet::Px(96.0F) - facts) * 0.5F)));
-    facet::StyledText(catalog.app_name(sample->app_id).c_str(), {.style = facet::TextStyle::Headline});
+    facet::StyledText(tr_msg(catalog.app_name(sample->app_id)).c_str(), {.style = facet::TextStyle::Headline});
     if (!sample->type.empty()) facet::StyledText(sample->type.c_str(), {.secondary = true});
     if (long_name) facet::StyledText(sample->name.c_str(), {.style = facet::TextStyle::Footnote, .secondary = true});
     facet::EndStack();
@@ -1175,34 +1205,38 @@ void holders_drawer(app::AppState& state, InventoryState& v, const std::vector<c
     if (each >= 0) {
         facet::Text(facet::TextStyle::LargeTitle, "%s",
                     money(state, each * static_cast<std::int64_t>(total)).c_str());
-        note("%s held in the scope, %s each on the Steam Community Market (looked up %s).",
-             kit::format_count(static_cast<long long>(total)).c_str(), money(state, each).c_str(),
-             format_relative(price->fetched_unix).c_str());
+        note(trn("{n} item at {price} each on the Steam Community Market (looked up {when}).",
+                 "{n} items at {price} each on the Steam Community Market (looked up {when}).",
+                 static_cast<std::int64_t>(total), money(state, each), format_relative(price->fetched_unix)));
     } else {
-        facet::Text(facet::TextStyle::LargeTitle, "%s held", kit::format_count(static_cast<long long>(total)).c_str());
-        note("%s", sample->marketable == 0 && (price == nullptr || price->listed)
-                       ? "This item cannot be sold on the market, so it has no market price."
-                       : "No market price yet.");
+        facet::Text(facet::TextStyle::LargeTitle, "%s", items_text(total).c_str());
+        note(sample->marketable == 0 && (price == nullptr || price->listed)
+                 ? tr("This item cannot be sold on the market, so it has no market price.")
+                 : tr("No price yet"));
     }
     if (sample->marketable > 0) {
         const std::string url = market_url(sample->app_id, sample->market_hash_name);
-        facet::Link("Open on the Steam Community Market", {.url = url.c_str()});
+        facet::Link(trl("Open on the Steam Community Market"), {.url = url.c_str()});
     }
     gap(t.spacing.lg);
 
     // A CS2 item gets Open in CS2 in place of Checked, so the account names keep their room.
     const bool cs2 = sample->app_id == 730 && kit::screen_available(state, app::Screen::Cs2);
     std::vector<facet::DataTableColumn> columns = {
-        {.label = "Account", .width = 0.0F},
-        {.label = "Quantity", .width = 72.0F, .align = facet::Align::End},
-        {.label = "Tradable", .width = 72.0F, .align = facet::Align::End},
+        {.label = trl("Account"), .width = 0.0F},
+        {.label = trl("Quantity"), .width = column_width(72.0F, {tr("Quantity")}), .align = facet::Align::End},
+        {.label = trl("Tradable"), .width = column_width(72.0F, {tr("Tradable")}), .align = facet::Align::End},
     };
     if (cs2) {
-        columns.push_back({.label = "", .width = 96.0F, .flags = ImGuiTableColumnFlags_NoSort});
+        columns.push_back({.label = "",
+                           .width = std::max(96.0F, kit::fit_width(trl("Open in CS2"), facet::ControlSize::Small)),
+                           .flags = ImGuiTableColumnFlags_NoSort});
     } else {
-        columns.push_back({.label = "Checked", .width = 96.0F, .align = facet::Align::End});
+        columns.push_back(
+            {.label = trl("Checked"), .width = column_width(96.0F, {tr("Checked")}), .align = facet::Align::End});
     }
     std::string open_id;
+    kit::refit_columns(cs2 ? "##holders-cs2" : "##holders", columns);
     if (facet::BeginDataTable(cs2 ? "##holders-cs2" : "##holders", columns, static_cast<int>(holders.size()), nullptr,
                               {.readOnly = true})) {
         facet::RowRange range;
@@ -1220,7 +1254,7 @@ void holders_drawer(app::AppState& state, InventoryState& v, const std::vector<c
                 if (!cs2 && ImGui::TableNextColumn()) trailing_cell(format_relative(h.checked).c_str());
                 if (cs2 && ImGui::TableNextColumn()) {
                     kit::RowCell cell;
-                    if (facet::Button("Open in CS2",
+                    if (facet::Button(trl("Open in CS2"),
                                       {.variant = facet::ButtonVariant::Plain, .size = facet::ControlSize::Small})) {
                         open_id = h.account->id;
                     }
@@ -1274,13 +1308,13 @@ void draw_inventory(app::AppState& state) {
     const bool empty = accounts.empty() || (!known && !state.item_check.running);
 
     {
-        kit::PageHeaderScope header("Inventory",
-                                    {.context = "Items of every game on your accounts, from the last check of each "
-                                                "inventory"});
+        kit::PageHeaderScope header(tr("Inventory"),
+                                    {.context = tr("Items of every game on your accounts, from the last check of each "
+                                                "inventory")});
         if (!empty) {
             if (state.item_check.running) {
-                if (facet::Button("Stop checking", {.icon = facet::Icon("close")})) state.stop_inventory_check();
-            } else if (facet::Button("Check inventories", {.icon = facet::Icon("refresh")})) {
+                if (facet::Button(trl("Stop checking"), {.icon = facet::Icon("close")})) state.stop_inventory_check();
+            } else if (facet::Button(trl("Check inventories"), {.icon = facet::Icon("refresh")})) {
                 state.check_inventories(ids);
             }
         }
@@ -1297,59 +1331,64 @@ void draw_inventory(app::AppState& state) {
     facet::BeginFlow("##inventory-tools", {.gap = facet::Gap::Item});
     if (facet::FlowNext()) account_scope(state, v);
     if (v.scope != "*" && facet::FlowNext()) {
-        if (facet::IconButton("Show every account", facet::Icon("close"), {.variant = facet::ButtonVariant::Plain})) {
+        if (facet::IconButton(trl("Show all accounts"), facet::Icon("close"),
+                              {.variant = facet::ButtonVariant::Plain})) {
             v.scope = "*";
         }
     }
     if (!empty && facet::FlowNext()) {
         (void)facet::SearchField("##inventory-search", &v.query,
-                                 {.placeholder = "Search items, for example a key", .width = 250.0F});
+                                 {.placeholder = tr("Search items"), .width = 250.0F});
     }
     if (!empty && facet::FlowNext()) {
-        static const char* const kViews[] = {"Items", "Accounts"};
-        (void)facet::SegmentedControl("##inventory-view", &v.view, kViews);
+        const char* const views[] = {trl("Items"), trl("Accounts")};
+        (void)facet::SegmentedControl("##inventory-view", &v.view, views, {.width = kit::segments_width(views)});
     }
     if (!empty && v.view == 0 && facet::FlowNext()) {
-        static const facet::ChoiceItem kLayouts[] = {
-            {.label = "Grid", .icon = facet::Icon("grid")},
-            {.label = "List", .icon = icons::table},
+        const facet::ChoiceItem layouts[] = {
+            {.label = trl("Grid"), .icon = facet::Icon("grid")},
+            {.label = trl("List"), .icon = icons::table},
         };
         int layout = v.list_mode ? 1 : 0;
-        if (facet::SegmentedControl("##inventory-layout", &layout, kLayouts, {.iconOnly = true})) {
+        if (facet::SegmentedControl("##inventory-layout", &layout, layouts,
+                                    {.iconOnly = true, .width = kit::icon_segments_width(2)})) {
             v.list_mode = layout == 1;
         }
     }
     if (!empty && v.view == 0 && !v.list_mode && facet::FlowNext()) sort_dropdown(v);
     if (!empty && !rail && m.games.size() >= 2 && facet::FlowNext()) game_dropdown(state, v, m);
     if (!empty && !state.item_pricing.running && m.unpriced_marketable > 0 && facet::FlowNext()) {
-        if (facet::Button("Look up prices", {.variant = facet::ButtonVariant::Plain, .icon = facet::Icon("refresh")})) {
+        if (facet::Button(trl("Look up prices"),
+                          {.variant = facet::ButtonVariant::Plain, .icon = facet::Icon("refresh")})) {
             state.price_items(false);
         }
-        facet::ItemTooltip("%s marketable kinds have no market price yet.",
-                           kit::format_count(static_cast<long long>(m.unpriced_marketable)).c_str());
+        facet::ItemTooltip("%s", trn("{n} marketable kind has no market price yet.",
+                                     "{n} marketable kinds have no market price yet.",
+                                     static_cast<std::int64_t>(m.unpriced_marketable))
+                                     .c_str());
     }
     facet::EndFlow();
     gap(t.spacing.sm);
 
     if (accounts.empty()) {
         center_next(kBlockWidth);
-        (void)kit::empty_state("No account to check here",
-                               {.message = "An inventory is read by the account's Steam ID. Refresh the accounts on "
-                                           "the Accounts screen so the app learns them.",
+        (void)kit::empty_state(trl("No account to check here"),
+                               {.message = tr("An inventory is read by the account's Steam ID. Refresh the accounts on "
+                                           "the Accounts screen so the app learns them."),
                                 .icon = icons::inventory,
                                 .width = kBlockWidth});
         return;
     }
     if (empty) {
         center_next(kBlockWidth);
-        if (kit::empty_state("No inventory checked yet",
-                             {.message = "Check inventories reads the items of every game of each account from Steam "
+        if (kit::empty_state(trl("No inventory checked yet"),
+                             {.message = tr("Check inventories reads the items of every game of each account from Steam "
                                          "Community (CS2, Team Fortress 2, Dota 2, trading cards and more), one "
                                          "request every few seconds, and keeps the list on this PC. Market prices "
                                          "follow, one item every few seconds. CS2 storage unit contents are not "
-                                         "part of it.",
+                                         "part of it."),
                               .icon = icons::inventory,
-                              .action_label = "Check inventories",
+                              .action_label = trl("Check inventories"),
                               .action_icon = facet::Icon("refresh"),
                               .width = kBlockWidth})) {
             state.check_inventories(ids);

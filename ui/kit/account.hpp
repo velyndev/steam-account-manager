@@ -9,6 +9,7 @@
 
 #include "app/app_state.hpp"
 #include "core/account_store/account.hpp"
+#include "core/i18n/i18n.hpp"
 
 namespace sam::ui::kit {
 
@@ -18,10 +19,11 @@ namespace sam::ui::kit {
 // account is not in state.revealed_logins. Reads state only.
 bool login_hidden(const app::AppState& state, const core::Account& account);
 
-// The login as it may be shown: the login itself, or kHiddenLogin while login_hidden. Use it
-// for every text that carries a login (labels, combo previews, toasts, search haystacks), so a
-// hidden login is never shown and never searchable. Reads state only.
-inline constexpr const char* kHiddenLogin = "Hidden login";
+// The login as it may be shown: the login itself, or kHiddenLogin in the shown language while
+// login_hidden. Use it for every text that carries a login (labels, combo previews, toasts,
+// search haystacks), so a hidden login is never shown and never searchable. Reads state only.
+// The constant is English: draw tr(kHiddenLogin).
+inline constexpr const char* kHiddenLogin = N_("Hidden login");
 std::string login_text(const app::AppState& state, const core::Account& account);
 
 // The name an account is listed under: its Steam persona name, else login_text. Reads state.
@@ -92,7 +94,7 @@ bool has_steam_id(const core::Account& account);       // steam_id_64 resolved (
 
 struct AccountPickerOptions {
     AccountFilter filter = nullptr;
-    const char* placeholder = "Choose an account";
+    const char* placeholder = nullptr; // shown while none is chosen; null for "Choose an account"
     const char* empty_text = nullptr;  // shown when no account passes the filter; null for "No accounts"
     float width = 0.0F;                // units; 0 fills the available width
     // Under the vault's groups, in the order of the Accounts list, with Ungrouped last. A vault

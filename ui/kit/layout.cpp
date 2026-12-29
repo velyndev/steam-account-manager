@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -10,6 +11,10 @@
 #include <facet/core/scale.h>
 #include <facet/core/text.h>
 #include <facet/core/theme.h>
+#include <facet/widgets/display.h>
+#include <facet/widgets/layout.h>
+
+#include "core/i18n/i18n.hpp"
 
 namespace sam::ui::kit {
 
@@ -25,6 +30,19 @@ float fit_width(const char* label, facet::ControlSize size, bool icon) {
     const float pad = resolved == facet::ControlSize::Small ? sp.sm : (resolved == facet::ControlSize::Large ? sp.lg : sp.md);
     const float icon_units = icon ? facet::MeasureText(style, "M").y / unit + sp.sm : 0.0F;
     return std::ceil(text + pad * 2.0F + icon_units + 1.0F);
+}
+
+float segments_width(std::span<const char* const> labels) {
+    // Equal segments, as wide as the longest label; the selected one is drawn semibold.
+    constexpr float kSemibold = 1.08F;
+    const float pads = facet::T().spacing.md * 2.0F + 1.0F;
+    float widest = 0.0F;
+    for (const char* label : labels) widest = std::max(widest, fit_width(label) - pads);
+    return std::ceil(widest * kSemibold + pads) * static_cast<float>(labels.size());
+}
+
+float icon_segments_width(int count) {
+    return facet::ControlHeight(facet::ControlSize::Inherit) / facet::Scale() * static_cast<float>(count);
 }
 
 bool fit_button(const char* label, facet::ButtonOptions options) {
@@ -47,6 +65,67 @@ void begin_column(const char* id, float max_units, bool centered) {
 
 void end_column() {
     ImGui::EndChild();
+}
+
+namespace {
+
+struct ActionLine {
+    ImVec2 origin;
+    ImVec2 size;
+    ImGuiID width_key = 0;
+    bool unseen = false;
+};
+ActionLine g_action_line;
+
+}  // namespace
+
+void begin_action_line(const char* id, const char* status, bool working) {
+    const facet::Theme& t = facet::T();
+    ActionLine& line = g_action_line;
+    line.origin = ImGui::GetCursorScreenPos();
+    const std::uint32_t language = i18n::generation();
+    const float scale = facet::Scale();
+    line.width_key = ImHashData(&language, sizeof(language), ImGui::GetID(id));
+    line.width_key = ImHashData(&scale, sizeof(scale), line.width_key);
+    const float actions_px = ImGui::GetStateStorage()->GetFloat(line.width_key, -1.0F);
+    line.unseen = actions_px < 0.0F;
+    const float avail_px = ImGui::GetContentRegionAvail().x;
+    const float control_px = facet::ControlHeight(facet::ControlSize::Inherit);
+    line.size = ImVec2(avail_px, control_px);
+
+    if (status != nullptr && status[0] != '\0') {
+        const float gap_px = facet::Px(t.spacing.sm);
+        const float spinner_px = working ? facet::MeasureText(facet::TextStyle::Footnote, "Ag").y : 0.0F;  // i18n: not shown
+        const float lead_px = working ? spinner_px + gap_px : 0.0F;
+        const float text_px =
+            std::max(facet::Px(80.0F), avail_px - std::max(0.0F, actions_px) - facet::Px(t.spacing.lg) - lead_px);
+        const float text_h = facet::MeasureText(facet::TextStyle::Footnote, status, nullptr, text_px).y;
+        line.size.y = std::max(control_px, text_h);
+        if (working) {
+            ImGui::SetCursorScreenPos(ImVec2(line.origin.x, line.origin.y + std::floor((line.size.y - spinner_px) * 0.5F)));
+            facet::Spinner("##working", {.size = facet::ControlSize::Small});
+        }
+        ImGui::SetCursorScreenPos(
+            ImVec2(line.origin.x + lead_px, line.origin.y + std::floor((line.size.y - text_h) * 0.5F)));
+        facet::StyledText(status, {.style = facet::TextStyle::Footnote,
+                                   .secondary = true,
+                                   .wrap = true,
+                                   .width = text_px / scale});
+    }
+
+    ImGui::SetCursorScreenPos(ImVec2(line.origin.x + std::max(0.0F, avail_px - std::max(0.0F, actions_px)),
+                                     line.origin.y + std::floor((line.size.y - control_px) * 0.5F)));
+    if (line.unseen) ImGui::PushClipRect(ImVec2(0.0F, 0.0F), ImVec2(0.0F, 0.0F), false);
+    facet::BeginStack(id, {.orientation = facet::Orientation::Horizontal});
+}
+
+void end_action_line() {
+    const ActionLine line = g_action_line;
+    facet::EndStack();
+    ImGui::GetStateStorage()->SetFloat(line.width_key, ImGui::GetItemRectSize().x);
+    if (line.unseen) ImGui::PopClipRect();
+    ImGui::SetCursorScreenPos(line.origin);
+    ImGui::Dummy(line.size);
 }
 
 namespace {

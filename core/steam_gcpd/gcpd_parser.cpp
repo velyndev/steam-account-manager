@@ -1,5 +1,6 @@
 #include "core/steam_gcpd/gcpd_parser.hpp"
 #include "core/account_store/account.hpp"
+#include "core/i18n/i18n.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -170,7 +171,7 @@ MatchmakingData parse_matchmaking(std::string_view html) {
                     const bool has_level = row.size() > 1 && to_int(row[1], 0) >= 1;
                     if (!row[0].empty() && has_level) {
                         out.cooldown_expires_unix = sam::core::kCooldownNever;
-                        out.cooldown_reason = "Competitive cooldown";
+                        out.cooldown_reason = N_("Competitive cooldown");
                     }
                     continue;
                 }
@@ -179,7 +180,7 @@ MatchmakingData parse_matchmaking(std::string_view html) {
                 if (ts > now &&
                     (out.cooldown_expires_unix == 0 || ts < out.cooldown_expires_unix)) {
                     out.cooldown_expires_unix = ts;
-                    out.cooldown_reason = "Competitive cooldown";
+                    out.cooldown_reason = N_("Competitive cooldown");
                 }
             }
             continue;

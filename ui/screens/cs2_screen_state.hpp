@@ -40,7 +40,8 @@ struct Cs2MoveOp {
 // Per-account state of the CS2 screen, and the view model its drawing reads. The live client
 // fills it through post_ui_callback lambdas (UI thread only, so no locking); a capture scene
 // fills it directly. app/cs2_autopull.cpp reads `account_id` and `client`. `client` is last so
-// it is torn down (thread joined) before the rest on destruction.
+// it is torn down (thread joined) before the rest on destruction. The status and error texts are
+// English, as the client sends them; the drawing translates them.
 struct Cs2ScreenState {
     std::string account_id;
 

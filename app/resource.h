@@ -9,3 +9,6 @@
 // Wingman ranks 0..18 (rank 0 = unranked placeholder).
 #define IDR_WINGMAN_BASE   300
 #define IDR_WINGMAN_COUNT  19
+
+// The translation files: base + index in i18n::languages() (1 on; English has none).
+#define IDR_TRANSLATION_BASE 400

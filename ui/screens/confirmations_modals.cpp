@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "app/job_pump.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/sda/mafile.hpp"
 #include "core/strings.hpp"
@@ -64,10 +65,10 @@ bool mafile_matches_account(const sam::sda::MafileLoadResult& loaded,
 void link_mafile_for_account(app::AppState& state, const core::Account& a) {
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Choose maFile for this account";
+    opts.title = to_wide(tr("Choose maFile for this account"));
     opts.filters = {
-        {L"Steam mobile authenticator (*.maFile)", L"*.maFile"},
-        {L"All files (*.*)", L"*.*"},
+        {to_wide(tr("Steam mobile authenticator (*.maFile)")), L"*.maFile"},
+        {to_wide(tr("All files (*.*)")), L"*.*"},
     };
     const auto picked = platform::file_dialog::open_file(opts);
     if (!picked.ok) return;
@@ -90,12 +91,12 @@ void link_mafile_for_account(app::AppState& state, const core::Account& a) {
         } catch (const sam::sda::MafileEncrypted&) {
             std::lock_guard lk(g_mtx);
             g_lists[aid].refreshing = false;
-            g_lists[aid].last_error = "maFile is encrypted; decrypt it first";
+            g_lists[aid].last_error = N_("maFile is encrypted; decrypt it first");
             return;
         } catch (const std::exception& ex) {
             std::lock_guard lk(g_mtx);
             g_lists[aid].refreshing = false;
-            g_lists[aid].last_error = std::string{"maFile load failed: "} + ex.what();
+            g_lists[aid].last_error = en("maFile load failed: {error}", ex.what());
             return;
         }
 
@@ -103,8 +104,7 @@ void link_mafile_for_account(app::AppState& state, const core::Account& a) {
             std::lock_guard lk(g_mtx);
             g_lists[aid].refreshing = false;
             g_lists[aid].last_error =
-                "maFile does not match this account (got '" +
-                loaded.guard.account_name + "')";
+                en("maFile does not match this account (got '{account}')", loaded.guard.account_name);
             return;
         }
 
@@ -132,7 +132,7 @@ void scan_folder_for_mafiles(app::AppState& state) {
 
     platform::file_dialog::Options opts;
     opts.parent = state.main_hwnd;
-    opts.title = L"Pick folder containing maFiles";
+    opts.title = to_wide(tr("Pick folder containing maFiles"));
     const auto picked = platform::file_dialog::pick_folder(opts);
     if (!picked.ok) return;
 
@@ -249,7 +249,7 @@ void scan_folder_for_mafiles(app::AppState& state) {
                     merge_guard_into_account(*acc, guard);
                     state.vault_dirty = true;
                     std::lock_guard lk(g_mtx);
-                    if (g_lists[aid].last_error.find("missing maFile data") !=
+                    if (g_lists[aid].last_error.find("missing maFile data") !=  // i18n: not shown
                         std::string::npos) {
                         g_lists[aid].last_error.clear();
                     }

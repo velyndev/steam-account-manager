@@ -1,7 +1,10 @@
 #include "ui/shell/shell.hpp"
 
+#include <cstdint>
+
 #include <imgui.h>
 
+#include "core/i18n/i18n.hpp"
 #include "platform/paths.hpp"
 #include "ui/kit/navigation.hpp"
 
@@ -11,30 +14,50 @@ namespace {
 
 State g_state;
 
+// Registering a name again replaces its entry and puts the chord back to its default, so the
+// chords and the enabled state it has now are carried over.
 facet::ShortcutId add(const char* name, ImGuiKeyChord chord, const char* label, const char* group) {
-    return facet::RegisterShortcut(name, chord, {.label = label, .group = group});
+    facet::ShortcutInfo now;
+    const bool known = facet::GetShortcut(facet::FindShortcut(name), &now);
+    const facet::ShortcutId id =
+        facet::RegisterShortcut(name, chord, {.label = label, .group = group, .enabled = !known || now.enabled});
+    if (known) facet::SetShortcutChords(id, now.primary, now.alternate);
+    return id;
+}
+
+Shortcuts register_all() {
+    const char* general = tr("General");
+    const char* go_to = tr("Go to");
+    Shortcuts r;
+    r.palette = add("sam.palette", ImGuiMod_Ctrl | ImGuiKey_K, tr(kSearchEverything), general);
+    r.shortcut_sheet = add("sam.shortcuts", ImGuiMod_Ctrl | ImGuiKey_Slash, tr("Keyboard shortcuts"), general);
+    r.lock = add("sam.lock", ImGuiMod_Ctrl | ImGuiKey_L, tr("Lock vault"), general);
+    r.privacy = add("sam.privacy", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P, tr("Turn privacy mode on or off"),
+                    general);
+    r.accounts = add("sam.go.accounts", ImGuiMod_Ctrl | ImGuiKey_1, kit::screen_title(app::Screen::Accounts), go_to);
+    r.authenticator = add("sam.go.authenticator", ImGuiMod_Ctrl | ImGuiKey_2,
+                          kit::screen_title(app::Screen::Authenticator), go_to);
+    r.confirmations = add("sam.go.confirmations", ImGuiMod_Ctrl | ImGuiKey_3,
+                          kit::screen_title(app::Screen::Confirmations), go_to);
+    r.trade_offers = add("sam.go.trade-offers", ImGuiMod_Ctrl | ImGuiKey_4,
+                         kit::screen_title(app::Screen::TradeOffers), go_to);
+    r.inventory = add("sam.go.inventory", ImGuiMod_Ctrl | ImGuiKey_5, kit::screen_title(app::Screen::Inventory), go_to);
+    r.cs2 = add("sam.go.cs2", ImGuiMod_Ctrl | ImGuiKey_6, kit::screen_title(app::Screen::Cs2), go_to);
+    r.add_account = add("sam.go.add-account", ImGuiMod_Ctrl | ImGuiKey_N, kit::screen_title(app::Screen::AddAccount),
+                        go_to);
+    r.settings = add("sam.go.settings", ImGuiMod_Ctrl | ImGuiKey_Comma, kit::screen_title(app::Screen::Settings), go_to);
+    return r;
 }
 
 }  // namespace
 
 const Shortcuts& shortcuts() {
-    static const Shortcuts s = [] {
-        Shortcuts r;
-        r.palette = add("sam.palette", ImGuiMod_Ctrl | ImGuiKey_K, "Search accounts, screens and actions", "General");
-        r.shortcut_sheet = add("sam.shortcuts", ImGuiMod_Ctrl | ImGuiKey_Slash, "Show keyboard shortcuts", "General");
-        r.lock = add("sam.lock", ImGuiMod_Ctrl | ImGuiKey_L, "Lock the vault", "General");
-        r.privacy = add("sam.privacy", ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P, "Turn privacy mode on or off",
-                        "General");
-        r.accounts = add("sam.go.accounts", ImGuiMod_Ctrl | ImGuiKey_1, "Go to Accounts", "Go to");
-        r.authenticator = add("sam.go.authenticator", ImGuiMod_Ctrl | ImGuiKey_2, "Go to Authenticator", "Go to");
-        r.confirmations = add("sam.go.confirmations", ImGuiMod_Ctrl | ImGuiKey_3, "Go to Confirmations", "Go to");
-        r.trade_offers = add("sam.go.trade-offers", ImGuiMod_Ctrl | ImGuiKey_4, "Go to Trade offers", "Go to");
-        r.inventory = add("sam.go.inventory", ImGuiMod_Ctrl | ImGuiKey_5, "Go to Inventory", "Go to");
-        r.cs2 = add("sam.go.cs2", ImGuiMod_Ctrl | ImGuiKey_6, "Go to CS2", "Go to");
-        r.add_account = add("sam.go.add-account", ImGuiMod_Ctrl | ImGuiKey_N, "Add an account", "Go to");
-        r.settings = add("sam.go.settings", ImGuiMod_Ctrl | ImGuiKey_Comma, "Open Settings", "Go to");
-        return r;
-    }();
+    static std::uint32_t texts_from = i18n::generation();
+    static Shortcuts s = register_all();
+    if (const std::uint32_t now = i18n::generation(); now != texts_from) {
+        texts_from = now;
+        s = register_all();
+    }
     return s;
 }
 

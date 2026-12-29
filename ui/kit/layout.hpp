@@ -3,6 +3,8 @@
 // Small layout helpers the screens share: a button that keeps its own width, a bounded column and
 // the padded body of a scrolling pane.
 
+#include <span>
+
 #include <facet/widgets/buttons.h>
 
 namespace sam::ui::kit {
@@ -11,6 +13,12 @@ namespace sam::ui::kit {
 // at `size`, with room for a leading icon when `icon` is set. Measures with the current font
 // and scale; writes nothing.
 float fit_width(const char* label, facet::ControlSize size = facet::ControlSize::Inherit, bool icon = false);
+
+// The width in units for a facet::SegmentedControl in a Facet flow, with these labels or with
+// `count` icons. Without a set width the control shrinks to what is left of the line, so the flow
+// never moves it to the next one.
+float segments_width(std::span<const char* const> labels);
+float icon_segments_width(int count);
 
 // facet::Button that fits its label even where an item width is pushed (a settings row, a grid
 // cell, a column), where a width of 0 would fill the column. options.width other than 0 is
@@ -34,6 +42,16 @@ public:
     ColumnScope(const ColumnScope&) = delete;
     ColumnScope& operator=(const ColumnScope&) = delete;
 };
+
+// The last row of a dialog or a flow: a status text at the start and buttons at the trailing end.
+// The items submitted between begin and end are the buttons (a Facet horizontal stack: no
+// ImGui::SameLine). The status (Footnote, labelSecondary; null for none) wraps in the width the
+// buttons leave, so a longer language never pushes a button out of the window; with `working` a
+// spinner stands before it. Pushes no id; keeps the width of the buttons in the last frame under
+// `id`, per language and scale, and lays them out unseen in the first. Always pair with
+// end_action_line.
+void begin_action_line(const char* id, const char* status = nullptr, bool working = false);
+void end_action_line();
 
 struct BodyOptions {
     float pad_x = 0.0F;  // units at the leading and the trailing side

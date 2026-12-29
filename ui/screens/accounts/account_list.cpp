@@ -1,6 +1,7 @@
 // The list view: the grouped account list beside the account detail.
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -19,6 +20,7 @@
 #include <facet/widgets/layout.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/account.hpp"
 #include "ui/kit/format.hpp"
@@ -30,7 +32,7 @@ namespace sam::ui::screens::accounts {
 
 namespace {
 
-constexpr const char* kDragPayload = "SAM_ACCOUNT_ID";
+constexpr const char* kDragPayload = "SAM_ACCOUNT_ID";  // i18n: not shown
 constexpr float kListPaneUnits = 300.0F;
 
 struct Row {
@@ -101,7 +103,7 @@ std::vector<Row> build_rows(const app::AppState& state, const std::vector<std::s
 }
 
 float line_height(facet::TextStyle style) {
-    return facet::MeasureText(style, "Ag").y;
+    return facet::MeasureText(style, "").y;
 }
 
 // The trailing status marks of an account row (the kit's glyphs with their tooltips, the ban
@@ -116,7 +118,7 @@ void row_marks(app::AppState& state, const core::Account& a, ImGuiID key, ImVec2
         kit::RowCell cell({.min_height = row_units, .gap = facet::Gap::Tight});
         if (state.refreshing_ids.count(a.id) != 0) {
             facet::Spinner("##refreshing", {.size = facet::ControlSize::Small});
-            facet::ItemTooltip("Refreshing");
+            facet::ItemTooltip("%s", tr("Refreshing"));
             cell.next();
         }
         if (kit::row_markers(state, a, now, {.ban = true}) == 0 && state.refreshing_ids.count(a.id) == 0) {
@@ -142,7 +144,7 @@ void account_row(app::AppState& state, core::Account& a, const Row& row, ImVec2 
 
     const bool hide_login = state.settings.list_view.hide_account_name;
     std::string name = a.web.persona_name;
-    if (name.empty()) name = hide_login ? std::string("Account") : kit::login_text(state, a);
+    if (name.empty()) name = hide_login ? std::string(tr("Account")) : kit::login_text(state, a);
     const std::string login =
         (!a.web.persona_name.empty() && !hide_login && !kit::login_hidden(state, a)) ? kit::login_text(state, a)
                                                                                     : std::string();
@@ -200,7 +202,7 @@ void header_row(const app::AppState& state, const Row& row, ImVec2 rmin, ImVec2 
     const ImGuiID wkey = row.key ^ 0x9E3779B9u;
     const float badge_w = store->GetFloat(wkey, facet::Px(24.0F));
     const float right = rmax.x - pad;
-    const char* name = row.group_ptr != nullptr ? row.group_ptr->name.c_str() : "Ungrouped";
+    const char* name = row.group_ptr != nullptr ? row.group_ptr->name.c_str() : tr("Ungrouped");
     ImGui::SetCursorScreenPos(ImVec2(x, rmin.y));
     {
         kit::RowCell cell({.min_height = row_units});
@@ -212,7 +214,6 @@ void header_row(const app::AppState& state, const Row& row, ImVec2 rmin, ImVec2 
         kit::RowCell cell({.min_height = row_units});
         facet::Badge(count.c_str());
     }
-    facet::ItemTooltip(row.count == 1 ? "1 account" : "%d accounts", row.count);
     store->SetFloat(wkey, ImGui::GetItemRectSize().x);
 }
 
@@ -221,7 +222,8 @@ void drag_source(app::AppState& state, const core::Account& a) {
     ImGui::SetDragDropPayload(kDragPayload, a.id.data(), a.id.size());
     const bool several = multi_selection(state) && state.selected_account_ids.count(a.id) != 0;
     if (several) {
-        facet::Text(facet::TextStyle::Body, "Move %zu accounts", state.selected_account_ids.size());
+        const auto n = static_cast<std::int64_t>(state.selected_account_ids.size());
+        facet::Text(facet::TextStyle::Body, "%s", trn("Move {n} account", "Move {n} accounts", n).c_str());
     } else {
         kit::account_row(state, a, {.layout = kit::AccountRowOptions::Layout::OneLine});
     }

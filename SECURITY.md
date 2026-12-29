@@ -34,7 +34,8 @@ Only the latest release on the [Releases](../../releases) page receives fixes.
 - **No telemetry.** The app talks to Steam for what you ask for or turn on (refreshing
   account data, signing in, confirmations, trades, CS2 data, the Steam time sync for
   codes, and the background checks you enable). Besides Steam it contacts GitHub for the
-  release check at launch (off in Settings > About) and for the CS2 item names on
+  release check at launch (off in Settings > About), for the corrected translation file of the
+  language you use (off in Settings > Appearance; English fetches none) and for the CS2 item names on
   `raw.githubusercontent.com` (SteamDatabase GameTracking-CS2 and ByMykel CSGO-API), and
   `api.ipify.org` when you press Test the proxy. Store prices come from the Steam store
   (`store.steampowered.com/api/appdetails` and `IStoreBrowseService/GetItems`), which get

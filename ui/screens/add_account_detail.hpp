@@ -70,11 +70,13 @@ std::string generate_ulid();
 std::string trim_path(std::string s);
 std::vector<std::filesystem::path> scan_dir_for_extension(
     const std::filesystem::path& dir, std::string_view ext_lower);
+// When a token stops working, to show: "In 40 days", "In 5 hours", "Expired", or "Unknown" for 0.
+std::string expiry_text(std::int64_t expires);
 
 // A pasted NFA token read without touching the vault, for live validation.
 struct JwtCheck {
     bool ok = false;
-    std::string error;             // why it is not a token; empty when ok
+    std::string error;             // why it is not a token, in English; empty when ok
     std::string login;             // from "login----token"; empty for a bare token
     std::uint64_t steam_id = 0;    // from the token, else looked up locally from the login
     std::int64_t expires = 0;      // unix seconds
@@ -93,7 +95,7 @@ struct JwtImportResult {
     bool expired = false;
     std::int64_t expires = 0;
     std::uint64_t steam_id = 0;
-    std::string error;
+    std::string error;  // in English; empty when ok
     std::string account_id;
     std::string login;
 };

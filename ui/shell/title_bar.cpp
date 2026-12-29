@@ -11,6 +11,7 @@
 #include <facet/core/image.h>
 #include <facet/core/layout.h>
 #include <facet/core/scale.h>
+#include <facet/core/text.h>
 #include <facet/core/theme.h>
 #include <facet/widgets/buttons.h>
 #include <facet/widgets/containers.h>
@@ -18,16 +19,17 @@
 #include <facet/widgets/inputs.h>
 #include <facet/widgets/overlays.h>
 
+#include "core/i18n/i18n.hpp"
 #include "ui/icons.hpp"
 #include "ui/kit/navigation.hpp"
 #include "ui/shell/shell.hpp"
+#include "ui/widgets/translations.hpp"
 
 namespace sam::ui::shell {
 
 namespace {
 
 constexpr char kAppName[] = "Steam Account Manager";
-constexpr char kSearchPlaceholder[] = "Search accounts, actions and settings";
 constexpr float kAppIconUnits = 20.0F;
 // The search pill: 360 units wide from a 1100 unit window, narrower down to 280, and the icon
 // button below 900, where the title, a centred pill and the right cluster no longer fit.
@@ -37,6 +39,7 @@ constexpr float kPillFromUnits = 900.0F;
 
 // The search pill: a read-only Facet search field that looks like the field it opens, with the
 // shortcut's key caps at its trailing end. Activating it (click, Enter, Space) opens the palette.
+// The placeholder falls back to "Search" where the sentence would run under the caps.
 // Why the caps are placed from their size in the last frame: they sit at the trailing end of the
 // pill and on its middle, and their size (text-sized, not a control height) is known only after
 // they were drawn once. Until then, and after a scale change, they are laid out unseen.
@@ -46,10 +49,13 @@ void search_pill(float width_units) {
     static float keycap_scale = 0.0F;       // the scale they were measured at
     ImGui::PushID("search-pill");
     static std::string empty;  // the pill never holds text: typing happens in the palette
+    const ImVec2 text = facet::MeasureText(facet::ControlTextStyle(facet::ControlSize::Inherit), tr(kSearchEverything));
+    const float around = facet::Px(2.0F * facet::T().field.padding + 2.0F * facet::T().spacing.sm) + text.y + keycap_size.x;
+    const bool fits = text.x + around <= facet::Px(width_units);
     facet::SearchField("##search", &empty,
-                       {.placeholder = kSearchPlaceholder, .width = width_units, .readOnly = true});
+                       {.placeholder = fits ? tr(kSearchEverything) : tr("Search"), .width = width_units, .readOnly = true});
     if (ImGui::IsItemActivated() || ImGui::IsItemClicked()) st.palette_open = true;
-    facet::ItemTooltip("Search accounts, screens, actions and settings");
+    if (!fits) facet::ItemTooltip("%s", tr(kSearchEverything));
     const ImVec2 min = ImGui::GetItemRectMin();
     const ImVec2 max = ImGui::GetItemRectMax();
     facet::ShortcutInfo info;
@@ -87,35 +93,34 @@ void right_items(app::AppState& app, bool search_button) {
     };
     if (search_button) {
         next();
-        if (facet::IconButton(kSearchPlaceholder, facet::Icon("search"))) st.palette_open = true;
+        if (facet::IconButton(trl(kSearchEverything), facet::Icon("search"))) st.palette_open = true;
     }
     const float lift =
         (facet::ControlHeight(facet::ControlSize::Inherit) - facet::ControlHeight(facet::ControlSize::Small)) * 0.5F;
     if (app.settings.safe_mode) {
         next();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + lift);
-        mode_indicator(app, "Safe mode", icons::authenticator,
-                       "Safe mode is on: the HWID spoofer, the cleaner and the CS2 loaders are hidden and "
-                       "never run. Click to open the setting.",
+        mode_indicator(app, trl("Safe mode"), icons::authenticator,
+                       tr("The HWID spoofer, the cleaner and the CS2 loaders are hidden and never run."),
                        screens::SettingsCategory::SecurityPrivacy);
     }
     if (app.settings.streamproof) {
         next();
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + lift);
-        mode_indicator(app, "Streamproof", facet::Icon("monitor"),
-                       "Streamproof is on: screen recordings and streams show a blank window instead of "
-                       "this app. Click to open the setting.",
+        mode_indicator(app, trl("Streamproof"), facet::Icon("monitor"),
+                       tr("Screen recordings and streams show a blank window instead of this app."),
                        screens::SettingsCategory::SecurityPrivacy);
     }
     next();
     const bool privacy = app.settings.privacy_mode;
-    if (facet::IconButton(privacy ? "Privacy mode is on: logins are hidden. Turn it off###privacy"
-                                  : "Turn privacy mode on: hide logins###privacy",
+    if (facet::IconButton(privacy ? trl("Turn privacy mode off###privacy") : trl("Turn privacy mode on###privacy"),
                           facet::Icon("eye-off"), {.selected = privacy})) {
         toggle_privacy(app);
     }
     next();
-    if (facet::IconButton("Lock vault", facet::Icon("lock"))) lock_vault(app);
+    if (facet::IconButton(trl("Lock vault"), facet::Icon("lock"))) lock_vault(app);
+    next();
+    widgets::draw_appearance_menu(app);
 }
 
 void handle_window_buttons(HWND hwnd, bool maximized) {
@@ -179,6 +184,7 @@ void draw_title_bar(app::AppState& app) {
                                         .maximized = maximized,
                                         .width = (full_w - lead) / facet::Scale()});
         if (app.unlocked) right_items(app, true);
+        else widgets::draw_appearance_menu(app);
         facet::EndTitleBar();
     }
     handle_window_buttons(hwnd, maximized);

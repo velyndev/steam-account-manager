@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdio>
 #include <ctime>
 #include <cwchar>
 #include <exception>
@@ -32,12 +31,13 @@
 #include "app/job_pump.hpp"
 #include "core/account_store/store.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/sda/mafile_export.hpp"
 #include "platform/file_dialog.hpp"
 #include "platform/paths.hpp"
 #include "ui/kit/account.hpp"
-#include "ui/kit/format.hpp"
+#include "ui/kit/layout.hpp"
 #include "ui/kit/secrets.hpp"
 #include "ui/kit/transient.hpp"
 #include "ui/screens/add_account/bulk.hpp"
@@ -54,6 +54,12 @@ namespace {
 constexpr float kDialogWidth = 600.0F;  // units: the checklist, the include boxes and two passphrase fields
 
 enum class Phase { Edit, Working, Done };
+
+// An account whose maFile could not be written, and why, in English.
+struct Problem {
+    std::string login;
+    std::string error;
+};
 
 struct State {
     bool open = false;
@@ -75,7 +81,7 @@ struct State {
     int written = 0;              // accounts in the bundle, or maFiles written
     int mafiles_written = 0;      // Everything: the maFiles written beside the bundle
     int failed = 0;               // maFiles that could not be written
-    std::vector<std::string> problems;
+    std::vector<Problem> problems;
     std::string error;            // why nothing was saved; empty when the last start succeeded
     bool tick_all = false;        // tick every account of the vault on the next frame
     // Where the export goes: the bundle file, or the folder for the maFiles. Suggested in the
@@ -181,9 +187,9 @@ std::string sanitize_filename(std::string s) {
 }
 
 const char* kind_text(const core::Account& a) {
-    if (core::store::is_cached_account(a)) return "From this PC";
-    if (a.is_nfa) return "NFA token";
-    return a.sda.has_value() ? "Password, authenticator" : "Password";
+    if (core::store::is_cached_account(a)) return tr("From this PC");
+    if (a.is_nfa) return tr("NFA token");
+    return a.sda.has_value() ? tr("Password and authenticator") : tr("Password");
 }
 
 // The accounts the format can export, in vault order: every account for a bundle, the ones
@@ -240,7 +246,7 @@ int visible_rows(ExportFormat format) {
 // Runs on the UI thread once the worker is done; drops the result of an export the dialog no
 // longer shows.
 void finish(std::uint64_t generation, std::filesystem::path saved, int written, int failed,
-            std::vector<std::string> problems, std::string error, int mafiles = 0) {
+            std::vector<Problem> problems, std::string error, int mafiles = 0) {
     State& s = st();
     if (!s.open || generation != s.generation) return;
     if (written == 0 && !error.empty()) {
@@ -264,7 +270,7 @@ void finish(std::uint64_t generation, std::filesystem::path saved, int written, 
 struct MaFileResult {
     int written = 0;
     int failed = 0;
-    std::vector<std::string> problems;
+    std::vector<Problem> problems;
     std::string last_error;
 };
 
@@ -281,7 +287,7 @@ MaFileResult write_mafiles(const std::vector<core::Account>& accounts, const std
         } else {
             ++r.failed;
             r.last_error = err;
-            if (r.problems.size() < 3) r.problems.push_back(a.login + ": " + err);
+            if (r.problems.size() < 3) r.problems.push_back({a.login, err});
         }
     }
     return r;
@@ -396,7 +402,7 @@ void start(app::AppState& app, State& s, const std::filesystem::path& target) {
         const MaFileResult r = write_mafiles(*accounts, target, *passphrase);
         const int written = r.written;
         const int failed = r.failed;
-        const std::vector<std::string> problems = r.problems;
+        const std::vector<Problem> problems = r.problems;
         const std::string last_error = r.last_error;
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
@@ -433,14 +439,15 @@ void choose_target(app::AppState& app, State& s) {
     const bool bundle = s.format == ExportFormat::Bundle;
     const ExportFormat format = s.format;
     if (bundle) {
-        opts.title = L"Save the bundle";
+        opts.title = to_wide(tr("Save the bundle"));
         opts.default_filename = current_target(s).filename().wstring();
-        opts.filters = {{L"Steam Account Manager bundle (*.samvault)", L"*.samvault"}, {L"All files (*.*)", L"*.*"}};
+        opts.filters = {{to_wide(tr("Steam Account Manager bundle (*.samvault)")), L"*.samvault"},
+                        {to_wide(tr("All files (*.*)")), L"*.*"}};
         opts.default_extension = L"samvault";
     } else if (format == ExportFormat::Everything) {
-        opts.title = L"Choose a folder for the export";
+        opts.title = to_wide(tr("Choose a folder for the export"));
     } else {
-        opts.title = L"Choose a folder for the maFiles";
+        opts.title = to_wide(tr("Choose a folder for the maFiles"));
     }
     SAM_LOG_INFO("export: opening the Windows dialog to choose the {}", bundle ? "file" : "folder");
     app::AppState* state = &app;
@@ -467,18 +474,18 @@ void choose_target(app::AppState& app, State& s) {
 // file lands somewhere the user can see before saving, and saving needs no second window.
 void save_to_row(app::AppState& app, State& s) {
     const std::string where = to_utf8(current_target(s).wstring());
-    const float button_units = 110.0F;
+    const float button_units = std::max(110.0F, kit::fit_width(tr("Change"), facet::ControlSize::Inherit, true));
     std::string shown = where;
-    (void)facet::TextField(s.format == ExportFormat::Bundle ? "Save to" : "Save in", &shown,
+    (void)facet::TextField(s.format == ExportFormat::Bundle ? trl("Save to") : trl("Save in"), &shown,
                            {.width = std::max(160.0F, facet::AvailableWidthUnits() - button_units - facet::T().spacing.sm),
                             .readOnly = true});
     facet::ItemTooltip("%s", where.c_str());
     ImGui::SameLine(0.0F, facet::Px(facet::T().spacing.sm));
-    if (facet::Button("Change", {.icon = facet::Icon("folder"), .width = button_units, .loading = s.choosing})) {
+    if (facet::Button(trl("Change"), {.icon = facet::Icon("folder"), .width = button_units, .loading = s.choosing})) {
         choose_target(app, s);
     }
     if (s.choosing) {
-        facet::StyledText("Choose the place in the Windows window. If it does not open, keep the place above and save.",
+        facet::StyledText(tr("Choose the place in the Windows window. If it does not open, keep the place above and save."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     }
 }
@@ -491,13 +498,13 @@ void include_boxes(app::AppState& app, State& s, const std::vector<std::string>&
     bool flags[] = {p.password, p.authenticator, p.authenticator && p.recovery_code, p.tokens, p.proxy,
                     s.settings,  s.mailbox && has_mailbox};
     const facet::ChoiceItem items[] = {
-        {.label = "Password"},
-        {.label = "Authenticator"},
-        {.label = "Recovery code", .disabled = !p.authenticator},
-        {.label = "Sign-in tokens"},
-        {.label = "Proxy"},
-        {.label = "Settings"},
-        {.label = "Mailbox", .detail = has_mailbox ? nullptr : "none set up", .disabled = !has_mailbox},
+        {.label = trl("Password")},
+        {.label = trl("Authenticator")},
+        {.label = trl("Revocation code"), .disabled = !p.authenticator},
+        {.label = trl("Sign-in tokens")},
+        {.label = trl("Proxy")},
+        {.label = trl("Settings")},
+        {.label = trl("Mailbox"), .detail = has_mailbox ? nullptr : tr("none set up"), .disabled = !has_mailbox},
     };
     bool nfa_without_tokens = false;
     if (!p.tokens) {
@@ -507,12 +514,12 @@ void include_boxes(app::AppState& app, State& s, const std::vector<std::string>&
         }
     }
     const char* help = nfa_without_tokens
-                           ? "Token-only accounts cannot sign in without their sign-in tokens."
+                           ? tr("Token-only accounts cannot sign in without their sign-in tokens.")
                        : s.settings || (s.mailbox && has_mailbox)
-                           ? "Settings and the mailbox are for your own other PC: the mailbox holds its app password."
-                           : "Sharing accounts? Leave out the recovery code, which can remove the authenticator, and "
-                             "your proxy login.";
-    if (facet::CheckboxGroup("Include", std::span<bool>(flags), std::span<const facet::ChoiceItem>(items),
+                           ? tr("Settings and the mailbox are for your own other PC: the mailbox holds its app password.")
+                           : tr("Sharing accounts? Leave out the revocation code, which can remove the authenticator, and "
+                                "your proxy login.");
+    if (facet::CheckboxGroup(trl("Include"), std::span<bool>(flags), std::span<const facet::ChoiceItem>(items),
                              {.helpText = help})) {
         p.password = flags[0];
         p.authenticator = flags[1];
@@ -526,27 +533,26 @@ void include_boxes(app::AppState& app, State& s, const std::vector<std::string>&
 
 void footer(app::AppState& app, State& s, int picked) {
     const bool working = s.phase == Phase::Working;
-    char label[64];
+    std::string label;
     if (s.format == ExportFormat::Everything) {
-        std::snprintf(label, sizeof(label), picked == 1 ? "Save everything (1 account)" : "Save everything (%s accounts)",
-                      kit::format_count(picked).c_str());
+        label = trn("Save everything ({n} account)", "Save everything ({n} accounts)", picked);
     } else if (s.format == ExportFormat::Bundle) {
-        std::snprintf(label, sizeof(label), picked == 1 ? "Save 1 account to a file" : "Save %s accounts to a file",
-                      kit::format_count(picked).c_str());
+        label = trn("Save {n} account to a file", "Save {n} accounts to a file", picked);
     } else {
-        std::snprintf(label, sizeof(label), picked == 1 ? "Save 1 maFile to a folder" : "Save %s maFiles to a folder",
-                      kit::format_count(picked).c_str());
+        label = trn("Save {n} maFile to a folder", "Save {n} maFiles to a folder", picked);
     }
+    label += "###export-save";
     const bool ready = !s.passphrase.empty() && s.passphrase == s.confirm && picked > 0;
     facet::BeginStack("##footer", {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
     facet::StackSpacer();
     facet::BeginStack("##footer-actions", {.orientation = facet::Orientation::Horizontal});
     ImGui::BeginDisabled(working);
-    if (facet::Button("Cancel")) s.open = false;
+    if (facet::Button(trl("Cancel"))) s.open = false;
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!ready && !working);
     // The icon gives the spinner its place while the worker runs, so the label stays readable.
-    if (facet::Button(label, {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("upload"), .loading = working})) {
+    if (facet::Button(label.c_str(),
+                      {.variant = facet::ButtonVariant::Primary, .icon = facet::Icon("upload"), .loading = working})) {
         start(app, s, current_target(s, true));
     }
     ImGui::EndDisabled();
@@ -562,23 +568,23 @@ void draw_edit(app::AppState& app, State& s) {
     ImGui::BeginDisabled(working);
     // Export everything has one form, so it shows no choice of form.
     if (s.format != ExportFormat::Everything) {
-        static const char* const kFormats[] = {"Bundle for this app", "maFiles for SDA"};
+        const char* const formats[] = {trl("Bundle for this app"), trl("maFiles for SDA")};
         int format = static_cast<int>(s.format);
-        if (facet::SegmentedControl("##format", &format, kFormats, {.width = facet::kFill})) {
+        if (facet::SegmentedControl("##format", &format, formats, {.width = facet::kFill})) {
             s.format = static_cast<ExportFormat>(format);
             s.error.clear();
         }
         gap(t.spacing.sm);
     }
     facet::StyledText(s.format == ExportFormat::Everything
-                          ? "One folder for moving to another PC: the bundle with the accounts, the settings and the "
+                          ? tr("One folder for moving to another PC: the bundle with the accounts, the settings and the "
                             "mailbox, and the maFiles for SDA, all under one passphrase. On the other PC, Import "
-                            "everything reads it."
+                            "everything reads it.")
                       : s.format == ExportFormat::Bundle
-                          ? "One encrypted file for Steam Account Manager on another PC, where Add account, Import "
-                            "a bundle reads it. Anyone with the file and its passphrase gets what you include."
-                          : "One encrypted .maFile per account, for Steam Desktop Authenticator and the tools that "
-                            "read its files. Only accounts with an authenticator are listed.",
+                          ? tr("One encrypted file for Steam Account Manager on another PC, where Add account, Import "
+                            "a bundle reads it. Anyone with the file and its passphrase gets what you include.")
+                          : tr("One encrypted .maFile per account, for Steam Desktop Authenticator and the tools that "
+                            "read its files. Only accounts with an authenticator are listed."),
                       {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     gap(t.spacing.sm);
 
@@ -586,14 +592,14 @@ void draw_edit(app::AppState& app, State& s) {
     const auto n = rows.accounts.size();
     auto checked = std::make_unique<bool[]>(n > 0 ? n : 1);
     for (std::size_t i = 0; i < n; ++i) checked[i] = s.ticked.count(rows.accounts[i]->id) != 0;
-    if (facet::SearchableChecklist("Accounts", std::span<bool>(checked.get(), n), static_cast<int>(n), &row_getter,
+    if (facet::SearchableChecklist(trl("Accounts"), std::span<bool>(checked.get(), n), static_cast<int>(n), &row_getter,
                                    &rows,
-                                   {.placeholder = "Filter accounts",
+                                   {.placeholder = tr("Filter accounts"),
                                     .checkedFirst = true,
                                     .visibleRows = visible_rows(s.format),
                                     .emptyText = s.format != ExportFormat::MaFiles
-                                                     ? "The vault has no accounts to export."
-                                                     : "No account in this vault has an authenticator."})) {
+                                                     ? tr("The vault has no accounts to export.")
+                                                     : tr("No account in this vault has an authenticator.")})) {
         for (std::size_t i = 0; i < n; ++i) {
             if (checked[i]) {
                 s.ticked.insert(rows.accounts[i]->id);
@@ -612,10 +618,10 @@ void draw_edit(app::AppState& app, State& s) {
     const bool mismatch = !s.confirm.empty() && s.passphrase != s.confirm;
     facet::BeginGrid("##passphrases", {.minCellWidth = 240.0F, .maxColumns = 2, .gap = facet::Gap::Loose});
     facet::GridNext();
-    (void)kit::master_password_field("Passphrase", &s.passphrase, {.show_strength = true});
+    (void)kit::master_password_field(trl("Passphrase"), &s.passphrase, {.show_strength = true});
     facet::GridNext();
-    (void)kit::master_password_field("Confirm", &s.confirm,
-                                     {.error = mismatch ? "The two passphrases do not match." : nullptr});
+    (void)kit::master_password_field(trl("Confirm"), &s.confirm,
+                                     {.error = mismatch ? tr("The two passphrases do not match.") : nullptr});
     facet::EndGrid();
     gap(t.spacing.sm);
     save_to_row(app, s);
@@ -626,12 +632,12 @@ void draw_edit(app::AppState& app, State& s) {
         const bool bundle = s.format == ExportFormat::Bundle;
         if (screens::add_account_detail::flow_error(
                 "export-error",
-                bundle ? "The bundle was not saved"
-                : s.format == ExportFormat::Everything ? "Nothing was saved"
-                                                       : "No maFile was saved",
-                bundle ? "The file could not be written there. Choose another place."
-                       : "The folder could not be written to. Choose another one.",
-                s.error, "Choose another place")) {
+                bundle ? tr("The bundle was not saved")
+                : s.format == ExportFormat::Everything ? tr("Nothing was saved")
+                                                       : tr("No maFile was saved"),
+                bundle ? tr("The file could not be written there. Choose another place.")
+                       : tr("The folder could not be written to. Choose another one."),
+                s.error, trl("Choose another place"))) {
             s.error.clear();
             choose_target(app, s);
         }
@@ -640,58 +646,48 @@ void draw_edit(app::AppState& app, State& s) {
     footer(app, s, static_cast<int>(ids.size()));
 }
 
+// What was saved, the place, and the maFiles that failed.
+void done_alert(const State& s, const std::string& title) {
+    std::string message = to_utf8(s.saved.wstring());
+    if (s.failed > 0) {
+        message += "\n" + trn("{n} maFile failed:", "{n} maFiles failed:", s.failed);
+        for (const Problem& p : s.problems) message += "\n" + p.login + ": " + tr_msg(p.error);
+    }
+    (void)facet::InlineAlert((title + "###export-done").c_str(), nullptr, message.c_str(),
+                             {.tone = s.failed > 0 ? facet::Tone::Warning : facet::Tone::Success});
+}
+
 void draw_done(State& s, bool* close) {
     const facet::Theme& t = facet::T();
-    const std::string where = to_utf8(s.saved.wstring());
     if (s.format == ExportFormat::Everything) {
-        std::string title = "Exported " + kit::format_count(s.written) + (s.written == 1 ? " account" : " accounts");
-        if (s.mafiles_written > 0) {
-            title += " and " + kit::format_count(s.mafiles_written) + (s.mafiles_written == 1 ? " maFile" : " maFiles");
-        }
-        std::string message = where;
-        if (s.failed > 0) {
-            message += "\n" + kit::format_count(s.failed) + (s.failed == 1 ? " maFile failed:" : " maFiles failed:");
-            for (const std::string& p : s.problems) message += "\n" + p;
-        }
-        (void)facet::InlineAlert(title.c_str(), nullptr, message.c_str(),
-                                 {.tone = s.failed > 0 ? facet::Tone::Warning : facet::Tone::Success});
+        done_alert(s, s.mafiles_written > 0
+                          ? trf("Exported {accounts} and {files}", trn("{n} account", "{n} accounts", s.written),
+                                trn("{n} maFile", "{n} maFiles", s.mafiles_written))
+                          : trn("Exported {n} account", "Exported {n} accounts", s.written));
         gap(t.spacing.sm);
-        facet::StyledText("On the other PC: Settings, Vaults and storage, Import everything, then choose this folder "
-                          "(or drop it on the window), with the passphrase. Keep the folder and the passphrase apart.",
+        facet::StyledText(tr("On the other PC: Settings, Vaults and storage, Import everything, then choose this folder "
+                          "(or drop it on the window), with the passphrase. Keep the folder and the passphrase apart."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     } else if (s.format == ExportFormat::Bundle) {
-
-        char title[96];
-        std::snprintf(title, sizeof(title), s.written == 1 ? "Exported 1 account" : "Exported %s accounts",
-                      kit::format_count(s.written).c_str());
-        (void)facet::InlineAlert(title, nullptr, where.c_str(), {.tone = facet::Tone::Success});
+        done_alert(s, trn("Exported {n} account", "Exported {n} accounts", s.written));
         gap(t.spacing.sm);
-        facet::StyledText("On the other PC: Add account, Import a bundle, with the passphrase. Keep the file and the "
-                          "passphrase apart.",
+        facet::StyledText(tr("On the other PC: Add account, Import a bundle, with the passphrase. Keep the file and the "
+                          "passphrase apart."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     } else {
-        char title[96];
-        std::snprintf(title, sizeof(title), s.written == 1 ? "Saved 1 maFile" : "Saved %s maFiles",
-                      kit::format_count(s.written).c_str());
-        std::string message = where;
-        if (s.failed > 0) {
-            message += "\n" + kit::format_count(s.failed) + (s.failed == 1 ? " file failed:" : " files failed:");
-            for (const std::string& p : s.problems) message += "\n" + p;
-        }
-        (void)facet::InlineAlert(title, nullptr, message.c_str(),
-                           {.tone = s.failed > 0 ? facet::Tone::Warning : facet::Tone::Success});
+        done_alert(s, trn("Saved {n} maFile", "Saved {n} maFiles", s.written));
         gap(t.spacing.sm);
-        facet::StyledText("SDA asks for the passphrase when it opens them.",
+        facet::StyledText(tr("SDA asks for the passphrase when it opens them."),
                           {.style = facet::TextStyle::Footnote, .secondary = true, .wrap = true});
     }
     gap(t.spacing.lg);
     facet::BeginStack("##done", {.orientation = facet::Orientation::Horizontal, .width = facet::AvailableWidthUnits()});
     facet::StackSpacer();
     facet::BeginStack("##done-actions", {.orientation = facet::Orientation::Horizontal});
-    if (facet::Button("Show in folder", {.icon = facet::Icon("folder")})) {
+    if (facet::Button(trl("Show in folder"), {.icon = facet::Icon("folder")})) {
         open_folder(s.format == ExportFormat::Bundle ? s.saved.parent_path() : s.saved);
     }
-    if (facet::Button("Close", {.variant = facet::ButtonVariant::Primary})) *close = true;
+    if (facet::Button(trl("Close"), {.variant = facet::ButtonVariant::Primary})) *close = true;
     facet::EndStack();
     facet::EndStack();
 }
@@ -732,7 +728,7 @@ void draw_export_accounts(app::AppState& state) {
     if (!s.open) return;
     apply_tick_all(state, s);
     const bool working = s.phase == Phase::Working;
-    if (!facet::BeginModal(s.everything ? "Export everything###export-accounts" : "Export accounts###export-accounts", &s.open,
+    if (!facet::BeginModal(s.everything ? trl("Export everything###export-accounts") : trl("Export accounts###export-accounts"), &s.open,
                            {.dismissible = !working, .closeButton = !working, .width = kDialogWidth})) {
         if (!s.open) reset(s);
         return;
@@ -779,13 +775,15 @@ bool finished() { return st().phase == Phase::Done || !st().error.empty(); }
 
 void show_working() { st().phase = Phase::Working; }
 
-void show_done(const std::filesystem::path& saved, int written, int failed, std::vector<std::string> problems) {
+void show_done(const std::filesystem::path& saved, int written, int failed, std::string failed_login,
+               std::string problem) {
     State& s = st();
     s.phase = Phase::Done;
     s.saved = saved;
     s.written = written;
     s.failed = failed;
-    s.problems = std::move(problems);
+    s.problems.clear();
+    if (!problem.empty()) s.problems.push_back({std::move(failed_login), std::move(problem)});
 }
 
 }  // namespace export_capture
@@ -820,12 +818,12 @@ void setup_working(app::AppState& state) {
 
 void setup_done(app::AppState& state) {
     open_with_five(state, ExportFormat::Bundle);
-    export_capture::show_done(L"D:\\Backups\\steam-accounts-2026-12-15.samvault", 5, 0, {});
+    export_capture::show_done(L"D:\\Backups\\steam-accounts-2026-12-15.samvault", 5, 0);
 }
 
 void setup_done_mafiles(app::AppState& state) {
     open_with_five(state, ExportFormat::MaFiles);
-    export_capture::show_done(L"D:\\Backups\\maFiles", 2, 1, {"demo_otter: the folder is read-only"});
+    export_capture::show_done(L"D:\\Backups\\maFiles", 2, 1, "demo_otter", "The file could not be written.");
 }
 
 }  // namespace

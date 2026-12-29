@@ -2,12 +2,15 @@
 
 // The flow shell every Add account method shares (step indicator, scrolling step body, commit bar
 // fixed at the bottom), the step card, the bulk preview and result table, and friendly errors.
-// The bundle dialogs reuse the table.
+// The bundle dialogs reuse the table. Titles and messages are passed translated; the texts a row
+// keeps stay English and are translated when the table draws them.
 
 #include <cstddef>
 #include <span>
 #include <string>
 #include <vector>
+
+#include <facet/widgets/display.h>
 
 #include "app/app_state.hpp"
 #include "ui/kit/feedback.hpp"
@@ -24,6 +27,9 @@ using kit::end_column;
 // One line of secondary text that wraps at the available width.
 void hint(const char* text);
 
+// `text` centered in the available width, on more than one line when it does not fit on one.
+void centered_text(const char* text, facet::StyledTextOptions options = {});
+
 // Vertical space of `units` design units.
 void gap(float units);
 
@@ -31,9 +37,9 @@ void gap(float units);
 
 // Opens the flow of a method below the page header: a region `width` units wide (centered, at
 // most the available width) and the free height of the page, the method's step indicator
-// (`current` equal to the step count shows every step done), then the step body, which scrolls
-// on its own. The commit bar stays under it, so the commit button is always on screen. Always
-// follow with begin_commit_bar and end_flow.
+// (`current` equal to the step count shows every step done; `steps` are N_() constants), then the
+// step body, which scrolls on its own. The commit bar stays under it, so the commit button is
+// always on screen. Always follow with begin_commit_bar and end_flow.
 void begin_flow(const char* id, std::span<const char* const> steps, int current, float width);
 
 // Ends the step body and opens the commit bar: a hairline, `status` in secondary text at the
@@ -56,8 +62,8 @@ void end_step_card();
 void done_header(const char* title, const char* message, bool warning = false);
 
 // A flow error (rule 5): an InlineAlert with `title` and the plain `message`, the raw text
-// behind a "Details" disclosure when it is not empty, and `action` as its one action (null for
-// none). Returns true when the action was activated.
+// (in English) behind a "Details" disclosure when it is not empty, and `action` as its one action
+// (a trl() label; null for none). Returns true when the action was activated.
 bool flow_error(const char* id, const char* title, const char* message, const std::string& raw,
                 const char* action = nullptr);
 
@@ -74,9 +80,9 @@ void open_accounts_button(app::AppState& state, const std::string& account_id);
 enum class RowStatus { New, Update, Blocked, Imported, Updated, Skipped, NotImported, Failed };
 
 struct BulkRow {
-    std::string name;        // the login (or persona) the row adds
+    std::string name;        // the login (or persona) the row adds; empty shows "Unnamed entry"
     std::string source;      // where it comes from: a file name, a Steam ID
-    std::string note;        // the reason or the extra fact for the details column, in plain words
+    std::string note;        // the reason or the extra fact for the details column, in plain English
     RowStatus status = RowStatus::New;
     bool checked = false;    // ticked for import
     std::string account_id;  // the vault account after the import
@@ -95,13 +101,14 @@ void finish_rows(std::vector<BulkRow>& rows);
 
 // A tri-state "Select all" box. Writes the rows' checked flags.
 void select_all_box(const char* id, std::vector<BulkRow>& rows);
-// "36 of 37 selected" (", 3 can't be imported"), for the commit bar's status.
+// "36 of 37 selected." (" 3 can't be imported."), for the commit bar's status.
 std::string selection_status(const std::vector<BulkRow>& rows);
 
 struct BulkTableOptions {
     bool selectable = true;               // a checkbox column; a row's Enter or double click ticks it
     bool hide_names = false;              // privacy mode: the name column shows "Hidden login"
-    const char* source_header = "Source";
+    const char* source_header = "";       // the heading of the source column, a trl() label
+    const char* no_source = "";           // shown for a row whose source is empty
     float height = 0.0F;                  // units; 0 fills what is left of the step body
 };
 
@@ -121,7 +128,8 @@ BulkCounts count_results(const std::vector<BulkRow>& rows);
 
 // The header line of a bulk card: `title` in Headline and the counts as small status pills at
 // the trailing end (new, updates, can't be imported; or added, updated, skipped, not imported,
-// failed for a result), under the title in a narrow width. Counts of 0 are left out.
+// failed for a result), under the title when both do not fit on one line. Counts of 0 are left
+// out.
 void bulk_header(const char* title, const std::vector<BulkRow>& rows, bool result);
 
 }  // namespace sam::ui::screens::add_account_detail

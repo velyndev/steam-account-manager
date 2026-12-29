@@ -7,7 +7,8 @@
 
 namespace sam::ui::kit {
 
-// `value` with a comma between groups of three digits: 11280 -> "11,280", -4200 -> "-4,200".
+// `value` with the thousands separator of the shown language: 11280 -> "11,280" in English,
+// "11.280" in German.
 std::string format_count(std::int64_t value);
 
 }  // namespace sam::ui::kit

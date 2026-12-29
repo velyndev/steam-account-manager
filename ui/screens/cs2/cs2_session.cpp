@@ -10,8 +10,10 @@
 
 #include "app/app_state.hpp"
 #include "core/cs2_gc/cs2_gc_client.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/steam_login/session.hpp"
 #include "ui/kit/feedback.hpp"
+#include "ui/kit/format.hpp"
 #include "ui/screens/cs2/cs2_internal.hpp"
 #include "ui/util.hpp"
 
@@ -19,7 +21,8 @@ namespace sam::ui::screens::cs2 {
 
 namespace {
 
-constexpr const char* kConnectionLost = "Connection to Steam was lost";
+// The client's error text when a live session drops, compared as it is sent.
+constexpr const char* kConnectionLost = "Connection to Steam was lost";  // i18n: not shown
 
 bool drop_claimed_this_week(const cs2_gc::WeeklyReward& reward) {
     if (!reward.loaded || reward.available) return false;
@@ -50,7 +53,7 @@ void fail_remaining(Cs2ScreenState& s, const std::string& why) {
 void route_error(Cs2ScreenState& s, std::string err) {
     if (s.phase != Cs2Phase::Connected || err == kConnectionLost) {
         // The connect failed, or the live session dropped: the client thread is ending.
-        if (s.phase == Cs2Phase::Connected) fail_remaining(s, "the connection dropped");
+        if (s.phase == Cs2Phase::Connected) fail_remaining(s, en("The connection dropped"));
         s.connection_error = std::move(err);
         s.phase = Cs2Phase::Failed;
         s.pending = Cs2Pending::None;
@@ -104,7 +107,7 @@ void connect(app::AppState& state, const core::Account& acct) {
     Cs2ScreenState& s = *state.cs2_screen;
     retire_client(s);
     s.phase = Cs2Phase::Connecting;
-    s.status = "Starting";
+    s.status = "Starting";  // i18n: not shown
     s.connection_error.clear();
     s.action_error.clear();
     s.claim_error.clear();
@@ -140,10 +143,10 @@ void connect(app::AppState& state, const core::Account& acct) {
             if (!valid()) return;
             Cs2ScreenState& cs = *st->cs2_screen;
             cs.status = text;
-            if (text == "Ready") {
+            if (text == kStageReady) {
                 cs.phase = Cs2Phase::Connected;
                 cs.connected_since = now_seconds();
-            } else if (text == "Disconnected") {
+            } else if (text == kStageDisconnected) {
                 if (cs.phase != Cs2Phase::Failed) {
                     cs.phase = cs.connection_error.empty() ? Cs2Phase::Idle : Cs2Phase::Failed;
                 }
@@ -193,8 +196,8 @@ void connect(app::AppState& state, const core::Account& acct) {
             pump(*st, *st->cs2_screen);
         });
     };
-    cb.on_action_done = [st, valid](std::string msg) {
-        st->post_ui_callback([st, valid, msg = std::move(msg)] {
+    cb.on_action_done = [st, valid](std::string) {
+        st->post_ui_callback([st, valid] {
             if (!valid()) return;
             Cs2ScreenState& cs = *st->cs2_screen;
             if (cs.pending == Cs2Pending::Move) {
@@ -205,7 +208,7 @@ void connect(app::AppState& state, const core::Account& acct) {
             } else if (cs.pending == Cs2Pending::Claim) {
                 cs.claim_error.clear();
                 cs.reward_selection.Clear();
-                kit::show_toast(*st, msg, {.tone = widgets::ToastTone::Success});
+                kit::show_toast(*st, tr("Weekly drop claimed"), {.tone = widgets::ToastTone::Success});
             }
             cs.pending = Cs2Pending::None;
             pump(*st, cs);
@@ -234,13 +237,13 @@ void disconnect(Cs2ScreenState& s) {
     retire_client(s);
     ++s.session;  // late callbacks of the retired client are ignored
     s.phase = Cs2Phase::Idle;
-    s.status = "Disconnected";
+    s.status = kStageDisconnected;
     s.pending = Cs2Pending::None;
     s.unit_loading = false;
     for (Cs2MoveOp& op : s.ops) {
         if (op.status == Cs2MoveOp::Status::Queued || op.status == Cs2MoveOp::Status::Running) {
             op.status = Cs2MoveOp::Status::Failed;
-            op.error = "disconnected before it moved";
+            op.error = en("Disconnected before it moved.");
             s.failed_items[op.item_id] = op.error;
         }
     }
@@ -353,14 +356,16 @@ void pump(app::AppState& state, Cs2ScreenState& s) {
     const bool into = s.ops.front().into_unit;
     const std::uint64_t unit = s.ops.front().unit_id;
     const cs2_gc::DisplayItem* u = find_unit(s, unit);
-    const std::string unit_name = u != nullptr ? u->name : std::string("the storage unit");
+    // Without a name of its own a unit is called what the game calls it.
+    const std::string unit_name = u != nullptr ? u->name : std::string(tr("Storage unit"));
     std::string msg;
-    if (failed == 0) {
-        msg = (into ? "Moved " + item_count_text(total) + " into " : "Moved " + item_count_text(total) + " out of ") +
-              unit_name;
+    if (failed > 0) {
+        msg = trf("{count} of {total} moved, {failed} failed", kit::format_count(total - failed),
+                  kit::format_count(total), kit::format_count(failed));
+    } else if (into) {
+        msg = trn("Moved {n} item into {unit}", "Moved {n} items into {unit}", total, unit_name);
     } else {
-        msg = std::to_string(total - failed) + " of " + std::to_string(total) + " moved, " + std::to_string(failed) +
-              " failed";
+        msg = trn("Moved {n} item out of {unit}", "Moved {n} items out of {unit}", total, unit_name);
     }
     kit::show_toast(state, msg,
                     {.tone = failed == 0 ? widgets::ToastTone::Success : widgets::ToastTone::Warning, .id = "cs2-move"});

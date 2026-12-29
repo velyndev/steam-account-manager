@@ -20,6 +20,7 @@
 
 #include "core/account_store/store.hpp"
 #include "core/crypto/secure_string.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/steam_local/connect_cache.hpp"
 #include "core/steam_local/loginusers.hpp"
 #include "core/steam_login/session.hpp"
@@ -59,11 +60,10 @@ ThisPcFlow& flow() {
 }
 
 std::string validity_note(const CachedCandidate& c) {
-    if (c.expired) return "Saved session expired: it can be added, but signs in only after Steam signs it in again here.";
-    const long long days = static_cast<long long>((c.expires - now_seconds()) / 86400);
-    char buf[64];
-    std::snprintf(buf, sizeof(buf), days == 1 ? "Saved session valid for 1 day" : "Saved session valid for %lld days", days);
-    return buf;
+    if (c.expired) {
+        return en("Saved session expired: it can be added, but signs in only after Steam signs it in again here.");
+    }
+    return en_n("Saved session valid for {n} day.", "Saved session valid for {n} days.", (c.expires - now_seconds()) / 86400);
 }
 
 void rescan(app::AppState& state, ThisPcFlow& f) {
@@ -91,7 +91,7 @@ void rescan(app::AppState& state, ThisPcFlow& f) {
         BulkRow row;
         row.name = c.local.persona_name.empty() ? c.local.account_name
                                                 : c.local.persona_name + " (" + c.local.account_name + ")";
-        row.source = c.steam_id != 0 ? std::to_string(c.steam_id) : std::string("No Steam ID");
+        if (c.steam_id != 0) row.source = std::to_string(c.steam_id);
         row.note = validity_note(c);
         row.status = RowStatus::New;
         row.checked = !c.expired;
@@ -109,7 +109,7 @@ void import_selected(app::AppState& state, ThisPcFlow& f) {
     for (auto& row : f.rows) {
         if (!row.checked) {
             row.status = RowStatus::Skipped;
-            row.note = "Not selected.";
+            row.note = N_("Not selected.");
             continue;
         }
         const CachedCandidate& c = f.candidates[row.payload];
@@ -129,8 +129,9 @@ void import_selected(app::AppState& state, ThisPcFlow& f) {
         }
         row.status = r.merged ? RowStatus::Updated : RowStatus::Imported;
         row.account_id = r.account_id;
-        row.note = r.expired ? "Added, but its saved session had expired: sign it in to Steam on this PC, then take it again, or add a password in Edit account."
-                             : "Added to the Cached group.";
+        row.note = r.expired ? N_("Added, but its saved session had expired: sign it in to Steam on this PC, then take "
+                                  "it again, or add a password in Edit account.")
+                             : N_("Added to the Cached group.");
         ids.push_back(r.account_id);
     }
     if (!ids.empty()) {
@@ -149,7 +150,7 @@ void import_selected(app::AppState& state, ThisPcFlow& f) {
     f.done = true;
 }
 
-constexpr const char* kPcSteps[] = {"Choose accounts", "Done"};
+constexpr const char* kPcSteps[] = {N_("Choose accounts"), N_("Done")};
 
 // Why the shared flow shell with a checklist table: this PC can hold many remembered logins, and
 // the age of each saved session decides whether one is worth taking, so that fact sits on every
@@ -165,13 +166,16 @@ void draw(app::AppState& state) {
         kit::web_api_key_notice(state, {.compact = true});
         if (state.settings.web_api_key.empty()) gap(t.spacing.sm);
         begin_step_card("##this-pc-done", nullptr, nullptr, true);
-        bulk_header("Accounts taken from this PC", f.rows, true);
+        bulk_header(tr("Accounts taken from this PC"), f.rows, true);
         bulk_table("##this-pc-results", f.rows,
-                   {.selectable = false, .hide_names = privacy, .source_header = "Steam ID"});
+                   {.selectable = false,
+                    .hide_names = privacy,
+                    .source_header = trl("Steam ID"),
+                    .no_source = tr("No Steam ID")});
         end_step_card();
         begin_commit_bar();
         const std::string id = f.single_account_id;
-        if (facet::Button("Scan this PC again")) {
+        if (facet::Button(trl("Scan this PC again"))) {
             rescan(state, f);
         } else {
             open_accounts_button(state, id);
@@ -180,19 +184,19 @@ void draw(app::AppState& state) {
         return;
     }
 
-    constexpr const char* kAbout =
-        "Accounts Steam on this PC remembers. They are added without a password and sign in with the saved Steam "
-        "session; add a password later in Edit account to make one a full account. Accounts already in the vault "
-        "are not listed.";
+    const char* about =
+        tr("Accounts Steam on this PC remembers. They are added without a password and sign in with the saved Steam "
+           "session; add a password later in Edit account to make one a full account. Accounts already in the vault "
+           "are not listed.");
     if (f.rows.empty()) {
         begin_flow("##this-pc", kPcSteps, 0, kFormWidth);
-        begin_step_card("##this-pc-empty", "Accounts on this PC", kAbout);
-        const bool again = kit::empty_state("No new accounts on this PC",
-                                            {.message = "Steam on this computer remembers no login that is not in "
-                                                        "the vault yet. Sign in to Steam with \"Remember me\" "
-                                                        "ticked, then scan again.",
+        begin_step_card("##this-pc-empty", tr("Accounts on this PC"), about);
+        const bool again = kit::empty_state(trl("No new accounts on this PC"),
+                                            {.message = tr("Steam on this PC remembers no login that is not in the "
+                                                           "vault yet. Sign in to Steam with \"Remember me\" ticked, "
+                                                           "then scan again."),
                                              .icon = facet::Icon("monitor"),
-                                             .action_label = "Scan again",
+                                             .action_label = trl("Scan again"),
                                              .action_icon = facet::Icon("refresh")});
         end_step_card();
         if (again) rescan(state, f);
@@ -203,28 +207,27 @@ void draw(app::AppState& state) {
 
     begin_flow("##this-pc", kPcSteps, 0, kWideWidth);
     begin_step_card("##this-pc-card", nullptr, nullptr, true);
-    char title[64];
-    std::snprintf(title, sizeof(title), "%zu account%s on this PC", f.rows.size(), f.rows.size() == 1 ? "" : "s");
-    bulk_header(title, f.rows, false);
-    hint(kAbout);
+    const auto found = static_cast<std::int64_t>(f.rows.size());
+    bulk_header(trn("{n} account on this PC", "{n} accounts on this PC", found).c_str(), f.rows, false);
+    hint(about);
     gap(t.spacing.sm);
     facet::BeginStack("##tools", {.orientation = facet::Orientation::Horizontal,
                                   .align = facet::LayoutAlign::Center,
                                   .width = facet::AvailableWidthUnits()});
     select_all_box("##select", f.rows);
     facet::StackSpacer();
-    bool again = facet::Button("Scan again", {.icon = facet::Icon("refresh")});
+    bool again = facet::Button(trl("Scan again"), {.icon = facet::Icon("refresh")});
     facet::EndStack();
     gap(t.spacing.sm);
-    bulk_table("##this-pc-rows", f.rows, {.hide_names = privacy, .source_header = "Steam ID"});
+    bulk_table("##this-pc-rows", f.rows,
+               {.hide_names = privacy, .source_header = trl("Steam ID"), .no_source = tr("No Steam ID")});
     end_step_card();
     if (again) rescan(state, f);
     begin_commit_bar(selection_status(f.rows).c_str());
     const int n = selected_count(f.rows);
-    char label[64];
-    std::snprintf(label, sizeof(label), n == 1 ? "Add 1 account" : "Add %d accounts", n);
+    const std::string label = trn("Add {n} account", "Add {n} accounts", n) + "###add";
     ImGui::BeginDisabled(n == 0);
-    if (facet::Button(label, {.variant = facet::ButtonVariant::Primary})) import_selected(state, f);
+    if (facet::Button(label.c_str(), {.variant = facet::ButtonVariant::Primary})) import_selected(state, f);
     ImGui::EndDisabled();
     end_flow();
 }
@@ -253,7 +256,7 @@ void seed(app::AppState& state, bool empty) {
     ThisPcFlow& f = flow();
     f.scanned = true;
     if (!empty) {
-        const char* const personas[] = {"Placeholder Lynx", "", "Demo Heron", "Sample Badger", ""};
+        const char* const personas[] = {"Placeholder Lynx", "", "Demo Heron", "Sample Badger", ""};  // i18n: not shown
         for (int i = 0; i < 5; ++i) {
             CachedCandidate c;
             char login[32];

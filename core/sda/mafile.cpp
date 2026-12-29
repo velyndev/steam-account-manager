@@ -10,6 +10,7 @@
 #include "core/crypto/aes_cbc.hpp"
 #include "core/crypto/base64.hpp"
 #include "core/crypto/kdf.hpp"
+#include "core/i18n/i18n.hpp"
 #include "core/json_num.hpp"
 
 namespace sam::sda {
@@ -30,7 +31,7 @@ bool looks_like_encrypted(const json& j) {
 std::string read_text(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) {
-        throw MafileError("mafile: could not open file");
+        throw MafileError(en("The file could not be opened."));
     }
     std::ostringstream ss;
     ss << f.rdbuf();
@@ -80,7 +81,7 @@ MafileLoadResult load_mafile(const std::filesystem::path& path,
     try {
         j = json::parse(text);
     } catch (const std::exception& ex) {
-        throw MafileError(std::string{"mafile: malformed JSON: "} + ex.what());
+        throw MafileError(en("The file is not a valid maFile: {error}", ex.what()));
     }
 
     if (!looks_like_encrypted(j)) {
@@ -91,7 +92,7 @@ MafileLoadResult load_mafile(const std::filesystem::path& path,
     }
 
     if (password.empty()) {
-        throw MafileEncrypted("mafile: password required");
+        throw MafileEncrypted("mafile: password required");  // i18n: not shown
     }
 
     const std::string ct_b64   = j.value("encrypted", "");
@@ -104,13 +105,13 @@ MafileLoadResult load_mafile(const std::filesystem::path& path,
     const auto salt = crypto::base64_decode(salt_b64);
 
     if (iv.size() != kSdaIvLen) {
-        throw MafileError("mafile: encryption_iv must decode to 16 bytes");
+        throw MafileError(en("The maFile's {field} value is damaged.", "encryption_iv"));
     }
     if (salt.size() != kSdaSaltLen) {
-        throw MafileError("mafile: encryption_salt must decode to 8 bytes");
+        throw MafileError(en("The maFile's {field} value is damaged.", "encryption_salt"));
     }
     if (ct.empty() || (ct.size() % 16) != 0) {
-        throw MafileError("mafile: encrypted blob has invalid size");
+        throw MafileError(en("The maFile's {field} value is damaged.", "encrypted"));
     }
 
     auto key = derive_sda_key(password,
@@ -125,7 +126,7 @@ MafileLoadResult load_mafile(const std::filesystem::path& path,
             std::span<const std::uint8_t>{ct.data(), ct.size()});
     } catch (const crypto::CbcPaddingError&) {
         crypto::zero_buffer(key.data(), key.size());
-        throw MafileWrongPassword("mafile: wrong password");
+        throw MafileWrongPassword("mafile: wrong password");  // i18n: not shown
     }
     crypto::zero_buffer(key.data(), key.size());
 
@@ -134,7 +135,7 @@ MafileLoadResult load_mafile(const std::filesystem::path& path,
         inner = json::parse(std::string_view{
             reinterpret_cast<const char*>(plain.data()), plain.size()});
     } catch (const std::exception& ex) {
-        throw MafileError(std::string{"mafile: decrypted payload not JSON: "} + ex.what());
+        throw MafileError(en("The file is not a valid maFile: {error}", ex.what()));
     }
     MafileLoadResult out;
     out.guard = from_json_obj(inner);

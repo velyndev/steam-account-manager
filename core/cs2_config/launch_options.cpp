@@ -12,6 +12,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "core/i18n/i18n.hpp"
 #include "core/log.hpp"
 #include "core/steam_local/loginusers.hpp"
 #include "platform/fs.hpp"
@@ -83,13 +84,13 @@ DeployResult apply_launch_options(std::uint64_t steam_id_64, const std::string& 
     DeployResult out;
 
     if (steam_id_64 == 0) {
-        out.message = "account has no resolved SteamID";
+        out.message = en("This account has no Steam ID yet. Refresh it first.");
         return out;
     }
 
     auto steam = platform::registry::read_steam_install_dir();
     if (!steam) {
-        out.message = "Steam install not found";
+        out.message = en("Steam was not found on this PC.");
         return out;
     }
 
@@ -100,13 +101,13 @@ DeployResult apply_launch_options(std::uint64_t steam_id_64, const std::string& 
 
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) {
-        out.message = "localconfig.vdf not found; sign into the account in Steam once first";
+        out.message = "localconfig.vdf not found; sign into the account in Steam once first";  // i18n: not shown
         return out;
     }
 
     const std::string text = read_file_to_string(path);
     if (text.empty()) {
-        out.message = "localconfig.vdf is empty or unreadable";
+        out.message = "localconfig.vdf is empty or unreadable";  // i18n: not shown
         return out;
     }
 
@@ -128,7 +129,7 @@ DeployResult apply_launch_options(std::uint64_t steam_id_64, const std::string& 
     bak += L".bak." + timestamp_suffix();
     fs::copy_file(path, bak, fs::copy_options::overwrite_existing, ec);
     if (ec) {
-        out.message = "backup of existing localconfig.vdf failed: " + ec.message();
+        out.message = en("The backup of {file} failed: {error}", "localconfig.vdf", ec.message());
         return out;
     }
 
@@ -138,12 +139,12 @@ DeployResult apply_launch_options(std::uint64_t steam_id_64, const std::string& 
                       reinterpret_cast<const std::uint8_t*>(serialized.data()),
                       serialized.size()));
     } catch (const std::exception& ex) {
-        out.message = std::string("write failed: ") + ex.what();
+        out.message = ex.what();
         return out;
     }
 
     out.ok = true;
-    out.message = "CS2 launch options applied";
+    out.message = "CS2 launch options applied";  // i18n: not shown
     SAM_LOG_INFO("cs2 launch options: set appid 730 LaunchOptions for userdata/{}", account_id);
     return out;
 }
