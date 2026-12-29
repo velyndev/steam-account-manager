@@ -165,6 +165,7 @@ void draw_administrator(Page& p) {
                                 "one. Close the app and open it again, and it starts without the UAC prompt."),
                              {.confirmLabel = trl("Close the app"), .cancelLabel = trl("Keep it open")}) ==
         facet::DialogResult::Confirmed) {
+        state.after_close = app::AfterClose::StayClosed;
         PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
     }
 }

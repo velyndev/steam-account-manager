@@ -56,8 +56,12 @@ get it yourself. With them:
 - It is used only if its SHA-256 is the one GitHub lists for that file and its version is the
   one of the release. The checksum is checked again right before the file is put in place.
 - When you close the app, press **Restart now** or shut Windows down, the running exe is renamed
-  to `<exe>.previous` and the new one takes its name. The new version deletes the old file once it
-  runs. If a step fails, the old exe stays or comes back and the app tells you at the next start.
+  to `<exe>.previous` and the new one takes its name. The new version then opens and deletes the
+  old file. If the app is to stay closed, the new exe starts for a moment without a window only to
+  delete it; after a shutdown it does so at your next sign-in, through a one-time entry in your
+  user's `RunOnce` registry key.
+- If the exe is on your desktop, the app asks Explorer to put the new one where the old one was.
+- If a step fails, the old exe stays or comes back and the app tells you at the next start.
 
 **What this does not protect against:** the exe is not signed. The checksum proves that you got
 the file GitHub has, not who put it there. Someone who takes over this project's GitHub account

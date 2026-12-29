@@ -409,6 +409,7 @@ void ban_risk_banner(Page& p, const char* message) {
 
 void restart_elevated(app::AppState& state) {
     if (platform::process::relaunch_elevated(L"--switch")) {
+        state.after_close = app::AfterClose::TakenOver;
         PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
     }
 }

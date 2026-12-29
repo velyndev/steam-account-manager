@@ -158,8 +158,8 @@ void draw_updates(Page& p) {
                   "vault."),
                "update version release github new");  // i18n: not shown
     if (begin_row(p, N_("Install updates automatically"),
-                  {.description = N_("Downloads a new version from GitHub and replaces the app's exe when you close the "
-                                     "app. Off: you are only told about it."),
+                  {.description = N_("Downloads a new version from GitHub. When you close the app, the new one replaces "
+                                     "it and opens. Off: you are only told about it."),
                    .keywords = "auto update automatic download install replace exe",
                    .modified = p.s.auto_update != p.d.auto_update,
                    .immediate = true})) {

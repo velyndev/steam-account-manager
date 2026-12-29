@@ -23,7 +23,6 @@ fs::path beside(const fs::path& exe, const wchar_t* ending) {
     return out;
 }
 fs::path staged_path(const fs::path& exe) { return beside(exe, L".update"); }
-fs::path previous_path(const fs::path& exe) { return beside(exe, L".previous"); }
 
 bool is_there(const fs::path& path) {
     std::error_code ec;
@@ -133,10 +132,12 @@ std::string staged_version(const fs::path& exe) { return file_version(staged_pat
 void discard_staged(const fs::path& exe) { remove_quietly(staged_path(exe)); }
 bool is_installed(const fs::path& exe, std::string_view sha256) { return has_checksum(exe, sha256); }
 
+fs::path previous_file(const fs::path& exe) { return beside(exe, L".previous"); }
+
 bool install(const fs::path& exe, std::string_view sha256) {
     if (is_installed(exe, sha256)) return true;
     const fs::path fresh = staged_path(exe);
-    const fs::path previous = previous_path(exe);
+    const fs::path previous = previous_file(exe);
     if (!is_staged(exe, sha256)) {
         SAM_LOG_ERROR("update: the kept download is gone or has changed; it is not used");
         return false;
@@ -146,19 +147,24 @@ bool install(const fs::path& exe, std::string_view sha256) {
         if (!move(previous, exe)) SAM_LOG_ERROR("update: the exe is left as {}", previous.filename().string());
         return false;
     }
+    // The old file is not hidden: on the desktop, a hidden file would lose its icon's place, which the
+    // new exe takes over when the old file is deleted, moments later.
     SetFileAttributesW(exe.c_str(), FILE_ATTRIBUTE_NORMAL);
-    SetFileAttributesW(previous.c_str(), FILE_ATTRIBUTE_HIDDEN);
     return true;
 }
 
 bool undo(const fs::path& exe) {
-    const fs::path previous = previous_path(exe);
+    const fs::path previous = previous_file(exe);
     if (!is_there(previous) || !move(previous, exe)) return false;
     SetFileAttributesW(exe.c_str(), FILE_ATTRIBUTE_NORMAL);
     return true;
 }
 
-std::string previous_version(const fs::path& exe) { return file_version(previous_path(exe)); }
-void remove_previous(const fs::path& exe) { remove_quietly(previous_path(exe)); }
+std::string previous_version(const fs::path& exe) { return file_version(previous_file(exe)); }
+
+bool remove_previous(const fs::path& exe) {
+    remove_quietly(previous_file(exe));
+    return !is_there(previous_file(exe));
+}
 
 }  // namespace sam::core::update_install

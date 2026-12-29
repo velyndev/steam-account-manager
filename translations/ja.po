@@ -5895,8 +5895,8 @@ msgid "Install updates automatically"
 msgstr "アップデートを自動でインストール"
 
 #: ui/screens/settings/about.cpp
-msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
-msgstr "新しいバージョンをGitHubからダウンロードし、アプリを閉じるときにexeを置き換えます。オフの場合は通知のみです。"
+msgid "Downloads a new version from GitHub. When you close the app, the new one replaces it and opens. Off: you are only told about it."
+msgstr "GitHubから新しいバージョンをダウンロードします。アプリを閉じると、新しいバージョンに置き換わって開きます。オフの場合は通知のみです。"
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -8680,8 +8680,8 @@ msgid "Install updates automatically?"
 msgstr "アップデートを自動でインストールしますか？"
 
 #: ui/shell/overlays.cpp
-msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
-msgstr "新しいバージョンはバックグラウンドでダウンロードされ、アプリを閉じるときに現在のバージョンと置き換わります。保管庫と設定はそのままです。"
+msgid "New versions are then downloaded in the background. When you close the app, the new one replaces it and opens. Your vaults and settings stay as they are."
+msgstr "新しいバージョンはバックグラウンドでダウンロードされます。アプリを閉じると、新しいバージョンに置き換わって開きます。保管庫と設定はそのままです。"
 
 #: ui/shell/overlays.cpp
 msgid "Until now, this app never downloaded programs"
@@ -8722,12 +8722,12 @@ msgstr "アップデートがあります"
 #. message
 #: ui/shell/overlays.cpp
 #: app/auto_update.cpp
-msgid "{version} is downloaded. It is installed when you close the app."
-msgstr "{version}をダウンロードしました。アプリを閉じるとインストールされます。"
+msgid "{version} is downloaded. Closing the app installs it and opens the new version."
+msgstr "{version}をダウンロードしました。アプリを閉じるとインストールされ、新しいバージョンが開きます。"
 
 #: ui/shell/overlays.cpp
-msgid "{version} is being downloaded. It is installed when you close the app."
-msgstr "{version}をダウンロードしています。アプリを閉じるとインストールされます。"
+msgid "{version} is being downloaded. After that, closing the app installs it and opens the new version."
+msgstr "{version}をダウンロードしています。完了後、アプリを閉じるとインストールされ、新しいバージョンが開きます。"
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."

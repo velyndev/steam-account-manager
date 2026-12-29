@@ -191,4 +191,13 @@ bool is_run_at_logon_enabled() {
     return SUCCEEDED(hr) && task;
 }
 
+bool run_once_at_logon(const std::wstring& args) {
+    const std::wstring exe = current_exe_path();
+    if (exe.empty()) return false;
+    const std::wstring command = L"\"" + exe + L"\" " + args;
+    return ::RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", kTaskName,
+                             REG_SZ, command.c_str(),
+                             static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+}
+
 }  // namespace sam::platform::startup_task

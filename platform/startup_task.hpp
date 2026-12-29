@@ -19,4 +19,8 @@ bool set_run_at_logon(bool enable, const std::wstring& args = L"--startup",
 
 bool is_run_at_logon_enabled();
 
+// Starts this exe with `args` one time, at the next logon, without administrator rights (the RunOnce
+// key: Windows removes the entry before it runs it).
+bool run_once_at_logon(const std::wstring& args);
+
 }  // namespace sam::platform::startup_task

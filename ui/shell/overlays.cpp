@@ -46,8 +46,8 @@ void draw_auto_update_question(app::AppState& app) {
     const facet::Theme& t = facet::T();
     if (facet::BeginModal(trl("Install updates automatically?"), &st.auto_update_open,
                           {.width = std::min(520.0F, ImGui::GetMainViewport()->WorkSize.x / facet::Scale() - 48.0F)})) {
-        facet::StyledText(tr("New versions are then downloaded in the background and replace this one when you close "
-                             "the app. Your vaults and settings stay as they are."),
+        facet::StyledText(tr("New versions are then downloaded in the background. When you close the app, the new one "
+                             "replaces it and opens. Your vaults and settings stay as they are."),
                           {.wrap = true});
         ImGui::Spacing();
         (void)facet::InlineAlert(
@@ -117,8 +117,9 @@ void draw_update_dialog(app::AppState& app) {
     if (facet::BeginModal(trl("Update available"), &st.update_open,
                           {.width = std::max(t.overlay.modalWidth, actions)})) {
         const std::string text =
-            ready ? trf("{version} is downloaded. It is installed when you close the app.", latest)
-            : downloading ? trf("{version} is being downloaded. It is installed when you close the app.", latest)
+            ready ? trf("{version} is downloaded. Closing the app installs it and opens the new version.", latest)
+            : downloading ? trf("{version} is being downloaded. After that, closing the app installs it and opens the "
+                                "new version.", latest)
                           : trf("Steam Account Manager {version} is available. You are on version {current}.", latest,
                                 sam::kVersion);
         facet::StyledText(text.c_str(), {.wrap = true});

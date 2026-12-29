@@ -3,7 +3,9 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <system_error>
 #include <utility>
@@ -18,9 +20,11 @@
 #include "core/update_check.hpp"
 #include "core/update_install.hpp"
 #include "core/version.hpp"
+#include "platform/desktop_icon.hpp"
 #include "platform/fs.hpp"
 #include "platform/paths.hpp"
 #include "platform/process.hpp"
+#include "platform/startup_task.hpp"
 #include "ui/screens/settings_screen.hpp"
 
 namespace sam::app::auto_update {
@@ -36,6 +40,7 @@ constexpr std::size_t kMaxExe = 200 * 1024 * 1024;
 Status g_status;
 std::string g_sha256;  // of the download g_status is about, as GitHub gave it to this process
 bool g_replaced = false;
+std::wstring g_restart_args = L"--switch";
 
 // Holds the tag of a release that could not be put in place, so the next start says so instead of
 // downloading it again. Not a setting: it is written while the app closes, when the settings can
@@ -119,6 +124,41 @@ void toast(AppState& state, std::string message) {
     state.toasts.push(std::move(t));
 }
 
+// The next start opens the vault that is open now.
+void keep_vault() {
+    if (const std::string vault = platform::active_vault_id(); !vault.empty()) platform::write_pending_vault(vault);
+}
+
+// Deletes the exe an update replaced and moves the new one's icon to its place on the desktop. The old
+// file goes first, since it holds that place, and it can only go once the closing process is gone.
+// `pause` waits; false from it means to stop.
+void clean_up(const std::filesystem::path& exe, const std::function<bool(std::chrono::milliseconds)>& pause) {
+    using namespace std::chrono_literals;
+    std::optional<platform::DesktopSpot> spot;
+    if (platform::has_desktop_spot(exe)) {
+        // Explorer shows the renamed file after a moment, or never when an older version hid it.
+        for (int i = 0; i < 30 && !spot; ++i) {
+            spot = platform::desktop_spot(install::previous_file(exe));
+            if (!spot && !pause(100ms)) return;
+        }
+    }
+    for (int i = 0; !install::remove_previous(exe); ++i) {
+        if (i == 300 || !pause(100ms)) return;
+    }
+    platform::tell_explorer(install::previous_file(exe), exe);
+    // Explorer can still give the new file a place of its own after the first move, so it has to stay
+    // where it belongs for a second.
+    for (int i = 0, kept = 0; spot && i < 25 && kept < 5; ++i) {
+        if (platform::desktop_spot(exe) == spot) {
+            ++kept;
+        } else {
+            kept = 0;
+            platform::move_desktop_icon(exe, *spot);
+        }
+        if (!pause(200ms)) return;
+    }
+}
+
 }  // namespace
 
 const Status& status() { return g_status; }
@@ -164,7 +204,7 @@ void tick(AppState& state) {
         st->post_ui_callback([st, result = fetch(release)] {
             g_status = result;
             if (result.phase == Phase::Ready && st->settings.auto_update) {
-                toast(*st, en("{version} is downloaded. It is installed when you close the app.",
+                toast(*st, en("{version} is downloaded. Closing the app installs it and opens the new version.",
                               result.version));
             }
         });
@@ -178,8 +218,8 @@ void try_again() {
 }
 
 void restart_now(AppState& state) {
-    if (const std::string vault = platform::active_vault_id(); !vault.empty()) platform::write_pending_vault(vault);
-    state.relaunch_switch = true;
+    keep_vault();
+    state.after_close = AfterClose::Relaunch;
     if (state.main_hwnd != nullptr) PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
 }
 
@@ -190,26 +230,56 @@ void finish_start(AppState& state) {
         toast(state, en("Updated to version {version}.", sam::kVersion));
         forget_failed();
     }
-    install::remove_previous(exe);
+    std::error_code ec;
+    if (std::filesystem::exists(install::previous_file(exe), ec)) {
+        job_pump::submit([exe] { clean_up(exe, job_pump::interruptible_sleep); });
+    }
     // A download that is of no use any more: the user updated by hand or turned the option off.
     if (!state.settings.auto_update || !semver_less(sam::kVersion, install::staged_version(exe))) {
         install::discard_staged(exe);
     }
 }
 
-void install_on_close() {
-    if (g_replaced) return;
+void finish_close(AfterClose after) {
+    if (after == AfterClose::TakenOver) return;
+    const bool installed = install_on_close();
+    if (installed && after == AfterClose::Usual) {
+        keep_vault();
+        after = AfterClose::Relaunch;
+    }
+    if (after == AfterClose::Relaunch) {
+        start_again(g_restart_args);
+    } else if (installed) {
+        start_again(kCleanUpArg);
+    }
+}
+
+void finish_session_end() {
+    if (install_on_close() && !platform::startup_task::run_once_at_logon(kCleanUpArg)) {
+        SAM_LOG_WARN("update: the old exe stays until the app is opened again");
+    }
+}
+
+void clean_up_and_exit() {
+    clean_up(install::running_exe(), [](std::chrono::milliseconds time) {
+        Sleep(static_cast<DWORD>(time.count()));
+        return true;
+    });
+}
+
+bool install_on_close() {
+    if (g_replaced) return false;
     const std::filesystem::path exe = install::running_exe();
-    // At the start it could still be in use by the process that was closing.
     install::remove_previous(exe);
-    if (g_status.phase != Phase::Ready) return;
-    if (install::install(exe, g_sha256)) {
-        g_replaced = true;
-        SAM_LOG_INFO("update: {} is in place of {}", g_status.version, sam::kVersion);
-    } else {
+    if (g_status.phase != Phase::Ready) return false;
+    if (!install::install(exe, g_sha256)) {
         remember_failed(g_status.version);
         install::discard_staged(exe);
+        return false;
     }
+    g_replaced = true;
+    SAM_LOG_INFO("update: {} is in place of {}", g_status.version, sam::kVersion);
+    return true;
 }
 
 void start_again(const std::wstring& args) {
@@ -224,6 +294,7 @@ void start_again(const std::wstring& args) {
 
 #ifdef SAM_UI_CAPTURE
 void capture_set_status(Status status) { g_status = std::move(status); }
+void capture_set_restart_args(std::wstring args) { g_restart_args = std::move(args); }
 #endif
 
 }  // namespace sam::app::auto_update

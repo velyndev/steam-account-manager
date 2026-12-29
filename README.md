@@ -297,8 +297,9 @@ No installer and no telemetry, and the vaults never leave your machine.
 - Optional update check on launch, against the GitHub releases page. No account data is sent.
   A newer release offers Remind me later, Skip this version, or Open releases page.
 - Optional automatic updates, off by default (Settings > About): a newer release is downloaded
-  from GitHub, checked against its SHA-256 and put in place when you close the app or press
-  Restart now. Read [what that changes](SECURITY.md#automatic-updates) before you turn it on.
+  from GitHub, checked against its SHA-256 and put in place when you close the app, which then
+  opens again as the new version. Read [what that changes](SECURITY.md#automatic-updates)
+  before you turn it on.
 - Optional fetch of corrected translations on launch, for the language you use, also from GitHub.
 
 ### Privacy and security

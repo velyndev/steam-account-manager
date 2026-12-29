@@ -10,10 +10,10 @@
 //
 // Why no helper process or script: Windows refuses to overwrite or delete the exe of a running
 // process, but it lets it be renamed. So the running app renames its own exe and gives its name to
-// the new one; the old file is deleted once the new version runs.
+// the new one; the old file is deleted by the new version as soon as this process is gone.
 //
-// Both extra files lie hidden next to the exe, <exe>.update and <exe>.previous. There they are on
-// the same drive (each step is one rename) and have the exe's own access rights: the app often runs
+// Both extra files lie next to the exe, <exe>.update and <exe>.previous. There they are on the same
+// drive (each step is one rename) and have the exe's own access rights: the app often runs
 // as administrator, so it must not start a file from a folder that is open to more programs. For
 // the same reason the caller keeps the checksum in memory and passes it to every step.
 //
@@ -47,9 +47,11 @@ bool install(const std::filesystem::path& exe, std::string_view sha256);
 // Takes install() back, for a new exe that does not start. False when there is nothing to go back to.
 bool undo(const std::filesystem::path& exe);
 
-// The version of the exe that install() replaced, while its file is still there; else "".
+// Where install() puts the exe it replaces, and that file's version; "" when there is none.
+std::filesystem::path previous_file(const std::filesystem::path& exe);
 std::string previous_version(const std::filesystem::path& exe);
-// Deletes that file. It stays while a process still runs from it, so call this again later.
-void remove_previous(const std::filesystem::path& exe);
+// Deletes that file; true when it is gone. It stays while a process still runs from it, so call this
+// again later.
+bool remove_previous(const std::filesystem::path& exe);
 
 }  // namespace sam::core::update_install

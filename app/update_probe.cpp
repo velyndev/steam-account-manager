@@ -140,6 +140,12 @@ private:
 
 fs::path beside(const fs::path& exe, const wchar_t* ending) { return fs::path(exe.wstring() + ending); }
 
+bool gone_within(const fs::path& file, ULONGLONG ms) {
+    const ULONGLONG began = GetTickCount64();
+    while (fs::exists(file) && GetTickCount64() - began < ms) Sleep(20);
+    return !fs::exists(file);
+}
+
 int old_version(const fs::path& out_dir) {
     Report r(out_dir, "old version");
     const fs::path exe = install::running_exe();
@@ -291,16 +297,20 @@ int old_version(const fs::path& out_dir) {
     server.body = new_bytes;
     release(tag, "/moved", new_sha);
     r.check("the update is ready, over a redirect to another host", is(Phase::Ready));
-    auto_update::install_on_close();
-    r.check("the running exe is replaced, the old one is kept",
+    auto_update::finish_close(AfterClose::TakenOver);
+    r.check("another process of the app takes over: nothing is replaced",
+            install::is_installed(exe, old_sha) && install::is_staged(exe, new_sha) && !fs::exists(previous));
+    // Closing the app starts the new version, here as the next part of this probe.
+    auto_update::capture_set_restart_args(L"--ui-capture \"" + out_dir.wstring() + L"\" --probe update-new");
+    auto_update::finish_close(AfterClose::Usual);
+    r.check("closing replaces the running exe and keeps the old one for now",
             install::is_installed(exe, new_sha) && install::is_installed(previous, old_sha) && !fs::exists(staged) &&
                 (GetFileAttributesW(exe.c_str()) & FILE_ATTRIBUTE_HIDDEN) == 0);
-    auto_update::install_on_close();
-    r.check("installing twice changes nothing",
-            install::is_installed(exe, new_sha) && install::is_installed(previous, old_sha));
-    auto_update::start_again(L"--ui-capture \"" + out_dir.wstring() + L"\" --probe update-new");
-    // The new version starts while this one is still there, as after "Restart now".
-    Sleep(1500);
+    r.check("installing twice changes nothing", !auto_update::install_on_close() &&
+                                                    install::is_installed(exe, new_sha) &&
+                                                    install::is_installed(previous, old_sha));
+    // The new version starts while this one is still there.
+    Sleep(2500);
     return r.failed() == 0 ? 0 : 1;
 }
 
@@ -313,12 +323,30 @@ int new_version(const fs::path& out_dir) {
     AppState state;
     auto_update::finish_start(state);
     r.check("the old process still runs, so its file stays", fs::exists(beside(exe, L".previous")));
-    Sleep(3000);
-    auto_update::install_on_close();
-    r.check("nothing is left next to the exe when it closes",
-            !fs::exists(beside(exe, L".previous")) && !fs::exists(beside(exe, L".update")));
+    r.check("the old exe is deleted while the new version runs", gone_within(beside(exe, L".previous"), 10000));
+    r.check("nothing else is left next to the exe", !fs::exists(beside(exe, L".update")));
     std::ofstream(out_dir / L"new-version-done.txt") << r.failed();
     return 0;
+}
+
+// After an update that leaves the app closed, or at the next logon: a process without a window.
+bool closed_app(const fs::path& out_dir, const fs::path& exe) {
+    Report r(out_dir, "closed app");
+    const fs::path previous = beside(exe, L".previous");
+    fs::copy_file(exe, previous, fs::copy_options::overwrite_existing);
+    // Held like the exe of a process that still runs.
+    const HANDLE held =
+        CreateFileW(previous.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    const auto pid = platform::process::launch(exe, auto_update::kCleanUpArg);
+    const HANDLE cleaner = pid ? OpenProcess(SYNCHRONIZE, FALSE, *pid) : nullptr;
+    r.check("a process without a window waits for the old one to end",
+            cleaner != nullptr && WaitForSingleObject(cleaner, 1500) == WAIT_TIMEOUT && fs::exists(previous));
+    CloseHandle(held);
+    r.check("then it deletes the old exe", gone_within(previous, 5000));
+    r.check("and ends", cleaner != nullptr && WaitForSingleObject(cleaner, 10000) == WAIT_OBJECT_0);
+    if (cleaner != nullptr) CloseHandle(cleaner);
+    r.check("the new exe is still there", fs::exists(exe));
+    return r.failed() == 0;
 }
 
 int run_all(const fs::path& out_dir) {
@@ -326,7 +354,7 @@ int run_all(const fs::path& out_dir) {
     const fs::path copy = folder / L"steam-account-manager.exe";
     std::error_code ec;
     for (const fs::path& old : {folder, out_dir / L"old version.txt", out_dir / L"new version.txt",
-                                out_dir / L"new-version-done.txt"}) {
+                                out_dir / L"closed app.txt", out_dir / L"new-version-done.txt"}) {
         fs::remove_all(old, ec);
     }
     fs::create_directories(folder);
@@ -352,11 +380,12 @@ int run_all(const fs::path& out_dir) {
         if (std::ifstream done(out_dir / L"new-version-done.txt"); done >> failed_after) break;
         Sleep(100);
     }
-    for (const wchar_t* part : {L"old version.txt", L"new version.txt"}) {
+    const bool closed_ok = code == 0 && closed_app(out_dir, copy);
+    for (const wchar_t* part : {L"old version.txt", L"new version.txt", L"closed app.txt"}) {
         std::ifstream in(out_dir / part);
         for (std::string line; std::getline(in, line);) std::printf("%s\n", line.c_str());
     }
-    const bool ok = code == 0 && failed_after == "0";
+    const bool ok = code == 0 && failed_after == "0" && closed_ok;
     std::printf("ui-capture: update: %s\n", ok ? "every check passed" : "FAILED");
     std::fflush(stdout);
     return ok ? 0 : 1;

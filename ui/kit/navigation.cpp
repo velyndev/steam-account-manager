@@ -72,7 +72,7 @@ void switch_vault(app::AppState& state, const std::string& vault_id) {
     if (vault_id.empty() || vault_id == platform::active_vault_id()) return;
     // The relaunched instance waits for this one's mutex to free, then opens the pending vault.
     platform::write_pending_vault(vault_id);
-    state.relaunch_switch = true;
+    state.after_close = app::AfterClose::Relaunch;
     if (state.main_hwnd) PostMessageW(state.main_hwnd, WM_CLOSE, 0, 0);
 }
 

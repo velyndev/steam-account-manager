@@ -6117,8 +6117,8 @@ msgid "Install updates automatically"
 msgstr "Устанавливать обновления автоматически"
 
 #: ui/screens/settings/about.cpp
-msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
-msgstr "Загружает новую версию с GitHub и заменяет exe приложения, когда вы его закрываете. Выключено: вы только получаете уведомление."
+msgid "Downloads a new version from GitHub. When you close the app, the new one replaces it and opens. Off: you are only told about it."
+msgstr "Загружает новую версию с GitHub. Когда вы закрываете приложение, новая версия заменяет его и открывается. Выключено: вы только получаете уведомление."
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -8936,8 +8936,8 @@ msgid "Install updates automatically?"
 msgstr "Устанавливать обновления автоматически?"
 
 #: ui/shell/overlays.cpp
-msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
-msgstr "Новые версии будут загружаться в фоне и заменять эту, когда вы закрываете приложение. Ваши хранилища и настройки останутся как есть."
+msgid "New versions are then downloaded in the background. When you close the app, the new one replaces it and opens. Your vaults and settings stay as they are."
+msgstr "Новые версии будут загружаться в фоне. Когда вы закрываете приложение, новая версия заменяет его и открывается. Ваши хранилища и настройки останутся как есть."
 
 #: ui/shell/overlays.cpp
 msgid "Until now, this app never downloaded programs"
@@ -8978,12 +8978,12 @@ msgstr "Доступно обновление"
 #. message
 #: ui/shell/overlays.cpp
 #: app/auto_update.cpp
-msgid "{version} is downloaded. It is installed when you close the app."
-msgstr "{version} загружена. Она установится, когда вы закроете приложение."
+msgid "{version} is downloaded. Closing the app installs it and opens the new version."
+msgstr "{version} загружена. При закрытии приложения она установится, и откроется новая версия."
 
 #: ui/shell/overlays.cpp
-msgid "{version} is being downloaded. It is installed when you close the app."
-msgstr "{version} загружается. Она установится, когда вы закроете приложение."
+msgid "{version} is being downloaded. After that, closing the app installs it and opens the new version."
+msgstr "{version} загружается. После этого при закрытии приложения она установится, и откроется новая версия."
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."

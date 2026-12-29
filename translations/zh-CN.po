@@ -5895,8 +5895,8 @@ msgid "Install updates automatically"
 msgstr "自动安装更新"
 
 #: ui/screens/settings/about.cpp
-msgid "Downloads a new version from GitHub and replaces the app's exe when you close the app. Off: you are only told about it."
-msgstr "从 GitHub 下载新版本，并在您关闭应用时替换应用的 exe。关闭时：仅向您发出通知。"
+msgid "Downloads a new version from GitHub. When you close the app, the new one replaces it and opens. Off: you are only told about it."
+msgstr "从 GitHub 下载新版本。您关闭应用时，新版本会替换当前版本并打开。关闭时：仅向您发出通知。"
 
 #: ui/screens/settings/about.cpp
 msgid "Check now"
@@ -8680,8 +8680,8 @@ msgid "Install updates automatically?"
 msgstr "自动安装更新？"
 
 #: ui/shell/overlays.cpp
-msgid "New versions are then downloaded in the background and replace this one when you close the app. Your vaults and settings stay as they are."
-msgstr "新版本会在后台下载，并在您关闭应用时替换当前版本。您的保险库和设置保持不变。"
+msgid "New versions are then downloaded in the background. When you close the app, the new one replaces it and opens. Your vaults and settings stay as they are."
+msgstr "新版本会在后台下载。您关闭应用时，新版本会替换当前版本并打开。您的保险库和设置保持不变。"
 
 #: ui/shell/overlays.cpp
 msgid "Until now, this app never downloaded programs"
@@ -8722,12 +8722,12 @@ msgstr "有可用更新"
 #. message
 #: ui/shell/overlays.cpp
 #: app/auto_update.cpp
-msgid "{version} is downloaded. It is installed when you close the app."
-msgstr "{version} 已下载，将在您关闭应用时安装。"
+msgid "{version} is downloaded. Closing the app installs it and opens the new version."
+msgstr "{version} 已下载。关闭应用时会安装并打开新版本。"
 
 #: ui/shell/overlays.cpp
-msgid "{version} is being downloaded. It is installed when you close the app."
-msgstr "正在下载 {version}，将在您关闭应用时安装。"
+msgid "{version} is being downloaded. After that, closing the app installs it and opens the new version."
+msgstr "正在下载 {version}。下载完成后，关闭应用时会安装并打开新版本。"
 
 #: ui/shell/overlays.cpp
 msgid "Steam Account Manager {version} is available. You are on version {current}."

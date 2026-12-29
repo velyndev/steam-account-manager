@@ -29,7 +29,7 @@ void open_settings(app::AppState& state, screens::SettingsCategory category);
 void open_account(app::AppState& state, const std::string& account_id);
 
 // Switches to another vault: records `vault_id` as the pending vault, sets
-// state.relaunch_switch and closes the main window; the exit path saves and locks this vault and
+// state.after_close and closes the main window; the exit path saves and locks this vault and
 // relaunches the app with --switch. No-op for an empty or the active id.
 void switch_vault(app::AppState& state, const std::string& vault_id);
 

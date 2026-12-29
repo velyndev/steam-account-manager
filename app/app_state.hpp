@@ -123,6 +123,16 @@ struct GcValidate {
 // available (which the CM rejects). Defined in cs2_autopull.cpp.
 std::string cs2_client_token(const core::Account& a);
 
+// What happens once this process has closed.
+enum class AfterClose {
+    Usual,       // it stays closed, or opens again when closing installed an update
+    Relaunch,    // win_main starts it again (--switch) as the very last step of shutdown, after every
+                 // background thread is joined and the mutex is about to be released, so the
+                 // replacement never races a slow teardown
+    StayClosed,  // also after an update: the user wants the next start to be a new one
+    TakenOver,   // a new process already waits for the mutex; it runs this exe, so nothing is installed
+};
+
 struct AppState {
     // Whether this process actually got an elevated token, which is not the same as
     // settings.run_as_admin: the user may have declined the UAC prompt, or a scheduled task
@@ -143,10 +153,7 @@ struct AppState {
     // screen when several vaults exist and none is set to auto-open.
     VaultRegistry vault_registry;
     bool needs_vault_pick = false;
-    // Set by "Switch vault": win_main relaunches the app (--switch) as the very last
-    // step of shutdown, after every background thread is joined and the mutex is
-    // about to be released, so the replacement never races a slow teardown.
-    bool relaunch_switch = false;
+    AfterClose after_close = AfterClose::Usual;
 
     std::string selected_account_id;
     std::string search_query;

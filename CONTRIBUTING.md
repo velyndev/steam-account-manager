@@ -260,7 +260,8 @@ core/
   i18n/           the translation calls, plural rules and the .po reader
 platform/       Win32 wrappers: paths, registry, process, clipboard, DPAPI, tray
                 icon, startup task, UI Automation, global hotkey, file dialog, DPI,
-                window capture exclusion, single instance, signed-in browser window
+                window capture exclusion, single instance, signed-in browser window,
+                places of desktop icons
 ui/
   main_window     the frame: title bar, sidebar and the current screen
   theme, fonts,   bridge from the appearance settings to Facet, fallback fonts,

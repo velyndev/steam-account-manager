@@ -282,6 +282,7 @@
     <ClCompile Include="platform\fs.cpp" />
     <ClCompile Include="platform\file_dialog.cpp" />
     <ClCompile Include="platform\browser.cpp" />
+    <ClCompile Include="platform\desktop_icon.cpp" />
     <ClCompile Include="platform\devtools.cpp" />
     <ClCompile Include="platform\paths.cpp" />
     <ClCompile Include="platform\registry.cpp" />
@@ -531,6 +532,7 @@
     <ClInclude Include="platform\fs.hpp" />
     <ClInclude Include="platform\file_dialog.hpp" />
     <ClInclude Include="platform\browser.hpp" />
+    <ClInclude Include="platform\desktop_icon.hpp" />
     <ClInclude Include="platform\devtools.hpp" />
     <ClInclude Include="platform\paths.hpp" />
     <ClInclude Include="platform\registry.hpp" />

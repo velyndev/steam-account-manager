@@ -518,7 +518,7 @@ LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp != FALSE && g_imgui_ready) {
                 save_placement(hwnd);
                 ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
-                sam::app::auto_update::install_on_close();
+                sam::app::auto_update::finish_session_end();
             }
             return 0;
 
@@ -652,6 +652,12 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
 #else
         return 2;
 #endif
+    }
+
+    // Runs for a moment without a window, also next to the app: before everything below.
+    if (cmd_line && wcsstr(cmd_line, sam::app::auto_update::kCleanUpArg) != nullptr) {
+        sam::app::auto_update::clean_up_and_exit();
+        return 0;
     }
 
     sam::platform::dpi::enable_per_monitor_v2();
@@ -995,15 +1001,14 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
 
     state.flush_pending_save();
 
-    if (!state.relaunch_switch && !state.cleaner_busy.load() && !state.settings.safe_mode &&
-        state.settings.cleaner.enabled && state.settings.cleaner.run_on_exit) {
+    if (state.after_close != sam::app::AfterClose::Relaunch && !state.cleaner_busy.load() &&
+        !state.settings.safe_mode && state.settings.cleaner.enabled && state.settings.cleaner.run_on_exit) {
         SAM_LOG_INFO("cleaner: exit run starting");
         sam::app::cleaner_runner::run_blocking(state.settings, false,
                                                false);
     }
 
     state.scrub_vault_secrets();
-    const bool relaunch_switch = state.relaunch_switch;
     g_state = nullptr;
 
     sam::platform::sweep_browser_cache();
@@ -1031,8 +1036,7 @@ int APIENTRY wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd_line, int) {
     DestroyWindow(hwnd);
     UnregisterClassW(kWindowClass, inst);
 
-    sam::app::auto_update::install_on_close();
-    if (relaunch_switch) sam::app::auto_update::start_again(L"--switch");
+    sam::app::auto_update::finish_close(state.after_close);
 
     sam::log::shutdown();
     return 0;

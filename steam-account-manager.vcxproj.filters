@@ -204,6 +204,7 @@
     <ClCompile Include="platform\fs.cpp"><Filter>platform</Filter></ClCompile>
     <ClCompile Include="platform\file_dialog.cpp"><Filter>platform</Filter></ClCompile>
     <ClCompile Include="platform\browser.cpp"><Filter>platform</Filter></ClCompile>
+    <ClCompile Include="platform\desktop_icon.cpp"><Filter>platform</Filter></ClCompile>
     <ClCompile Include="platform\devtools.cpp"><Filter>platform</Filter></ClCompile>
     <ClCompile Include="platform\paths.cpp"><Filter>platform</Filter></ClCompile>
     <ClCompile Include="platform\registry.cpp"><Filter>platform</Filter></ClCompile>
@@ -603,6 +604,7 @@
     <ClInclude Include="platform\fs.hpp"><Filter>platform</Filter></ClInclude>
     <ClInclude Include="platform\file_dialog.hpp"><Filter>platform</Filter></ClInclude>
     <ClInclude Include="platform\browser.hpp"><Filter>platform</Filter></ClInclude>
+    <ClInclude Include="platform\desktop_icon.hpp"><Filter>platform</Filter></ClInclude>
     <ClInclude Include="platform\devtools.hpp"><Filter>platform</Filter></ClInclude>
     <ClInclude Include="platform\paths.hpp"><Filter>platform</Filter></ClInclude>
     <ClInclude Include="platform\registry.hpp"><Filter>platform</Filter></ClInclude>
